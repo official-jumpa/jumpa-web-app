@@ -2,11 +2,15 @@ import type mongoose from "mongoose";
 import { model, models, Schema } from "mongoose";
 import { generateId } from "@/lib/schema-ids";
 
-/** joined → kyc_verified → rewarded. Rows from before the campaign may stay "joined". */
+/**
+ * joined → kyc_verified → rewarded, or `duplicate_id` when the friend's KYC ID
+ * matches the referrer's or already earned a reward. Rows from before the campaign may stay "joined".
+ */
 export const REFERRAL_STATUSES = [
   "joined",
   "kyc_verified",
   "rewarded",
+  "duplicate_id",
 ] as const;
 export type ReferralStatus = (typeof REFERRAL_STATUSES)[number];
 

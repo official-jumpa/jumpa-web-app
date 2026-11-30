@@ -6,6 +6,7 @@ import {
   formatRewardNaira,
   QUALIFYING_TRANSACTION,
   REFERRAL_REWARD_NGN,
+  REQUIRE_FIRST_TRADE,
 } from "@/lib/referrals/rules";
 import { supportMailto } from "@/lib/support";
 
@@ -250,7 +251,7 @@ const MIN_TRADE = `$${QUALIFYING_TRANSACTION.minAmount}`;
 export const REFERRAL_TEASER = {
   badge: "Referral",
   heading: `Refer friends and earn ${REFERRER_NGN}`,
-  subhead: `Invite a friend to Jumpa. When they verify their identity and make their first ${MIN_TRADE} trade, you get ${REFERRER_NGN} and they get ${REFERRED_NGN}.`,
+  subhead: `Invite a friend to Jumpa. When they verify their identity${REQUIRE_FIRST_TRADE ? ` and make their first ${MIN_TRADE} trade` : ""}, you get ${REFERRER_NGN} and they get ${REFERRED_NGN}.`,
   cta: {
     label: "See the referral leaderboard",
     href: REFERRAL_LEADERBOARD_HREF,
@@ -260,12 +261,13 @@ export const REFERRAL_TEASER = {
 /** The referral leaderboard page. "this month" and the 30-a-month cap are left out of the design's copy: the campaign has neither. */
 export const REFERRAL_CHALLENGE = {
   title: "Referral leaderboard",
-  description: `Refer friends to Jumpa and earn ${REFERRER_NGN} for each one who verifies and makes a first ${MIN_TRADE} trade. See who is leading.`,
+  description: `Refer friends to Jumpa and earn ${REFERRER_NGN} for each one who verifies${REQUIRE_FIRST_TRADE ? ` and makes a first ${MIN_TRADE} trade` : " their identity"}. See who is leading.`,
   hero: {
     lines: ["Referral", "Challenge is"],
     highlight: "live",
-    subhead:
-      "Share your link. When your friend signs up, verifies and makes a first transaction, you both get paid.",
+    subhead: REQUIRE_FIRST_TRADE
+      ? "Share your link. When your friend signs up, verifies and makes a first transaction, you both get paid."
+      : "Share your link. When your friend signs up and verifies, you both get paid.",
   },
   copyLink: {
     label: "Copy my referral link",
@@ -302,7 +304,9 @@ export const REFERRAL_CHALLENGE = {
     eyebrow: "How it works",
     heading: "Three steps to your",
     highlight: REFERRER_NGN,
-    subhead: "Complete all three and both of you get rewarded.",
+    subhead: REQUIRE_FIRST_TRADE
+      ? "Complete all three and both of you get rewarded."
+      : "They finish two steps and you both get rewarded.",
     items: [
       {
         title: "Sign up with your link",
@@ -312,10 +316,16 @@ export const REFERRAL_CHALLENGE = {
         title: "Complete KYC",
         body: "They finish identity verification successfully.",
       },
-      {
-        title: "Make a first transaction",
-        body: `An on-ramp or off-ramp of at least ${MIN_TRADE} ${QUALIFYING_TRANSACTION.tokens.join(` or ${MIN_TRADE} `)}.`,
-      },
+      // Without the trade step, the third card is the payout itself.
+      REQUIRE_FIRST_TRADE
+        ? {
+            title: "Make a first transaction",
+            body: `An on-ramp or off-ramp of at least ${MIN_TRADE} ${QUALIFYING_TRANSACTION.tokens.join(` or ${MIN_TRADE} `)}.`,
+          }
+        : {
+            title: "You both get paid",
+            body: `${REFERRER_NGN} for you and ${REFERRED_NGN} for your friend, once KYC passes.`,
+          },
     ],
   },
   strip: [

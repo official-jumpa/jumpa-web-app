@@ -1,7 +1,8 @@
 /**
  * The referral campaign's rules in one place. Safe to import on the client.
  * A referral pays once, to both sides, when the invited user has signed up
- * with the link, passed KYC and completed one qualifying ramp.
+ * with the link and passed KYC (plus one qualifying ramp while
+ * `REQUIRE_FIRST_TRADE` is on).
  */
 
 /** Whole naira per successful referral. */
@@ -9,6 +10,12 @@ export const REFERRAL_REWARD_NGN = {
   referrer: 500,
   referred: 200,
 } as const;
+
+/**
+ * Off: KYC alone completes a referral. To bring the trade step back, set it to
+ * `true` here and in jumpa-dashboard's `lib/referrals.ts`; copy and payouts follow it.
+ */
+export const REQUIRE_FIRST_TRADE: boolean = false;
 
 /** A completed on-ramp or off-ramp of at least $10 in USDC or USDT. */
 export const QUALIFYING_TRANSACTION = {
@@ -24,11 +31,10 @@ export type ReferralPerspective = "referrer" | "referred";
 
 type StepCopy = { title: string; body: string };
 
-/** Copy for the three steps, in order, from each side. */
-export const REFERRAL_STEPS: readonly ({ id: ReferralStep } & Record<
-  ReferralPerspective,
-  StepCopy
->)[] = [
+type StepEntry = { id: ReferralStep } & Record<ReferralPerspective, StepCopy>;
+
+/** Copy for every step, in order, from each side. */
+const ALL_REFERRAL_STEPS: readonly StepEntry[] = [
   {
     id: "signed_up",
     referrer: {
@@ -63,6 +69,11 @@ export const REFERRAL_STEPS: readonly ({ id: ReferralStep } & Record<
     },
   },
 ];
+
+/** The steps a friend completes, in order. */
+export const REFERRAL_STEPS: readonly StepEntry[] = REQUIRE_FIRST_TRADE
+  ? ALL_REFERRAL_STEPS
+  : ALL_REFERRAL_STEPS.filter((step) => step.id !== "transaction");
 
 /** "₦500" — rewards are whole naira. */
 export function formatRewardNaira(amount: number): string {

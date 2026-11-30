@@ -3,7 +3,11 @@ import type {
   ReferralHistoryItem,
   ReferralProgress,
 } from "@/lib/referrals/overview";
-import { formatRewardNaira } from "@/lib/referrals/rules";
+import {
+  formatRewardNaira,
+  QUALIFYING_TRANSACTION,
+  REQUIRE_FIRST_TRADE,
+} from "@/lib/referrals/rules";
 
 const STATUS: Record<
   ReferralProgress,
@@ -17,7 +21,9 @@ const STATUS: Record<
   kyc_verified: {
     label: "Verified",
     pill: "bg-jumpa-primary-50 text-jumpa-primary-600",
-    hint: "Waiting for their first $10 trade",
+    hint: REQUIRE_FIRST_TRADE
+      ? `Waiting for their first $${QUALIFYING_TRANSACTION.minAmount} trade`
+      : "Reward on its way",
   },
   joined: {
     label: "Joined",
@@ -28,6 +34,11 @@ const STATUS: Record<
     label: "Not eligible",
     pill: "bg-jumpa-neutral-100 text-jumpa-neutral-400",
     hint: "Joined outside the campaign",
+  },
+  duplicate_id: {
+    label: "Not eligible",
+    pill: "bg-jumpa-neutral-100 text-jumpa-neutral-400",
+    hint: "ID already used on another account",
   },
 };
 

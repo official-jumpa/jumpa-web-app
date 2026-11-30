@@ -11,7 +11,7 @@ async function main() {
   const started = Date.now();
   const summary = await sweepReferrals();
   console.log(
-    `[ReferralRewards] checked ${summary.checked}, rewarded ${summary.rewarded}, awaiting KYC ${summary.awaitingKyc}, awaiting trade ${summary.awaitingTransaction}, failed ${summary.failed} (${Date.now() - started}ms)`,
+    `[ReferralRewards] checked ${summary.checked}, rewarded ${summary.rewarded}, awaiting KYC ${summary.awaitingKyc}, awaiting trade ${summary.awaitingTransaction}, duplicate ID ${summary.duplicateId}, failed ${summary.failed} (${Date.now() - started}ms)`,
   );
 }
 

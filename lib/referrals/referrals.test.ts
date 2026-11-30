@@ -34,6 +34,7 @@ let seq = 0;
 const uid = (label: string) => `${label}_${RUN}_${++seq}`;
 
 const notified: string[] = [];
+/** With the trade step on; KYC-only cases pass `requireTrade: false`. */
 function referralDeps(
   overrides: Partial<import("./progress").ReferralDeps> = {},
 ): import("./progress").ReferralDeps {
@@ -41,6 +42,7 @@ function referralDeps(
     connect: async () => {},
     now: () => new Date(),
     campaign: () => ({ start: CAMPAIGN_START, end: null }),
+    requireTrade: true,
     notifyRewarded: async (referral) => {
       notified.push(referral._id);
     },
@@ -48,14 +50,16 @@ function referralDeps(
   };
 }
 
-async function referral(opts: { createdAt?: Date } = {}) {
+async function referral(
+  opts: { createdAt?: Date; referrerId?: string; status?: string } = {},
+) {
   const now = opts.createdAt ?? new Date();
   const doc = {
     _id: uid("refr"),
-    referrerId: uid("referrer"),
+    referrerId: opts.referrerId ?? uid("referrer"),
     referrerCode: "RTEST1",
     referredUserId: uid("friend"),
-    status: "joined",
+    status: opts.status ?? "joined",
     kycVerifiedAt: null,
     qualifyingTxId: null,
     rewardedAt: null,
@@ -66,14 +70,21 @@ async function referral(opts: { createdAt?: Date } = {}) {
   return doc;
 }
 
-async function passKyc(userId: string) {
+async function passKyc(userId: string, idNumber: string | null = null) {
   await models.KYCSchema.collection.insertOne({
     _id: uid("kyc"),
     userId,
     status: "approved",
     isCompleted: true,
+    idNumber,
   } as never);
 }
+
+/** Unique per run, so rows left by earlier runs never match. */
+const idNumber = () => uid("ID").toUpperCase();
+const kycOnly = () => referralDeps({ requireTrade: false });
+const rewardCount = (referralId: string) =>
+  models.ReferralReward.countDocuments({ referralId });
 
 async function ramp(
   userId: string,
@@ -255,7 +266,123 @@ describe("evaluateReferral", () => {
   });
 });
 
+describe("evaluateReferral without the trade step", () => {
+  test("pays both sides once KYC passes", async (t) => {
+    if (!connected) return t.skip("no local MongoDB");
+    const r = await referral();
+    assert.equal(
+      await progress.evaluateReferral(r.referredUserId, kycOnly()),
+      "awaiting_kyc",
+    );
+
+    await passKyc(r.referredUserId, idNumber());
+    assert.equal(
+      await progress.evaluateReferral(r.referredUserId, kycOnly()),
+      "rewarded",
+    );
+    const saved = await models.Referral.findById(r._id).lean();
+    assert.equal(saved?.status, "rewarded");
+    assert.equal(saved?.qualifyingTxId, null);
+    assert.equal(await rewardCount(r._id), 2);
+  });
+
+  test("a referrer earns from every friend with their own ID", async (t) => {
+    if (!connected) return t.skip("no local MongoDB");
+    const referrerId = uid("referrer");
+    await passKyc(referrerId, idNumber());
+    const friends = [
+      await referral({ referrerId }),
+      await referral({ referrerId }),
+      await referral({ referrerId }),
+    ];
+    for (const r of friends) {
+      await passKyc(r.referredUserId, idNumber());
+      assert.equal(
+        await progress.evaluateReferral(r.referredUserId, kycOnly()),
+        "rewarded",
+      );
+    }
+    assert.equal(
+      await models.ReferralReward.countDocuments({
+        userId: referrerId,
+        role: "referrer",
+      }),
+      3,
+    );
+  });
+
+  test("a friend with the referrer's ID earns nothing, whatever the case or spacing", async (t) => {
+    if (!connected) return t.skip("no local MongoDB");
+    const referrerId = uid("referrer");
+    const id = idNumber();
+    await passKyc(referrerId, id);
+    const r = await referral({ referrerId });
+    await passKyc(r.referredUserId, ` ${id.toLowerCase()} `);
+
+    assert.equal(
+      await progress.evaluateReferral(r.referredUserId, kycOnly()),
+      "duplicate_id",
+    );
+    assert.equal(await statusOf(r._id), "duplicate_id");
+    assert.equal(await rewardCount(r._id), 0);
+    assert.equal(
+      await progress.evaluateReferral(r.referredUserId, kycOnly()),
+      "duplicate_id",
+    );
+  });
+
+  test("an ID already rewarded as a friend can't earn again on another account", async (t) => {
+    if (!connected) return t.skip("no local MongoDB");
+    const id = idNumber();
+    const first = await referral();
+    await passKyc(first.referredUserId, id);
+    assert.equal(
+      await progress.evaluateReferral(first.referredUserId, kycOnly()),
+      "rewarded",
+    );
+
+    const second = await referral();
+    await passKyc(second.referredUserId, id);
+    assert.equal(
+      await progress.evaluateReferral(second.referredUserId, kycOnly()),
+      "duplicate_id",
+    );
+    assert.equal(await rewardCount(second._id), 0);
+  });
+
+  test("a friend with no ID number on file is not blocked", async (t) => {
+    if (!connected) return t.skip("no local MongoDB");
+    const referrerId = uid("referrer");
+    await passKyc(referrerId, null);
+    const r = await referral({ referrerId });
+    await passKyc(r.referredUserId, null);
+    assert.equal(
+      await progress.evaluateReferral(r.referredUserId, kycOnly()),
+      "rewarded",
+    );
+  });
+});
+
 describe("sweepReferrals", () => {
+  test("without the trade step, pays friends already verified and skips duplicate IDs", async (t) => {
+    if (!connected) return t.skip("no local MongoDB");
+    const verified = await referral({ status: "kyc_verified" });
+    await passKyc(verified.referredUserId, idNumber());
+    const referrerId = uid("referrer");
+    const id = idNumber();
+    await passKyc(referrerId, id);
+    const self = await referral({ referrerId });
+    await passKyc(self.referredUserId, id);
+
+    const summary = await progress.sweepReferrals(kycOnly());
+    assert.equal(summary.failed, 0);
+    assert.ok(summary.duplicateId >= 1);
+    assert.equal(await statusOf(verified._id), "rewarded");
+    assert.equal(await rewardCount(verified._id), 2);
+    assert.equal(await statusOf(self._id), "duplicate_id");
+    assert.equal(await rewardCount(self._id), 0);
+  });
+
   test("pays what the hooks missed and leaves the rest waiting", async (t) => {
     if (!connected) return t.skip("no local MongoDB");
     const ready = await referral();

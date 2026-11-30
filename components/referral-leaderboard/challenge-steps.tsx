@@ -1,16 +1,18 @@
 import { Eyebrow } from "@/components/referral-leaderboard/eyebrow";
 import { ArrowLeftRightIcon } from "@/components/ui/icons/arrow-left-right";
 import { CircleDollarIcon } from "@/components/ui/icons/circle-dollar";
+import { GiftIcon } from "@/components/ui/icons/gift";
 import { ShieldCheckOutlineIcon } from "@/components/ui/icons/shield-check-outline";
 import { TrophyIcon } from "@/components/ui/icons/trophy";
 import { UserPlusIcon } from "@/components/ui/icons/user-plus";
 import { REFERRAL_CHALLENGE } from "@/lib/landing";
+import { REQUIRE_FIRST_TRADE } from "@/lib/referrals/rules";
 
 // In `REFERRAL_CHALLENGE.steps.items` and `.strip` order.
 const STEP_ICONS = [
   UserPlusIcon,
   ShieldCheckOutlineIcon,
-  ArrowLeftRightIcon,
+  REQUIRE_FIRST_TRADE ? ArrowLeftRightIcon : GiftIcon,
 ] as const;
 const STRIP_ICONS = [CircleDollarIcon, TrophyIcon] as const;
 

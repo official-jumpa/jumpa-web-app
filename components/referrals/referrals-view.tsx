@@ -20,7 +20,12 @@ import { UsersIcon } from "@/components/ui/icons/users";
 import { toast } from "@/components/ui/toast";
 import { copyText } from "@/lib/clipboard";
 import type { ReferralOverview } from "@/lib/referrals/overview";
-import { formatRewardNaira, REFERRAL_REWARD_NGN } from "@/lib/referrals/rules";
+import {
+  formatRewardNaira,
+  QUALIFYING_TRANSACTION,
+  REFERRAL_REWARD_NGN,
+  REQUIRE_FIRST_TRADE,
+} from "@/lib/referrals/rules";
 import { PROMOTIONS } from "@/lib/wallet";
 
 async function fetchOverview(): Promise<ReferralOverview | null> {
@@ -57,7 +62,10 @@ export function ReferralsView({
   const available = data?.earnings.available ?? 0;
 
   const share = async () => {
-    const text = `Join me on Jumpa and get ${formatRewardNaira(REFERRAL_REWARD_NGN.referred)} after your first $10 trade. Use my code ${code}.`;
+    const unlock = REQUIRE_FIRST_TRADE
+      ? `after your first $${QUALIFYING_TRANSACTION.minAmount} trade`
+      : "once you verify your identity";
+    const text = `Join me on Jumpa and get ${formatRewardNaira(REFERRAL_REWARD_NGN.referred)} ${unlock}. Use my code ${code}.`;
     if (navigator.share) {
       try {
         await navigator.share({ title: "Join me on Jumpa", text, url: link });

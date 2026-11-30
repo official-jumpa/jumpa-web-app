@@ -24,7 +24,7 @@ export async function getHomePromos(userId: string): Promise<HomePromo[]> {
   ).lean<Pick<IReferral, "status" | "createdAt">>();
   const canStillEarn =
     own !== null &&
-    own.status !== "rewarded" &&
+    (own.status === "joined" || own.status === "kyc_verified") &&
     isInCampaign(window, own.createdAt);
 
   return canStillEarn ? ["savings", "refer", "reward"] : ["savings", "refer"];

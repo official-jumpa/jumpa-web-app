@@ -13,7 +13,7 @@ export type LeaderboardEntry = {
   initials: string;
   /** Friends who signed up with their link during the campaign. */
   invited: number;
-  /** Friends rewarded: signed up, passed KYC and traded. Ranks the board. */
+  /** Friends rewarded: every step done. Ranks the board. */
   referrals: number;
   /** Naira earned from referrals. */
   earned: number;

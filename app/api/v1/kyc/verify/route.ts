@@ -1,7 +1,9 @@
 import { type NextRequest, NextResponse } from "next/server";
 import {
+  checkMinimumKycAge,
   completeKycVerification,
   getOrCreateKycRecord,
+  KYC_UNDERAGE_REJECTION_REASON,
   kycFailureMessage,
   parseMyazaBiodata,
   stageKycVerification,
@@ -263,6 +265,41 @@ export async function POST(req: NextRequest) {
 
     if (isApproved) {
       const verifiedDetails = parseMyazaBiodata(data);
+      const ageCheck = checkMinimumKycAge(verifiedDetails.dateOfBirth);
+
+      if (ageCheck.underAge) {
+        await completeKycVerification(userId, {
+          verificationId,
+          status: "failed",
+          isCompleted: false,
+          stage: "failed",
+          details: verifiedDetails,
+          rejectionReason: KYC_UNDERAGE_REJECTION_REASON,
+          rawResponse: data,
+        });
+
+        logUserActivity({
+          userId,
+          action: "KYC_SUBMITTED",
+          details: {
+            verificationId,
+            idType,
+            status: "failed",
+            reason: "underage",
+            age: ageCheck.age,
+          },
+          req,
+        }).catch(() => {});
+
+        return NextResponse.json(
+          {
+            success: false,
+            status: "failed",
+            error: KYC_UNDERAGE_REJECTION_REASON,
+          },
+          { status: 400 },
+        );
+      }
 
       if (useCooldown) {
         const staged = await stageKycVerification(userId, {

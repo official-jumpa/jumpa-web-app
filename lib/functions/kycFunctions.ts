@@ -411,7 +411,12 @@ export async function finalizePendingKyc(
   // Case 1: Provider verdict was already staged at submit time
   if (record.pendingOutcome) {
     const outcome = record.pendingOutcome;
-    if (outcome.status === "approved") {
+    const ageCheck =
+      outcome.status === "approved"
+        ? checkMinimumKycAge(outcome.details?.dateOfBirth, now)
+        : { underAge: false, age: null };
+
+    if (outcome.status === "approved" && !ageCheck.underAge) {
       const claimed = await KYCSchema.findOneAndUpdate(
         { userId, status: "pending" },
         {
@@ -440,7 +445,7 @@ export async function finalizePendingKyc(
           );
         }
         checkReferralSoon(userId);
-        createNotification({
+        await createNotification({
           userId,
           tab: "activities",
           type: "KYC_APPROVED",
@@ -453,7 +458,12 @@ export async function finalizePendingKyc(
       return await KYCSchema.findOne({ userId }).lean<IKYCSchema>();
     }
 
-    // Staged failure
+    const failureReason = ageCheck.underAge
+      ? KYC_UNDERAGE_REJECTION_REASON
+      : outcome.rejectionReason ||
+        "Identity verification could not be completed. Please try again.";
+
+    // Staged failure (or underage rejection)
     const claimed = await KYCSchema.findOneAndUpdate(
       { userId, status: "pending" },
       {
@@ -468,9 +478,7 @@ export async function finalizePendingKyc(
           docBackMediaId: null,
           selfieMediaId: null,
           liveness: null,
-          rejectionReason:
-            outcome.rejectionReason ||
-            "Identity verification could not be completed. Please try again.",
+          rejectionReason: failureReason,
           ...(outcome.rawResponse ? { rawResponse: outcome.rawResponse } : {}),
           pendingOutcome: null,
           resolveAt: null,
@@ -481,14 +489,12 @@ export async function finalizePendingKyc(
 
     if (claimed) {
       invalidateKycCache(userId);
-      createNotification({
+      await createNotification({
         userId,
         tab: "activities",
         type: "KYC_FAILED",
         title: "Verification unsuccessful",
-        body:
-          outcome.rejectionReason ||
-          "We could not verify your identity. Please review your details and try again.",
+        body: failureReason,
         link: "/kyc",
       }).catch(() => {});
       return claimed;
@@ -518,6 +524,28 @@ export async function finalizePendingKyc(
       myazaData.success === true
     ) {
       const verifiedDetails = parseMyazaBiodata(myazaData);
+      const { underAge } = checkMinimumKycAge(verifiedDetails.dateOfBirth, now);
+      if (underAge) {
+        const updated = await completeKycVerification(userId, {
+          verificationId: record.verificationId,
+          status: "failed",
+          isCompleted: false,
+          stage: "failed",
+          details: verifiedDetails,
+          rejectionReason: KYC_UNDERAGE_REJECTION_REASON,
+          rawResponse: myazaData,
+        });
+        await createNotification({
+          userId,
+          tab: "activities",
+          type: "KYC_FAILED",
+          title: "Verification unsuccessful",
+          body: KYC_UNDERAGE_REJECTION_REASON,
+          link: "/kyc",
+        }).catch(() => {});
+        return updated;
+      }
+
       const updated = await completeKycVerification(userId, {
         verificationId: record.verificationId,
         status: "approved",
@@ -527,7 +555,7 @@ export async function finalizePendingKyc(
         rawResponse: myazaData,
       });
       await syncKycToUserProfile(userId, verifiedDetails);
-      createNotification({
+      await createNotification({
         userId,
         tab: "activities",
         type: "KYC_APPROVED",
@@ -556,7 +584,7 @@ export async function finalizePendingKyc(
         rejectionReason: errorMsg,
         rawResponse: myazaData,
       });
-      createNotification({
+      await createNotification({
         userId,
         tab: "activities",
         type: "KYC_FAILED",
@@ -1107,6 +1135,73 @@ function sanitizeNameText(val?: string | null): string | null {
     .replace(/^first\s+name\s+/i, "")
     .trim();
   return cleaned.length > 0 ? cleaned : null;
+}
+
+export const KYC_MIN_AGE_YEARS = 18;
+export const KYC_UNDERAGE_REJECTION_REASON =
+  "You must be at least 18 years old to verify your identity on Jumpa.";
+
+/**
+ * Parses a provider date-of-birth string (`YYYY-MM-DD`, `DD/MM/YYYY`, `DD-MM-YYYY`,
+ * or ISO timestamp) and checks whether the person is younger than `minAge` years.
+ */
+export function checkMinimumKycAge(
+  dateOfBirth: string | null | undefined,
+  now: Date = new Date(),
+  minAge: number = KYC_MIN_AGE_YEARS,
+): { underAge: boolean; age: number | null } {
+  if (!dateOfBirth || typeof dateOfBirth !== "string") {
+    return { underAge: false, age: null };
+  }
+  const trimmed = dateOfBirth.trim();
+  if (!trimmed) return { underAge: false, age: null };
+
+  let year: number | null = null;
+  let month: number | null = null;
+  let day: number | null = null;
+
+  const isoMatch = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  const dmyMatch = trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+
+  if (isoMatch) {
+    year = Number(isoMatch[1]);
+    month = Number(isoMatch[2]);
+    day = Number(isoMatch[3]);
+  } else if (dmyMatch) {
+    day = Number(dmyMatch[1]);
+    month = Number(dmyMatch[2]);
+    year = Number(dmyMatch[3]);
+  } else {
+    const parsed = new Date(trimmed);
+    if (!Number.isNaN(parsed.getTime())) {
+      year = parsed.getUTCFullYear();
+      month = parsed.getUTCMonth() + 1;
+      day = parsed.getUTCDate();
+    }
+  }
+
+  if (
+    year === null ||
+    month === null ||
+    day === null ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31
+  ) {
+    return { underAge: false, age: null };
+  }
+
+  const curYear = now.getUTCFullYear();
+  const curMonth = now.getUTCMonth() + 1;
+  const curDay = now.getUTCDate();
+
+  let age = curYear - year;
+  if (curMonth < month || (curMonth === month && curDay < day)) {
+    age -= 1;
+  }
+
+  return { underAge: age < minAge, age };
 }
 
 /**

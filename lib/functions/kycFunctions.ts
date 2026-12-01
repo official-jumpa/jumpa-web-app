@@ -391,7 +391,7 @@ export async function stageKycVerification(
  */
 export async function finalizePendingKyc(
   userId: string,
-  options?: { now?: Date },
+  options?: { now?: Date; onStillPending?: (reason: string) => void },
 ): Promise<IKYCSchema | null> {
   await connectDB();
 
@@ -404,6 +404,7 @@ export async function finalizePendingKyc(
 
   // Enforce cooldown window before any pending -> approved/failed transition
   if (record.resolveAt && now < new Date(record.resolveAt)) {
+    options?.onStillPending?.("cooldown_not_elapsed");
     return record;
   }
 
@@ -496,10 +497,16 @@ export async function finalizePendingKyc(
   }
 
   // Case 2: No staged outcome (provider returned 202 processing initially) — poll Myaza now
-  if (!record.verificationId) return record;
+  if (!record.verificationId) {
+    options?.onStillPending?.("no_verification_id");
+    return record;
+  }
   try {
     const myazaData = await checkMyazaVerificationStatus(record.verificationId);
-    if (!myazaData) return record;
+    if (!myazaData) {
+      options?.onStillPending?.("provider_poll_empty_or_error");
+      return record;
+    }
 
     const statusStr = String(myazaData.status || "").toLowerCase();
     if (
@@ -554,8 +561,11 @@ export async function finalizePendingKyc(
       }).catch(() => {});
       return updated;
     }
+
+    options?.onStillPending?.(`provider_status:${statusStr || "unknown"}`);
   } catch (pollErr) {
     console.error(`[Myaza] warning: ${formatOneLineError(pollErr)}`);
+    options?.onStillPending?.(`poll_error:${formatOneLineError(pollErr)}`);
   }
 
   return record;
@@ -566,13 +576,21 @@ export async function finalizePendingKyc(
  */
 export async function sweepPendingKycVerifications(
   now = new Date(),
-): Promise<{ checked: number; approved: number; failed: number; stillPending: number; errors: number }> {
+): Promise<{
+  checked: number;
+  approved: number;
+  failed: number;
+  stillPending: number;
+  stillPendingReasons: Record<string, number>;
+  errors: number;
+}> {
   await connectDB();
   const summary = {
     checked: 0,
     approved: 0,
     failed: 0,
     stillPending: 0,
+    stillPendingReasons: {} as Record<string, number>,
     errors: 0,
   };
 
@@ -588,14 +606,22 @@ export async function sweepPendingKycVerifications(
 
   for (const row of dueRecords) {
     summary.checked += 1;
+    let pendingReason = "unknown";
     try {
-      const updated = await finalizePendingKyc(row.userId, { now });
+      const updated = await finalizePendingKyc(row.userId, {
+        now,
+        onStillPending: (reason) => {
+          pendingReason = reason;
+        },
+      });
       if (updated?.status === "approved" || updated?.isCompleted) {
         summary.approved += 1;
       } else if (updated?.status === "failed" || updated?.status === "rejected") {
         summary.failed += 1;
       } else {
         summary.stillPending += 1;
+        summary.stillPendingReasons[pendingReason] =
+          (summary.stillPendingReasons[pendingReason] ?? 0) + 1;
       }
     } catch (err) {
       summary.errors += 1;
@@ -1054,7 +1080,12 @@ export async function checkMyazaVerificationStatus(
       },
     });
 
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.warn(
+        `[checkMyazaVerificationStatus] HTTP ${res.status} for verification ${verificationId}`,
+      );
+      return null;
+    }
     return await res.json();
   } catch (err: any) {
     console.warn("[checkMyazaVerificationStatus] Error:", err.message);

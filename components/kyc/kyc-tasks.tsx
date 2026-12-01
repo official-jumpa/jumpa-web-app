@@ -86,7 +86,7 @@ export function KycTasks({
                 Verification in progress
               </span>
               <span className="text-xs leading-4 text-jumpa-neutral-500">
-                Your verification is under review. This takes up to 1 hour — we
+                Your verification is under review. This takes up to 30 minutes — we
                 will notify you as soon as it is complete.
               </span>
             </span>

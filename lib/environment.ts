@@ -273,10 +273,10 @@ export const environment = {
   KYC_LIVENESS_MIN_CONFIDENCE: process.env.KYC_LIVENESS_MIN_CONFIDENCE
     ? Number(process.env.KYC_LIVENESS_MIN_CONFIDENCE)
     : 0.8,
-  /** Cooldown before pending KYC resolves to approved/failed (ms; default 1 hour = 3,600,000). */
+  /** Cooldown before pending KYC resolves to approved/failed (ms; default 30 minutes = 1,800,000). */
   KYC_COOLDOWN_MS: process.env.KYC_COOLDOWN_MS
     ? Number(process.env.KYC_COOLDOWN_MS)
-    : 60 * 60 * 1000,
+    : 30 * 60 * 1000,
 
   // AELLA MFB (Banking & Wallets)
   AELLA_API_KEY: process.env.AELLA_API_KEY || "",

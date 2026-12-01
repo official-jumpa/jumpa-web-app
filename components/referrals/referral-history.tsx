@@ -4,6 +4,7 @@ import type {
   ReferralProgress,
 } from "@/lib/referrals/overview";
 import {
+  formatClaimTime,
   formatRewardNaira,
   QUALIFYING_TRANSACTION,
   REQUIRE_FIRST_TRADE,
@@ -79,6 +80,9 @@ export function ReferralHistory({
         <ul className="flex flex-col gap-2">
           {items.map((item) => {
             const status = STATUS[item.status];
+            const hint = item.claimableAt
+              ? `Claimable ${formatClaimTime(item.claimableAt)}`
+              : status.hint;
             return (
               <li
                 key={item.id}
@@ -90,7 +94,7 @@ export function ReferralHistory({
                   </span>
                   <span className="truncate text-2xs text-jumpa-neutral-350">
                     Joined {joinedOn(item.joinedAt)}
-                    {status.hint ? ` · ${status.hint}` : ""}
+                    {hint ? ` · ${hint}` : ""}
                   </span>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">

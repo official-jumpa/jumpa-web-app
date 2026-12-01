@@ -3,39 +3,96 @@ import { connectDB } from "@/lib/db";
 import { atomicCreditNgnBalance } from "@/lib/functions/aellaFunctions";
 import { createNotification } from "@/lib/functions/notificationFunctions";
 import { recordUserActivity } from "@/lib/functions/userFunctions";
-import { formatRewardNaira } from "@/lib/referrals/rules";
+import {
+  CLAIM_DELAY_HOURS,
+  formatClaimTime,
+  formatRewardNaira,
+  rewardClaimableAt,
+} from "@/lib/referrals/rules";
 import { generateId } from "@/lib/schema-ids";
 import { formatOneLineError } from "@/lib/utils/api-best-practices";
 import { NgnAccount } from "@/models/NgnAccount";
+import { Referral } from "@/models/Referral";
 import { ReferralReward } from "@/models/ReferralReward";
 
 export type ReferralEarnings = {
   /** Everything ever earned, in naira. */
   total: number;
-  /** Earned but not yet moved into the Naira wallet. */
+  /** Unclaimed and past `CLAIM_DELAY_HOURS`: can be claimed now. */
   available: number;
+  /** Unclaimed but still inside `CLAIM_DELAY_HOURS`. */
+  locked: number;
+  /** When the next locked reward can be claimed (ISO), or null. */
+  nextUnlockAt: string | null;
   claimed: number;
 };
 
+type UnclaimedReward = { _id: string; amount: number; unlocksAt: Date };
+
+/** A user's unclaimed rewards, each with when it can be claimed. */
+async function unclaimedRewards(
+  userId: string,
+  session: ClientSession | null = null,
+): Promise<UnclaimedReward[]> {
+  const rewards = await ReferralReward.find(
+    { userId, claimId: null },
+    "_id amount referralId createdAt",
+  )
+    .session(session)
+    .lean<
+      { _id: string; amount: number; referralId: string; createdAt: Date }[]
+    >();
+  if (rewards.length === 0) return [];
+  const referrals = await Referral.find(
+    { _id: { $in: [...new Set(rewards.map((r) => r.referralId))] } },
+    "createdAt",
+  )
+    .session(session)
+    .lean<{ _id: string; createdAt: Date }[]>();
+  const signedUpAt = new Map(referrals.map((r) => [r._id, r.createdAt]));
+  // No referral row to read the sign-up from: count from when it was granted.
+  return rewards.map((r) => ({
+    _id: r._id,
+    amount: r.amount,
+    unlocksAt: rewardClaimableAt(signedUpAt.get(r.referralId) ?? r.createdAt),
+  }));
+}
+
+function splitByUnlock(rewards: UnclaimedReward[], now: Date) {
+  const ready = rewards.filter((r) => r.unlocksAt <= now);
+  const locked = rewards.filter((r) => r.unlocksAt > now);
+  const nextUnlock = locked.reduce<Date | null>(
+    (soonest, r) => (!soonest || r.unlocksAt < soonest ? r.unlocksAt : soonest),
+    null,
+  );
+  return { ready, locked, nextUnlock };
+}
+
+const sumOf = (rewards: { amount: number }[]) =>
+  rewards.reduce((sum, r) => sum + r.amount, 0);
+
 export async function getReferralEarnings(
   userId: string,
+  now: Date = new Date(),
+  connect: () => Promise<unknown> = connectDB,
 ): Promise<ReferralEarnings> {
-  await connectDB();
-  const rows = await ReferralReward.aggregate<{
-    _id: "available" | "claimed";
-    sum: number;
-  }>([
-    { $match: { userId } },
-    {
-      $group: {
-        _id: { $cond: [{ $eq: ["$claimId", null] }, "available", "claimed"] },
-        sum: { $sum: "$amount" },
-      },
-    },
+  await connect();
+  const [unclaimed, claimedRows] = await Promise.all([
+    unclaimedRewards(userId),
+    ReferralReward.aggregate<{ sum: number }>([
+      { $match: { userId, claimId: { $ne: null } } },
+      { $group: { _id: null, sum: { $sum: "$amount" } } },
+    ]),
   ]);
-  const available = rows.find((r) => r._id === "available")?.sum ?? 0;
-  const claimed = rows.find((r) => r._id === "claimed")?.sum ?? 0;
-  return { total: available + claimed, available, claimed };
+  const { ready, locked, nextUnlock } = splitByUnlock(unclaimed, now);
+  const claimed = claimedRows[0]?.sum ?? 0;
+  return {
+    total: sumOf(unclaimed) + claimed,
+    available: sumOf(ready),
+    locked: sumOf(locked),
+    nextUnlockAt: nextUnlock?.toISOString() ?? null,
+    claimed,
+  };
 }
 
 /** A Naira account that can receive the claim; the credit would otherwise create a bare one. */
@@ -52,7 +109,10 @@ export async function hasClaimableNairaAccount(
   return Boolean(account);
 }
 
-export type ReferralClaimErrorCode = "NO_NAIRA_ACCOUNT" | "NOTHING_TO_CLAIM";
+export type ReferralClaimErrorCode =
+  | "NO_NAIRA_ACCOUNT"
+  | "NOTHING_TO_CLAIM"
+  | "NOT_CLAIMABLE_YET";
 
 export class ReferralClaimError extends Error {
   constructor(
@@ -108,7 +168,7 @@ export type ReferralClaim = {
   newBalance: number;
 };
 
-/** Moves every unclaimed reward into the Naira wallet in one transaction. */
+/** Moves every claimable reward into the Naira wallet in one transaction; locked ones stay. */
 export async function claimReferralEarnings(
   userId: string,
   deps: ClaimDeps = defaultClaimDeps,
@@ -124,19 +184,22 @@ export async function claimReferralEarnings(
 
   const claimId = generateId("rclm");
   let result: ReferralClaim | null = null;
+  let lockedUntil: Date | null = null;
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
       result = null;
-      const rewards = await ReferralReward.find(
-        { userId, claimId: null },
-        "_id amount",
-      )
-        .session(session)
-        .lean<{ _id: string; amount: number }[]>();
-      if (rewards.length === 0) return;
+      lockedUntil = null;
+      const { ready: rewards, nextUnlock } = splitByUnlock(
+        await unclaimedRewards(userId, session),
+        deps.now(),
+      );
+      if (rewards.length === 0) {
+        lockedUntil = nextUnlock;
+        return;
+      }
 
-      const amount = rewards.reduce((sum, r) => sum + r.amount, 0);
+      const amount = sumOf(rewards);
       const marked = await ReferralReward.updateMany(
         { _id: { $in: rewards.map((r) => r._id) }, claimId: null },
         { $set: { claimId, claimedAt: deps.now() } },
@@ -163,6 +226,14 @@ export async function claimReferralEarnings(
   }
 
   const claim = result as ReferralClaim | null;
+  const until = lockedUntil as Date | null;
+  if (!claim && until) {
+    throw new ReferralClaimError(
+      "NOT_CLAIMABLE_YET",
+      409,
+      `You can claim from ${formatClaimTime(until)}. Rewards unlock ${CLAIM_DELAY_HOURS} hours after sign-up.`,
+    );
+  }
   if (!claim) {
     throw new ReferralClaimError(
       "NOTHING_TO_CLAIM",

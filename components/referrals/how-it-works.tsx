@@ -4,7 +4,11 @@ import {
   SettingSection,
 } from "@/components/settings/setting-section";
 import type { CampaignStatus } from "@/lib/referrals/campaign";
-import { formatRewardNaira, REFERRAL_REWARD_NGN } from "@/lib/referrals/rules";
+import {
+  CLAIM_DELAY_HOURS,
+  formatRewardNaira,
+  REFERRAL_REWARD_NGN,
+} from "@/lib/referrals/rules";
 
 const STATUS_NOTE: Record<CampaignStatus, string | null> = {
   off: "Referral rewards haven't started yet.",
@@ -48,8 +52,8 @@ export function HowItWorks({
         </p>
         <ReferralStepList perspective="referrer" />
         <p className="text-2xs leading-3.5 text-jumpa-neutral-400">
-          Each friend earns you a reward once. Claim your earnings into your
-          Naira wallet any time.
+          Each friend earns you a reward once. You can claim it into your Naira
+          wallet {CLAIM_DELAY_HOURS} hours after they sign up.
           {note ? ` ${note}` : ""}
         </p>
       </SettingCard>

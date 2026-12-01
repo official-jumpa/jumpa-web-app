@@ -11,6 +11,28 @@ export const REFERRAL_REWARD_NGN = {
   referred: 200,
 } as const;
 
+/** Both sides' rewards can be claimed this long after the friend signed up. */
+export const CLAIM_DELAY_HOURS = 24;
+
+/** When a referral's rewards can be claimed. */
+export function rewardClaimableAt(signedUpAt: Date | string): Date {
+  return new Date(
+    new Date(signedUpAt).getTime() + CLAIM_DELAY_HOURS * 3_600_000,
+  );
+}
+
+/** "2 Dec, 5:59 pm" in Nigerian time. */
+export function formatClaimTime(at: Date | string): string {
+  return new Date(at).toLocaleString("en-GB", {
+    timeZone: "Africa/Lagos",
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
 /**
  * Off: KYC alone completes a referral. To bring the trade step back, set it to
  * `true` here and in jumpa-dashboard's `lib/referrals.ts`; copy and payouts follow it.

@@ -10,10 +10,12 @@ import {
 } from "@/lib/referrals/campaign";
 import { firstName } from "@/lib/referrals/names";
 import {
+  formatClaimTime,
   formatRewardNaira,
   QUALIFYING_TRANSACTION,
   REFERRAL_REWARD_NGN,
   REQUIRE_FIRST_TRADE,
+  rewardClaimableAt,
 } from "@/lib/referrals/rules";
 import { formatOneLineError } from "@/lib/utils/api-best-practices";
 import { type IKYCSchema, KYCSchema } from "@/models/KYCSchema";
@@ -275,20 +277,21 @@ async function notifyBothSides(referral: IReferral): Promise<void> {
     "name jumpaTag",
   ).lean<Pick<IUser, "name" | "jumpaTag">>();
   const friendName = firstName(friend) ?? "Your friend";
+  const claimFrom = formatClaimTime(rewardClaimableAt(referral.createdAt));
   const sides = [
     {
       userId: referral.referrerId,
       role: "referrer",
       amount: REFERRAL_REWARD_NGN.referrer,
       title: "Referral reward earned",
-      body: `${friendName} ${referral.qualifyingTxId ? "made their first trade" : "verified their identity"}. ${formatRewardNaira(REFERRAL_REWARD_NGN.referrer)} is ready to claim.`,
+      body: `${friendName} ${referral.qualifyingTxId ? "made their first trade" : "verified their identity"}. You can claim ${formatRewardNaira(REFERRAL_REWARD_NGN.referrer)} from ${claimFrom}.`,
     },
     {
       userId: referral.referredUserId,
       role: "referred",
       amount: REFERRAL_REWARD_NGN.referred,
       title: "Welcome reward earned",
-      body: `You earned ${formatRewardNaira(REFERRAL_REWARD_NGN.referred)} for joining with a friend's invite. Claim it from Referrals.`,
+      body: `You earned ${formatRewardNaira(REFERRAL_REWARD_NGN.referred)} for joining with a friend's invite. Claim it in Referrals from ${claimFrom}.`,
     },
   ] as const;
 

@@ -11,7 +11,7 @@ import {
   hasClaimableNairaAccount,
   type ReferralEarnings,
 } from "@/lib/referrals/earnings";
-import { REFERRAL_REWARD_NGN } from "@/lib/referrals/rules";
+import { REFERRAL_REWARD_NGN, rewardClaimableAt } from "@/lib/referrals/rules";
 import { ensureUserJumpaFields } from "@/lib/user-profile";
 import { type IReferral, Referral } from "@/models/Referral";
 import { ReferralReward } from "@/models/ReferralReward";
@@ -29,6 +29,8 @@ export type ReferralHistoryItem = {
   status: ReferralProgress;
   /** What the referrer earned, once rewarded. */
   reward: number | null;
+  /** When a reward earned from this friend can be claimed, while that's still ahead. */
+  claimableAt: string | null;
 };
 
 export type ReferralOverview = {
@@ -77,7 +79,7 @@ export async function getReferralOverview(
     ownReferral,
   ] = await Promise.all([
     ensureUserJumpaFields(userId),
-    getReferralEarnings(userId),
+    getReferralEarnings(userId, now),
     hasClaimableNairaAccount(userId),
     Referral.countDocuments({ referrerId: userId }),
     Referral.countDocuments({ referrerId: userId, status: "rewarded" }),
@@ -136,6 +138,10 @@ export async function getReferralOverview(
         joinedAt: new Date(r.createdAt).toISOString(),
         status: progressOf(r),
         reward: rewardByReferral.get(r._id) ?? null,
+        claimableAt:
+          r.status === "rewarded" && rewardClaimableAt(r.createdAt) > now
+            ? rewardClaimableAt(r.createdAt).toISOString()
+            : null,
       };
     }),
     invitedBy: ownReferral

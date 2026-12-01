@@ -21,6 +21,8 @@ import { toast } from "@/components/ui/toast";
 import { copyText } from "@/lib/clipboard";
 import type { ReferralOverview } from "@/lib/referrals/overview";
 import {
+  CLAIM_DELAY_HOURS,
+  formatClaimTime,
   formatRewardNaira,
   QUALIFYING_TRANSACTION,
   REFERRAL_REWARD_NGN,
@@ -60,6 +62,8 @@ export function ReferralsView({
   const code = data?.code ?? "";
   const link = data?.link ?? "";
   const available = data?.earnings.available ?? 0;
+  const locked = data?.earnings.locked ?? 0;
+  const nextUnlockAt = data?.earnings.nextUnlockAt ?? null;
 
   const share = async () => {
     const unlock = REQUIRE_FIRST_TRADE
@@ -140,6 +144,13 @@ export function ReferralsView({
                 : "Claim Earnings"}
           </Button>
         )}
+
+        {locked > 0 && nextUnlockAt ? (
+          <p className="text-center text-2xs text-jumpa-neutral-350">
+            {formatRewardNaira(locked)} unlocks from{" "}
+            {formatClaimTime(nextUnlockAt)} · {CLAIM_DELAY_HOURS}h after sign-up
+          </p>
+        ) : null}
       </section>
 
       <div className="mt-4.25 flex flex-col gap-4.75">

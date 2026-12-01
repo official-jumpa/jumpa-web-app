@@ -416,11 +416,23 @@ describe("sweepReferrals", () => {
 });
 
 describe("claimReferralEarnings", () => {
-  async function unclaimed(userId: string, amounts: number[]) {
+  const HOUR = 3_600_000;
+
+  /** Rewards from friends who signed up `signedUpAgo` ms ago; past the 24h wait by default. */
+  async function unclaimed(
+    userId: string,
+    amounts: number[],
+    signedUpAgo = 25 * HOUR,
+  ) {
     for (const amount of amounts) {
+      const friend = await referral({
+        referrerId: userId,
+        status: "rewarded",
+        createdAt: new Date(Date.now() - signedUpAgo),
+      });
       await models.ReferralReward.create({
         userId,
-        referralId: uid("refr"),
+        referralId: friend._id,
         role: "referrer",
         amount,
       });
@@ -518,6 +530,93 @@ describe("claimReferralEarnings", () => {
       balance: number;
     }>();
     assert.equal(account?.balance, 700);
+  });
+
+  test("keeps rewards locked until 24 hours after the friend signed up", async (t) => {
+    if (!connected) return t.skip("no local MongoDB");
+    const userId = uid("user");
+    await unclaimed(userId, [500], 1 * HOUR);
+    await assert.rejects(
+      earnings.claimReferralEarnings(userId, claimDeps([])),
+      { code: "NOT_CLAIMABLE_YET" },
+    );
+    assert.equal(
+      await models.ReferralReward.countDocuments({ userId, claimId: null }),
+      1,
+    );
+    const now = new Date();
+    const summary = await earnings.getReferralEarnings(
+      userId,
+      now,
+      async () => {},
+    );
+    assert.equal(summary.available, 0);
+    assert.equal(summary.locked, 500);
+    assert.equal(summary.total, 500);
+    const wait = new Date(summary.nextUnlockAt ?? 0).getTime() - now.getTime();
+    assert.ok(
+      wait > 22 * HOUR && wait <= 23 * HOUR,
+      `unlocks in ${wait / HOUR}h`,
+    );
+
+    const later = claimDeps([], {
+      now: () => new Date(Date.now() + 24 * HOUR),
+    });
+    assert.equal(
+      (await earnings.claimReferralEarnings(userId, later)).amount,
+      500,
+    );
+  });
+
+  test("claims what has unlocked and leaves the rest", async (t) => {
+    if (!connected) return t.skip("no local MongoDB");
+    const userId = uid("user");
+    await unclaimed(userId, [500]);
+    await unclaimed(userId, [200], 2 * HOUR);
+    const credits: { userId: string; amount: number; claimId: string }[] = [];
+    const claim = await earnings.claimReferralEarnings(
+      userId,
+      claimDeps(credits),
+    );
+    assert.equal(claim.amount, 500);
+    assert.equal(credits.length, 1);
+    const summary = await earnings.getReferralEarnings(
+      userId,
+      new Date(),
+      async () => {},
+    );
+    assert.deepEqual(
+      { ...summary, nextUnlockAt: null },
+      {
+        total: 700,
+        available: 0,
+        locked: 200,
+        claimed: 500,
+        nextUnlockAt: null,
+      },
+    );
+  });
+
+  test("a reward with no referral row waits 24 hours from when it was granted", async (t) => {
+    if (!connected) return t.skip("no local MongoDB");
+    const userId = uid("user");
+    await models.ReferralReward.create({
+      userId,
+      referralId: uid("refr"),
+      role: "referred",
+      amount: 200,
+    });
+    await assert.rejects(
+      earnings.claimReferralEarnings(userId, claimDeps([])),
+      { code: "NOT_CLAIMABLE_YET" },
+    );
+    const later = claimDeps([], {
+      now: () => new Date(Date.now() + 25 * HOUR),
+    });
+    assert.equal(
+      (await earnings.claimReferralEarnings(userId, later)).amount,
+      200,
+    );
   });
 
   test("keeps the rewards unclaimed when the credit fails", async (t) => {

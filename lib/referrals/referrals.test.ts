@@ -88,6 +88,14 @@ async function verifyPhone(userId: string) {
   );
 }
 
+/** Sets a user's account status; null removes the field, as on older user rows. */
+async function setUserStatus(userId: string, status: string | null) {
+  await models.User.collection.updateOne(
+    { _id: userId } as never,
+    status === null ? { $unset: { status: "" } } : { $set: { status } },
+  );
+}
+
 async function passKyc(
   userId: string,
   idNumber: string | null = null,
@@ -542,6 +550,29 @@ describe("evaluateReferral without the trade step", () => {
     assert.equal(await rewardCount(second._id), 0);
   });
 
+  test("a user with no status on file counts as active; a suspended one is blocked", async (t) => {
+    if (!connected) return t.skip("no local MongoDB");
+    const open = await referral();
+    await passKyc(open.referrerId, idNumber());
+    await passKyc(open.referredUserId, idNumber());
+    await setUserStatus(open.referrerId, null);
+    await setUserStatus(open.referredUserId, null);
+    assert.equal(
+      await progress.evaluateReferral(open.referredUserId, kycOnly()),
+      "rewarded",
+    );
+
+    const blocked = await referral();
+    await passKyc(blocked.referrerId, idNumber());
+    await passKyc(blocked.referredUserId, idNumber());
+    await setUserStatus(blocked.referredUserId, "suspended");
+    assert.equal(
+      await progress.evaluateReferral(blocked.referredUserId, kycOnly()),
+      "account_suspended",
+    );
+    assert.equal(await rewardCount(blocked._id), 0);
+  });
+
   test("waits for phone verification before rewarding even when KYC passed", async (t) => {
     if (!connected) return t.skip("no local MongoDB");
     const r = await referral();
@@ -679,6 +710,25 @@ describe("sweepReferrals", () => {
       await models.ReferralReward.countDocuments({ referralId: ready._id }),
       2,
     );
+  });
+
+  test("pays users with no status on file and skips suspended ones", async (t) => {
+    if (!connected) return t.skip("no local MongoDB");
+    const open = await referral({ status: "kyc_verified" });
+    await passKyc(open.referrerId, idNumber());
+    await passKyc(open.referredUserId, idNumber());
+    await setUserStatus(open.referrerId, null);
+    await setUserStatus(open.referredUserId, null);
+    const blocked = await referral({ status: "kyc_verified" });
+    await passKyc(blocked.referrerId, idNumber());
+    await passKyc(blocked.referredUserId, idNumber());
+    await setUserStatus(blocked.referrerId, "suspended");
+
+    const summary = await progress.sweepReferrals(kycOnly());
+    assert.equal(summary.failed, 0);
+    assert.equal(await statusOf(open._id), "rewarded");
+    assert.equal(await statusOf(blocked._id), "kyc_verified");
+    assert.equal(await rewardCount(blocked._id), 0);
   });
 
   test("does nothing while the campaign is off", async (t) => {

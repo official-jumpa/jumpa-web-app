@@ -73,6 +73,11 @@ type KnownFacts = {
 
 const SWEEP_BATCH_SIZE = 200;
 
+/** Every status but active; older user rows have no status and count as active. */
+const NOT_ACTIVE: { $in: Exclude<IUser["status"], "active">[] } = {
+  $in: ["pending", "banned", "suspended", "deleted"],
+};
+
 /** Re-checks one user's own referral (and any kyc_verified referrals they referred) without blocking the caller. */
 export function checkReferralSoon(
   userId: string | null | undefined,
@@ -158,7 +163,7 @@ async function advanceReferral(
     Boolean(
       await User.exists({
         _id: { $in: [referral.referrerId, referral.referredUserId] },
-        status: { $ne: "active" },
+        status: NOT_ACTIVE,
       }),
     );
   if (blocked) return "account_suspended";
@@ -727,7 +732,7 @@ async function sweepBatch(
       allUserIds.length > 0
         ? User.distinct("_id", {
             _id: { $in: allUserIds },
-            status: { $ne: "active" },
+            status: NOT_ACTIVE,
           })
         : Promise.resolve<string[]>([]),
     ]);

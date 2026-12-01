@@ -21,7 +21,8 @@
     "test:nimiq": "node --import tsx --test --test-concurrency=1 lib/nimiq/*.test.ts",
     "test:auto-save": "node --import tsx --test lib/auto-save-schedule.test.ts lib/savings-auto-save.test.ts",
     "test:tron": "node --import tsx --test lib/chains/tron/*.test.ts",
-    "test:referrals": "node --import tsx --test --test-concurrency=1 lib/referrals/*.test.ts"
+    "test:referrals": "node --import tsx --test --test-concurrency=1 lib/referrals/*.test.ts",
+    "test:sep24": "node --import tsx --test lib/chains/stellar/sep24.test.ts"
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",

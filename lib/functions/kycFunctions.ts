@@ -1,4 +1,5 @@
 import { connectDB } from "@/lib/db";
+import { environment } from "@/lib/environment";
 import { createNotification } from "@/lib/functions/notificationFunctions";
 import { recordUserActivity } from "@/lib/functions/userFunctions";
 import {
@@ -8,6 +9,7 @@ import {
 import {
   type IKYCSchema,
   type IKycDetails,
+  type IKycPendingOutcome,
   KYCSchema,
   type KycIdType,
   type KycStage,
@@ -238,6 +240,7 @@ export async function resetKycDraft(userId: string): Promise<boolean> {
         stage: "intro",
         currentStep: 1,
         stepsCompleted: { document: false, selfie: false, verification: false },
+        liveness: null,
       },
     },
   );
@@ -302,14 +305,19 @@ export async function completeKycVerification(
 
   if (params.isCompleted) {
     update.completedAt = new Date();
+    update.pendingOutcome = null;
+    update.resolveAt = null;
   } else if (params.status === "failed" || params.status === "rejected") {
-    // Verification failed or was rejected. Clear transient media IDs so subsequent attempts
-    // require fresh uploads rather than resubmitting broken/expired media.
+    // Verification failed or was rejected. Clear transient media IDs & liveness so subsequent attempts
+    // require fresh uploads and a fresh liveness video rather than resubmitting broken/expired media.
     update.docMediaId = null;
     update.docBackMediaId = null;
     update.selfieMediaId = null;
     update["stepsCompleted.document"] = false;
     update["stepsCompleted.selfie"] = false;
+    update.liveness = null;
+    update.pendingOutcome = null;
+    update.resolveAt = null;
   }
 
   const updated = await KYCSchema.findOneAndUpdate(
@@ -325,6 +333,279 @@ export async function completeKycVerification(
   if (params.isCompleted) checkReferralSoon(userId);
 
   return updated ?? null;
+}
+
+/**
+ * Stages a KYC submission in `pending` for the configured cooldown window
+ * (`KYC_COOLDOWN_MS`, default 1 hour). Any immediate provider verdict is held
+ * in `pendingOutcome` and never exposed until `resolveAt` is reached.
+ */
+export async function stageKycVerification(
+  userId: string,
+  params: {
+    verificationId?: string | null;
+    pendingOutcome?: IKycPendingOutcome | null;
+    rawResponse?: Record<string, unknown> | null;
+    now?: Date;
+    cooldownMs?: number;
+  },
+): Promise<IKYCSchema | null> {
+  await connectDB();
+
+  const submittedAt = params.now ?? new Date();
+  const cooldownMs = Math.max(
+    0,
+    params.cooldownMs ?? environment.KYC_COOLDOWN_MS,
+  );
+  const resolveAt = new Date(submittedAt.getTime() + cooldownMs);
+
+  const update: Record<string, unknown> = {
+    status: "pending",
+    isCompleted: false,
+    stage: "verifying",
+    "stepsCompleted.verification": false,
+    submittedAt,
+    resolveAt,
+    pendingOutcome: params.pendingOutcome ?? null,
+    rejectionReason: null,
+  };
+  if (params.verificationId) update.verificationId = params.verificationId;
+  if (params.rawResponse) update.rawResponse = params.rawResponse;
+
+  const updated = await KYCSchema.findOneAndUpdate(
+    { userId },
+    { $set: update },
+    { returnDocument: "after", runValidators: true },
+  ).lean<IKYCSchema>();
+
+  invalidateKycCache(userId);
+  return updated ?? null;
+}
+
+/**
+ * Checks if a pending KYC record has passed its cooldown (`resolveAt`).
+ * If still in cooldown, returns the record unchanged.
+ * Once `now >= resolveAt`, atomically promotes any staged `pendingOutcome` (or
+ * polls Myaza if none was staged) to `approved` or `failed`, syncs the user
+ * profile, triggers referrals, and sends an in-app notification.
+ */
+export async function finalizePendingKyc(
+  userId: string,
+  options?: { now?: Date },
+): Promise<IKYCSchema | null> {
+  await connectDB();
+
+  const now = options?.now ?? new Date();
+  const record = await KYCSchema.findOne({ userId }).lean<IKYCSchema>();
+  if (!record) return null;
+
+  const isPending = record.status === "pending" || record.stage === "verifying";
+  if (!isPending) return record;
+
+  // Enforce cooldown window before any pending -> approved/failed transition
+  if (record.resolveAt && now < new Date(record.resolveAt)) {
+    return record;
+  }
+
+  // Case 1: Provider verdict was already staged at submit time
+  if (record.pendingOutcome) {
+    const outcome = record.pendingOutcome;
+    if (outcome.status === "approved") {
+      const claimed = await KYCSchema.findOneAndUpdate(
+        { userId, status: "pending" },
+        {
+          $set: {
+            status: "approved",
+            isCompleted: true,
+            stage: "completed",
+            "stepsCompleted.verification": true,
+            completedAt: now,
+            ...(outcome.details ? { details: outcome.details } : {}),
+            ...(outcome.rawResponse ? { rawResponse: outcome.rawResponse } : {}),
+            pendingOutcome: null,
+            resolveAt: null,
+          },
+        },
+        { returnDocument: "after", runValidators: true },
+      ).lean<IKYCSchema>();
+
+      if (claimed) {
+        invalidateKycCache(userId);
+        if (outcome.details) {
+          await syncKycToUserProfile(userId, outcome.details).catch((err) =>
+            console.warn(
+              `[KYC Finalize] Profile sync failed for ${userId}: ${formatOneLineError(err)}`,
+            ),
+          );
+        }
+        checkReferralSoon(userId);
+        createNotification({
+          userId,
+          tab: "activities",
+          type: "KYC_APPROVED",
+          title: "Identity verified",
+          body: "Your identity verification is complete. Higher limits and Naira accounts are now unlocked.",
+          link: "/kyc",
+        }).catch(() => {});
+        return claimed;
+      }
+      return await KYCSchema.findOne({ userId }).lean<IKYCSchema>();
+    }
+
+    // Staged failure
+    const claimed = await KYCSchema.findOneAndUpdate(
+      { userId, status: "pending" },
+      {
+        $set: {
+          status: "failed",
+          isCompleted: false,
+          stage: "failed",
+          "stepsCompleted.verification": false,
+          "stepsCompleted.document": false,
+          "stepsCompleted.selfie": false,
+          docMediaId: null,
+          docBackMediaId: null,
+          selfieMediaId: null,
+          liveness: null,
+          rejectionReason:
+            outcome.rejectionReason ||
+            "Identity verification could not be completed. Please try again.",
+          ...(outcome.rawResponse ? { rawResponse: outcome.rawResponse } : {}),
+          pendingOutcome: null,
+          resolveAt: null,
+        },
+      },
+      { returnDocument: "after", runValidators: true },
+    ).lean<IKYCSchema>();
+
+    if (claimed) {
+      invalidateKycCache(userId);
+      createNotification({
+        userId,
+        tab: "activities",
+        type: "KYC_FAILED",
+        title: "Verification unsuccessful",
+        body:
+          outcome.rejectionReason ||
+          "We could not verify your identity. Please review your details and try again.",
+        link: "/kyc",
+      }).catch(() => {});
+      return claimed;
+    }
+    return await KYCSchema.findOne({ userId }).lean<IKYCSchema>();
+  }
+
+  // Case 2: No staged outcome (provider returned 202 processing initially) — poll Myaza now
+  if (!record.verificationId) return record;
+  try {
+    const myazaData = await checkMyazaVerificationStatus(record.verificationId);
+    if (!myazaData) return record;
+
+    const statusStr = String(myazaData.status || "").toLowerCase();
+    if (
+      statusStr === "approved" ||
+      statusStr === "verified" ||
+      statusStr === "success" ||
+      statusStr === "completed" ||
+      statusStr === "passed" ||
+      myazaData.success === true
+    ) {
+      const verifiedDetails = parseMyazaBiodata(myazaData);
+      const updated = await completeKycVerification(userId, {
+        verificationId: record.verificationId,
+        status: "approved",
+        isCompleted: true,
+        stage: "completed",
+        details: verifiedDetails,
+        rawResponse: myazaData,
+      });
+      await syncKycToUserProfile(userId, verifiedDetails);
+      createNotification({
+        userId,
+        tab: "activities",
+        type: "KYC_APPROVED",
+        title: "Identity verified",
+        body: "Your identity verification is complete. Higher limits and Naira accounts are now unlocked.",
+        link: "/kyc",
+      }).catch(() => {});
+      return updated;
+    }
+
+    if (
+      statusStr === "rejected" ||
+      statusStr === "failed" ||
+      statusStr === "declined"
+    ) {
+      const errorMsg = kycFailureMessage(myazaData, record.idType);
+      const updated = await completeKycVerification(userId, {
+        verificationId: record.verificationId,
+        status: "failed",
+        isCompleted: false,
+        rejectionReason: errorMsg,
+        rawResponse: myazaData,
+      });
+      createNotification({
+        userId,
+        tab: "activities",
+        type: "KYC_FAILED",
+        title: "Verification unsuccessful",
+        body: errorMsg,
+        link: "/kyc",
+      }).catch(() => {});
+      return updated;
+    }
+  } catch (pollErr) {
+    console.error(`[Myaza] warning: ${formatOneLineError(pollErr)}`);
+  }
+
+  return record;
+}
+
+/**
+ * Cron sweep: finalizes every pending KYC record whose `resolveAt` cooldown has elapsed.
+ */
+export async function sweepPendingKycVerifications(
+  now = new Date(),
+): Promise<{ checked: number; approved: number; failed: number; stillPending: number; errors: number }> {
+  await connectDB();
+  const summary = {
+    checked: 0,
+    approved: 0,
+    failed: 0,
+    stillPending: 0,
+    errors: 0,
+  };
+
+  const dueRecords = await KYCSchema.find(
+    {
+      status: "pending",
+      $or: [{ resolveAt: null }, { resolveAt: { $lte: now } }],
+    },
+    "userId",
+  )
+    .limit(200)
+    .lean<Pick<IKYCSchema, "userId">[]>();
+
+  for (const row of dueRecords) {
+    summary.checked += 1;
+    try {
+      const updated = await finalizePendingKyc(row.userId, { now });
+      if (updated?.status === "approved" || updated?.isCompleted) {
+        summary.approved += 1;
+      } else if (updated?.status === "failed" || updated?.status === "rejected") {
+        summary.failed += 1;
+      } else {
+        summary.stillPending += 1;
+      }
+    } catch (err) {
+      summary.errors += 1;
+      console.error(
+        `[KYC Sweep] Failed to finalize ${row.userId}: ${formatOneLineError(err)}`,
+      );
+    }
+  }
+
+  return summary;
 }
 
 /**

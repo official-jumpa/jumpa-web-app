@@ -45,9 +45,9 @@ export const KYC_TASKS: readonly {
   },
   {
     id: "selfie",
-    title: "Take a Live Selfie",
+    title: "Record a Short Liveness Video",
     description:
-      "Take a quick live photo to verify your identity.",
+      "Follow a quick on-screen gesture check to confirm you're really there.",
   },
 ];
 

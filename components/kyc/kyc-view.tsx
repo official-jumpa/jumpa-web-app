@@ -27,6 +27,14 @@ export interface InitialKycData {
   selfieMediaId?: string | null;
   idNumber?: string | null;
   rejectionReason?: string | null;
+  resolveAt?: string | null;
+}
+
+function secondsUntil(iso?: string | null, fallbackSec = 0): number {
+  if (!iso) return fallbackSec;
+  const ms = new Date(iso).getTime() - Date.now();
+  if (!Number.isFinite(ms)) return fallbackSec;
+  return Math.max(0, Math.ceil(ms / 1000));
 }
 
 export function KycView({
@@ -73,9 +81,12 @@ export function KycView({
   // Submission loading state
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Cooldown timer (30s) before fetching status from provider
+  // Cooldown timer driven by server `resolveAt` (default 1 hour) before polling status
   const [pendingCooldownSeconds, setPendingCooldownSeconds] = useState<number>(
-    initialKycData?.status === "pending" ? 30 : 0,
+    () =>
+      initialKycData?.status === "pending"
+        ? secondsUntil(initialKycData.resolveAt, 0)
+        : 0,
   );
 
   // Tick cooldown down every second
@@ -338,7 +349,9 @@ export function KycView({
         }
         if (data.status === "pending" || !data.isCompleted) {
           setIsPendingVerification(true);
-          setPendingCooldownSeconds(30);
+          const nextResolveAt =
+            typeof data.resolveAt === "string" ? data.resolveAt : null;
+          setPendingCooldownSeconds(secondsUntil(nextResolveAt, 3600));
         } else {
           setVerified(true);
         }

@@ -29,7 +29,9 @@ export type NotificationType =
   | "SUPPORT_TICKET_RESOLVED"
   | "AUTO_SAVE"
   | "REFERRAL_REWARD"
-  | "REFERRAL_CLAIMED";
+  | "REFERRAL_CLAIMED"
+  | "KYC_APPROVED"
+  | "KYC_FAILED";
 
 export interface INotification {
   _id: string;

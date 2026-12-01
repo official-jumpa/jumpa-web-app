@@ -4,6 +4,7 @@ import {
   getOrCreateKycRecord,
   kycFailureMessage,
   parseMyazaBiodata,
+  stageKycVerification,
   syncKycToUserProfile,
 } from "@/lib/functions/kycFunctions";
 import { requireAuth } from "@/lib/functions/permissionFunctions";
@@ -114,6 +115,41 @@ export async function POST(req: NextRequest) {
     const myazaIdType = MYAZA_TYPE_MAP[idType] || idType;
 
     const kycRecord = await getOrCreateKycRecord(userId);
+
+    // Block re-submission while an active verification cooldown is still running
+    if (
+      kycRecord.status === "pending" &&
+      kycRecord.resolveAt &&
+      new Date() < new Date(kycRecord.resolveAt)
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Your verification is already under review. We will notify you once it completes.",
+          status: "pending",
+          resolveAt: new Date(kycRecord.resolveAt).toISOString(),
+        },
+        { status: 409 },
+      );
+    }
+
+    // Hard server-side gate: require AI liveness check bound to this exact selfieMediaId
+    if (environment.KYC_AI_LIVENESS_ENABLED) {
+      const livenessOk =
+        kycRecord.liveness?.passed === true &&
+        kycRecord.liveness?.selfieMediaId === selfieMediaId;
+      if (!livenessOk) {
+        return NextResponse.json(
+          {
+            error:
+              "Please complete the live liveness video check before submitting for verification.",
+            code: "LIVENESS_REQUIRED",
+          },
+          { status: 400 },
+        );
+      }
+    }
+
     const attemptCount = (kycRecord.attemptCount || 0) + 1;
     await KYCSchema.updateOne(
       { userId },
@@ -223,8 +259,50 @@ export async function POST(req: NextRequest) {
         statusStr === "in_review" ||
         response.status === 202);
 
+    const useCooldown = environment.KYC_COOLDOWN_MS > 0;
+
     if (isApproved) {
       const verifiedDetails = parseMyazaBiodata(data);
+
+      if (useCooldown) {
+        const staged = await stageKycVerification(userId, {
+          verificationId,
+          pendingOutcome: {
+            status: "approved",
+            details: verifiedDetails,
+            rawResponse: data,
+            decidedAt: new Date(),
+          },
+          rawResponse: data,
+        });
+
+        logUserActivity({
+          userId,
+          action: "KYC_SUBMITTED",
+          details: {
+            verificationId,
+            idType,
+            status: "pending",
+            stagedOutcome: "approved",
+            resolveAt: staged?.resolveAt,
+          },
+          req,
+        }).catch(() => {});
+
+        return NextResponse.json(
+          {
+            success: true,
+            status: "pending",
+            verificationId,
+            resolveAt: staged?.resolveAt
+              ? new Date(staged.resolveAt).toISOString()
+              : null,
+            message:
+              "Your verification has been submitted and is under review.",
+          },
+          { status: 200 },
+        );
+      }
 
       await completeKycVerification(userId, {
         verificationId,
@@ -255,18 +333,21 @@ export async function POST(req: NextRequest) {
     }
 
     if (isProcessing) {
-      await completeKycVerification(userId, {
+      const staged = await stageKycVerification(userId, {
         verificationId,
-        status: "pending",
-        isCompleted: false,
-        stage: "verifying",
+        pendingOutcome: null,
         rawResponse: data,
       });
 
       logUserActivity({
         userId,
         action: "KYC_SUBMITTED",
-        details: { verificationId, idType, status: "pending" },
+        details: {
+          verificationId,
+          idType,
+          status: "pending",
+          resolveAt: staged?.resolveAt,
+        },
         req,
       }).catch(() => {});
 
@@ -275,6 +356,9 @@ export async function POST(req: NextRequest) {
           success: true,
           status: "pending",
           verificationId,
+          resolveAt: staged?.resolveAt
+            ? new Date(staged.resolveAt).toISOString()
+            : null,
           message: "Your verification is currently processing.",
         },
         { status: 200 },
@@ -286,6 +370,46 @@ export async function POST(req: NextRequest) {
     console.error(
       `[Myaza] Upstream failure | Status: ${response.status} | Payload: ${formatOneLineError(data)}`,
     );
+
+    if (useCooldown) {
+      const staged = await stageKycVerification(userId, {
+        verificationId,
+        pendingOutcome: {
+          status: "failed",
+          rejectionReason: userFacingError,
+          rawResponse: data,
+          decidedAt: new Date(),
+        },
+        rawResponse: data,
+      });
+
+      logUserActivity({
+        userId,
+        action: "KYC_SUBMITTED",
+        details: {
+          verificationId,
+          idType,
+          status: "pending",
+          stagedOutcome: "failed",
+          rejectionReason: userFacingError,
+          resolveAt: staged?.resolveAt,
+        },
+        req,
+      }).catch(() => {});
+
+      return NextResponse.json(
+        {
+          success: true,
+          status: "pending",
+          verificationId,
+          resolveAt: staged?.resolveAt
+            ? new Date(staged.resolveAt).toISOString()
+            : null,
+          message: "Your verification has been submitted and is under review.",
+        },
+        { status: 200 },
+      );
+    }
 
     await completeKycVerification(userId, {
       verificationId,

@@ -267,6 +267,16 @@ export const environment = {
     (process.env.NODE_ENV === "production"
       ? "https://api.toden.co/api/kyc"
       : "https://sandbox-api.toden.co/api/kyc"),
+  /** Enforces AI multi-frame liveness & anti-spoofing review before calling Toden (default true). */
+  KYC_AI_LIVENESS_ENABLED: process.env.KYC_AI_LIVENESS_ENABLED !== "false",
+  /** Minimum AI liveness confidence score (0..1) required to accept a capture. */
+  KYC_LIVENESS_MIN_CONFIDENCE: process.env.KYC_LIVENESS_MIN_CONFIDENCE
+    ? Number(process.env.KYC_LIVENESS_MIN_CONFIDENCE)
+    : 0.8,
+  /** Cooldown before pending KYC resolves to approved/failed (ms; default 1 hour = 3,600,000). */
+  KYC_COOLDOWN_MS: process.env.KYC_COOLDOWN_MS
+    ? Number(process.env.KYC_COOLDOWN_MS)
+    : 60 * 60 * 1000,
 
   // AELLA MFB (Banking & Wallets)
   AELLA_API_KEY: process.env.AELLA_API_KEY || "",

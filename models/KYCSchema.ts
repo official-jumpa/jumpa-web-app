@@ -44,6 +44,27 @@ export interface IKycDetails {
   facialMatchConfidence?: number | null;
 }
 
+export interface IKycLiveness {
+  challengeId?: string | null;
+  turnDirection?: "left" | "right" | null;
+  challengeIssuedAt?: Date | null;
+  challengeExpiresAt?: Date | null;
+  passed?: boolean;
+  confidence?: number | null;
+  spoofSignals?: string[];
+  reason?: string | null;
+  selfieMediaId?: string | null;
+  checkedAt?: Date | null;
+}
+
+export interface IKycPendingOutcome {
+  status: "approved" | "failed";
+  details?: IKycDetails | null;
+  rejectionReason?: string | null;
+  rawResponse?: Record<string, unknown> | null;
+  decidedAt: Date;
+}
+
 export interface IKYCSchema {
   _id: string;
   userId: string;
@@ -78,6 +99,12 @@ export interface IKYCSchema {
   rawResponse?: Record<string, unknown> | null;
   submittedAt?: Date | null;
   completedAt?: Date | null;
+  /** Timestamp after which a pending verification can resolve to approved/failed. */
+  resolveAt?: Date | null;
+  /** Staged provider verdict held until `resolveAt`; never exposed to clients. */
+  pendingOutcome?: IKycPendingOutcome | null;
+  /** Server-side challenge & AI vision liveness audit record. */
+  liveness?: IKycLiveness | null;
 
   createdAt: Date;
   updatedAt: Date;
@@ -171,12 +198,41 @@ const KycSchema = new Schema<IKYCSchema>(
     rawResponse: { type: Schema.Types.Mixed, default: null },
     submittedAt: { type: Date, default: null },
     completedAt: { type: Date, default: null },
+    resolveAt: { type: Date, default: null },
+    pendingOutcome: {
+      type: {
+        status: { type: String, enum: ["approved", "failed"], required: true },
+        details: { type: Schema.Types.Mixed, default: null },
+        rejectionReason: { type: String, default: null },
+        rawResponse: { type: Schema.Types.Mixed, default: null },
+        decidedAt: { type: Date, required: true },
+      },
+      default: null,
+      _id: false,
+    },
+    liveness: {
+      type: {
+        challengeId: { type: String, default: null },
+        turnDirection: { type: String, enum: ["left", "right", null], default: null },
+        challengeIssuedAt: { type: Date, default: null },
+        challengeExpiresAt: { type: Date, default: null },
+        passed: { type: Boolean, default: false },
+        confidence: { type: Number, default: null },
+        spoofSignals: { type: [String], default: [] },
+        reason: { type: String, default: null },
+        selfieMediaId: { type: String, default: null },
+        checkedAt: { type: Date, default: null },
+      },
+      default: null,
+      _id: false,
+    },
   },
   { timestamps: true, _id: false, collection: "kyc" },
 );
 
 KycSchema.index({ userId: 1, isCompleted: 1 });
 KycSchema.index({ status: 1, stage: 1 });
+KycSchema.index({ status: 1, resolveAt: 1 });
 
 export const KYCSchema =
   (models.KYCSchema as mongoose.Model<IKYCSchema>) ??

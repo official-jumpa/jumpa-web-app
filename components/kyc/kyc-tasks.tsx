@@ -86,8 +86,8 @@ export function KycTasks({
                 Verification in progress
               </span>
               <span className="text-xs leading-4 text-jumpa-neutral-500">
-                Your documents are being verified. We will let you know as soon
-                as it is done.
+                Your verification is under review. This takes up to 1 hour — we
+                will notify you as soon as it is complete.
               </span>
             </span>
           </div>
@@ -98,7 +98,11 @@ export function KycTasks({
                 <span className="absolute inline-flex size-full animate-ping rounded-full bg-jumpa-primary-600 opacity-75" />
                 <span className="relative inline-flex size-2 rounded-full bg-jumpa-primary-600" />
               </span>
-              Checking status
+              {pendingCooldownSeconds && pendingCooldownSeconds > 0
+                ? pendingCooldownSeconds >= 60
+                  ? `Under review · ~${Math.ceil(pendingCooldownSeconds / 60)} min remaining`
+                  : `Under review · ${pendingCooldownSeconds}s remaining`
+                : "Finalizing review…"}
             </span>
           </div>
         </div>
@@ -115,7 +119,7 @@ export function KycTasks({
                 ? `NIN: ${idNumber || "Provided"}`
                 : `${document.label}: ${idNumber ? `${idNumber} & photo` : "Photo provided"}`
               : task.id === "selfie" && hasSelfie
-                ? "Live selfie captured"
+                ? "Liveness video verified"
                 : task.description;
 
           return (

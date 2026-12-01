@@ -276,6 +276,57 @@ export function KycCaptureScreen({
     "cooldown"
   > | null>(null);
 
+  // Server-issued liveness challenge & captured video keyframes for AI anti-spoof review
+  const [turnDirection, setTurnDirection] = useState<"left" | "right">("right");
+  const challengeIdRef = useRef<string | null>(null);
+  const frameAlignRef = useRef<Blob | null>(null);
+  const frameBlinkRef = useRef<Blob | null>(null);
+  const frameTurnRef = useRef<Blob | null>(null);
+
+  const captureKeyframeBlob = (): Promise<Blob | null> => {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth || !video.videoHeight) {
+      return Promise.resolve(null);
+    }
+    const maxW = 640;
+    const scale = Math.min(1, maxW / video.videoWidth);
+    const w = Math.max(1, Math.round(video.videoWidth * scale));
+    const h = Math.max(1, Math.round(video.videoHeight * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return Promise.resolve(null);
+    ctx.translate(w, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(video, 0, 0, w, h);
+    return new Promise((resolve) =>
+      canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.85),
+    );
+  };
+
+  const fetchLivenessChallenge = async () => {
+    try {
+      const res = await fetch("/api/v1/kyc/liveness-challenge");
+      if (!res.ok) {
+        console.warn("[KYC] Failed to fetch liveness challenge:", res.status);
+        return;
+      }
+      const data = (await res.json()) as {
+        challengeId?: string;
+        turnDirection?: "left" | "right";
+      };
+      if (data.challengeId) {
+        challengeIdRef.current = data.challengeId;
+      }
+      if (data.turnDirection === "left" || data.turnDirection === "right") {
+        setTurnDirection(data.turnDirection);
+      }
+    } catch (err) {
+      console.warn("[KYC] Error fetching liveness challenge:", err);
+    }
+  };
+
   // Upload state
   const [uploading, setUploading] = useState(false);
   const [uploadedMediaId, setUploadedMediaId] = useState<string | null>(
@@ -318,6 +369,10 @@ export function KycCaptureScreen({
 
     setCameraState("requesting");
     stopCamera();
+    frameAlignRef.current = null;
+    frameBlinkRef.current = null;
+    frameTurnRef.current = null;
+    void fetchLivenessChallenge();
 
     try {
       const stream = await media.getUserMedia({
@@ -558,6 +613,10 @@ export function KycCaptureScreen({
                 if (centered) {
                   steadyAlignFramesRef.current += 1;
                   if (steadyAlignFramesRef.current >= 12) {
+                    // Snapshot Frame 1 (neutral frontal align) for AI liveness review
+                    void captureKeyframeBlob().then((b) => {
+                      if (b) frameAlignRef.current = b;
+                    });
                     // Face is strictly centered! 1-second pause with positive feedback before firing Blink
                     currentStage = "cooldown";
                     setLivenessStage("cooldown");
@@ -574,6 +633,12 @@ export function KycCaptureScreen({
               } else if (currentStage === "blink") {
                 // Command: Blink both eyes
                 if (blinkLeft > 0.38 || blinkRight > 0.38) {
+                  if (!eyesClosedRef.current) {
+                    // Snapshot Frame 2 while eyes are actually closed
+                    void captureKeyframeBlob().then((b) => {
+                      if (b) frameBlinkRef.current = b;
+                    });
+                  }
                   eyesClosedRef.current = true;
                 }
                 // Eyes re-opened after being closed
@@ -591,13 +656,16 @@ export function KycCaptureScreen({
                   setCooldownMessage("Blink verified! ✓");
                 }
               } else if (currentStage === "turn") {
-                // Command: Turn head slightly right OR smile
-                const isTurned = Math.abs(noseRel - 0.5) > 0.10;
-                const isSmiling = smileScore > 0.34;
+                // Require a clear horizontal head turn (~20–30°) so the AI keyframe unambiguously sees the rotation
+                const isTurned = Math.abs(noseRel - 0.5) > 0.18;
 
-                if (isTurned || isSmiling) {
+                if (isTurned) {
                   turnActionFramesRef.current += 1;
                   if (turnActionFramesRef.current >= 4) {
+                    // Snapshot Frame 3 while head is visibly turned
+                    void captureKeyframeBlob().then((b) => {
+                      if (b) frameTurnRef.current = b;
+                    });
                     // Action verified! 1-second pause before firing Hold command
                     currentStage = "cooldown";
                     setLivenessStage("cooldown");
@@ -865,6 +933,18 @@ export function KycCaptureScreen({
       const formData = new FormData();
       formData.append("file", selectedFile);
       formData.append("type", "selfie");
+      if (challengeIdRef.current) {
+        formData.append("challengeId", challengeIdRef.current);
+      }
+      if (frameAlignRef.current) {
+        formData.append("frameAlign", frameAlignRef.current, "align.jpeg");
+      }
+      if (frameBlinkRef.current) {
+        formData.append("frameBlink", frameBlinkRef.current, "blink.jpeg");
+      }
+      if (frameTurnRef.current) {
+        formData.append("frameTurn", frameTurnRef.current, "turn.jpeg");
+      }
 
       const minDelay = new Promise((resolve) => setTimeout(resolve, 1500));
       const [res] = await Promise.all([
@@ -990,7 +1070,11 @@ export function KycCaptureScreen({
   // A cooldown is the detector confirming the step just passed, so it speaks
   // for itself; otherwise the stage's own copy, or the detector's live line.
   const StatusIcon = cooldownMessage ? CheckIcon : stage.Icon;
-  const statusLabel = cooldownMessage ?? stage.label ?? alignmentFeedback;
+  const dynamicStageLabel =
+    livenessStage === "turn"
+      ? `Turn your head slightly ${turnDirection}`
+      : stage.label;
+  const statusLabel = cooldownMessage ?? dynamicStageLabel ?? alignmentFeedback;
 
   return (
     <>

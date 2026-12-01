@@ -16,13 +16,15 @@
     "support-sla": "node --import tsx script/support-sla.ts",
     "auto-save": "node --import tsx script/auto-save.ts",
     "referral-rewards": "node --import tsx script/referral-rewards.ts",
+    "finalize-kyc": "node --import tsx script/finalize-kyc.ts",
     "move-fossapay-balances": "node --import tsx script/move-fossapay-balances.ts",
     "move-fossapay-balances:apply": "node --import tsx script/move-fossapay-balances.ts --apply",
     "test:nimiq": "node --import tsx --test --test-concurrency=1 lib/nimiq/*.test.ts",
     "test:auto-save": "node --import tsx --test lib/auto-save-schedule.test.ts lib/savings-auto-save.test.ts",
     "test:tron": "node --import tsx --test lib/chains/tron/*.test.ts",
     "test:referrals": "node --import tsx --test --test-concurrency=1 lib/referrals/*.test.ts",
-    "test:sep24": "node --import tsx --test lib/chains/stellar/sep24.test.ts"
+    "test:sep24": "node --import tsx --test lib/chains/stellar/sep24.test.ts",
+    "test:kyc": "node --import tsx --test lib/ai/kyc-liveness.test.ts"
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",

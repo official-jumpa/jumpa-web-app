@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { getCachedAuthSession } from "@/lib/functions/permissionFunctions";
-import { getKycRecordByUserId } from "@/lib/functions/kycFunctions";
+import {
+  finalizePendingKyc,
+  getKycRecordByUserId,
+} from "@/lib/functions/kycFunctions";
 import { KycView, type InitialKycData } from "@/components/kyc/kyc-view";
 
 export const metadata: Metadata = {
@@ -13,7 +16,11 @@ export default async function KycPage() {
   try {
     const session = await getCachedAuthSession();
     if (session?.user?.id) {
-      const record = await getKycRecordByUserId(session.user.id);
+      let record = await getKycRecordByUserId(session.user.id);
+      if (record && (record.status === "pending" || record.stage === "verifying")) {
+        const finalized = await finalizePendingKyc(session.user.id);
+        if (finalized) record = finalized;
+      }
       if (record) {
         initialKycData = {
           isCompleted: Boolean(
@@ -26,6 +33,12 @@ export default async function KycPage() {
           docMediaId: record.docMediaId || null,
           selfieMediaId: record.selfieMediaId || null,
           idNumber: record.idNumber || null,
+          rejectionReason:
+            record.status === "pending" ? null : record.rejectionReason || null,
+          resolveAt:
+            record.status === "pending" && record.resolveAt
+              ? new Date(record.resolveAt).toISOString()
+              : null,
         };
       }
     }

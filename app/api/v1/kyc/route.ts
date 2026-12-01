@@ -1,21 +1,17 @@
-import { NextRequest, NextResponse } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 import {
-  checkMyazaVerificationStatus,
-  completeKycVerification,
+  finalizePendingKyc,
   getCachedKycRecord,
   getOrCreateKycRecord,
-  kycFailureMessage,
-  parseMyazaBiodata,
   resetKycDraft,
   setCachedKycRecord,
-  syncKycToUserProfile,
 } from "@/lib/functions/kycFunctions";
 import { requireAuth } from "@/lib/functions/permissionFunctions";
-import { formatOneLineError, handleExternalApiError } from "@/lib/utils/api-best-practices";
+import { handleExternalApiError } from "@/lib/utils/api-best-practices";
 
 /**
  * Projects a raw database KYC record into a client-safe DTO.
- * Only includes detailed biodata (names, dob, address, id info) if specifically requested via fields=details.
+ * Never exposes `pendingOutcome` while in the 1-hour review cooldown.
  */
 function toClientKycDto(record: any, includeDetails = false) {
   if (!record) {
@@ -26,6 +22,9 @@ function toClientKycDto(record: any, includeDetails = false) {
       docMediaId: null,
       selfieMediaId: null,
       rejectionReason: null,
+      submittedAt: null,
+      resolveAt: null,
+      livenessPassed: false,
       ...(includeDetails ? { idType: null, idNumber: null, details: null } : {}),
     };
   }
@@ -42,7 +41,15 @@ function toClientKycDto(record: any, includeDetails = false) {
     verificationId: record.verificationId || null,
     docMediaId: record.docMediaId || null,
     selfieMediaId: record.selfieMediaId || null,
-    rejectionReason: record.rejectionReason || null,
+    rejectionReason: record.status === "pending" ? null : record.rejectionReason || null,
+    submittedAt: record.submittedAt
+      ? new Date(record.submittedAt).toISOString()
+      : null,
+    resolveAt:
+      record.status === "pending" && record.resolveAt
+        ? new Date(record.resolveAt).toISOString()
+        : null,
+    livenessPassed: Boolean(record.liveness?.passed),
   };
 
   if (includeDetails) {
@@ -84,60 +91,11 @@ export async function GET(req: NextRequest) {
 
     let kycRecord = await getOrCreateKycRecord(auth.userId);
 
-    // If verification is currently pending and has verificationId, check Myaza for finalized status
-    if (
-      (kycRecord.status === "pending" || kycRecord.stage === "verifying") &&
-      kycRecord.verificationId
-    ) {
-      try {
-        const myazaData = await checkMyazaVerificationStatus(
-          kycRecord.verificationId
-        );
-        if (myazaData) {
-          console.log(
-            `[Myaza] Upstream status for verificationId=${kycRecord.verificationId}: ${formatOneLineError(myazaData)}`,
-          );
-          const statusStr = String(myazaData.status || "").toLowerCase();
-          if (
-            statusStr === "approved" ||
-            statusStr === "verified" ||
-            statusStr === "success" ||
-            statusStr === "completed" ||
-            statusStr === "passed" ||
-            myazaData.success === true
-          ) {
-            const verifiedDetails = parseMyazaBiodata(myazaData);
-            await completeKycVerification(auth.userId, {
-              verificationId: kycRecord.verificationId,
-              status: "approved",
-              isCompleted: true,
-              stage: "completed",
-              details: verifiedDetails,
-              rawResponse: myazaData,
-            });
-            await syncKycToUserProfile(auth.userId, verifiedDetails);
-            kycRecord = await getOrCreateKycRecord(auth.userId);
-          } else if (
-            statusStr === "rejected" ||
-            statusStr === "failed" ||
-            statusStr === "declined"
-          ) {
-            const errorMsg = kycFailureMessage(myazaData, kycRecord.idType);
-            await completeKycVerification(auth.userId, {
-              verificationId: kycRecord.verificationId,
-              status: "failed",
-              isCompleted: false,
-              rejectionReason: errorMsg,
-              rawResponse: myazaData,
-            });
-            kycRecord = await getOrCreateKycRecord(auth.userId);
-          }
-        }
-      } catch (pollErr: any) {
-        // Enforce 1-line logging on background status sync failure, continue safely with cached record
-        console.error(
-          `[Myaza] warning: ${formatOneLineError(pollErr)}`
-        );
+    // Finalize pending verification only once the 1-hour cooldown (`resolveAt`) has elapsed
+    if (kycRecord.status === "pending" || kycRecord.stage === "verifying") {
+      const finalized = await finalizePendingKyc(auth.userId);
+      if (finalized) {
+        kycRecord = finalized;
       }
     }
 
@@ -166,6 +124,17 @@ export async function DELETE() {
       rateLimit: { tier: "medium", action: "kyc_reset" },
     });
     if (!auth.ok) return auth.response;
+
+    const current = await getOrCreateKycRecord(auth.userId);
+    if (current.status === "pending") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Verification is currently under review and cannot be reset.",
+        },
+        { status: 409 },
+      );
+    }
 
     const cleared = await resetKycDraft(auth.userId);
     return NextResponse.json(

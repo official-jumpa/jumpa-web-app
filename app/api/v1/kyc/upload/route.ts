@@ -1,23 +1,44 @@
 import { type NextRequest, NextResponse } from "next/server";
 import {
-  saveKycMedia,
+  type LivenessFrameInput,
+  reviewKycLivenessFrames,
+} from "@/lib/ai/kyc-liveness";
+import { connectDB } from "@/lib/db";
+import { environment } from "@/lib/environment";
+import {
   ALLOWED_KYC_MIME_TYPES,
   detectAndNormalizeKycMimeType,
   getKycExtensionForMime,
+  saveKycMedia,
 } from "@/lib/functions/kycFunctions";
 import { requireAuth } from "@/lib/functions/permissionFunctions";
 import { logUserActivity } from "@/lib/functions/userFunctions";
-import type { KycIdType } from "@/models/KYCSchema";
 import {
   formatOneLineError,
   handleExternalApiError,
   isTimeoutError,
 } from "@/lib/utils/api-best-practices";
-
-import { environment } from "@/lib/environment";
+import { type IKYCSchema, type KycIdType, KYCSchema } from "@/models/KYCSchema";
 
 const MAX_FILE_SIZE = 3 * 1024 * 1024; // 3MB max upload size
+const MAX_LIVENESS_FRAME_SIZE = 1.5 * 1024 * 1024; // 1.5MB per liveness keyframe
 const UPLOAD_TIMEOUT_MS = 30000; // 30s timeout for media streaming
+
+async function blobToLivenessDataUrl(
+  blob: FormDataEntryValue | null,
+  label: LivenessFrameInput["label"],
+): Promise<LivenessFrameInput | null> {
+  if (!blob || typeof blob === "string" || !(blob instanceof Blob)) return null;
+  if (blob.size <= 0 || blob.size > MAX_LIVENESS_FRAME_SIZE) return null;
+  const buf = Buffer.from(await blob.arrayBuffer());
+  const name = typeof (blob as any).name === "string" ? (blob as any).name : "";
+  const mime = detectAndNormalizeKycMimeType(buf, blob.type, name);
+  if (!ALLOWED_KYC_MIME_TYPES.includes(mime as any)) return null;
+  return {
+    label,
+    dataUrl: `data:${mime};base64,${buf.toString("base64")}`,
+  };
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -70,6 +91,107 @@ export async function POST(req: NextRequest) {
         { error: "Invalid format. Please upload an image in JPEG or PNG format." },
         { status: 400 },
       );
+    }
+
+    // ── AI Liveness & Anti-Spoofing Gate for Selfie Uploads (runs BEFORE Toden)
+    let livenessReview: Awaited<ReturnType<typeof reviewKycLivenessFrames>> | null =
+      null;
+    if (type === "selfie" && environment.KYC_AI_LIVENESS_ENABLED) {
+      await connectDB();
+      const challengeId = String(formData.get("challengeId") || "").trim();
+      const existingKyc = await KYCSchema.findOne({ userId }).lean<IKYCSchema>();
+      const storedChallenge = existingKyc?.liveness;
+
+      if (
+        !challengeId ||
+        !storedChallenge?.challengeId ||
+        storedChallenge.challengeId !== challengeId
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "Your liveness session has expired. Please start the liveness check again.",
+            code: "LIVENESS_CHALLENGE_INVALID",
+          },
+          { status: 400 },
+        );
+      }
+
+      if (
+        !storedChallenge.challengeExpiresAt ||
+        new Date() > new Date(storedChallenge.challengeExpiresAt)
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "Your liveness challenge timed out. Please restart the liveness video.",
+            code: "LIVENESS_CHALLENGE_EXPIRED",
+          },
+          { status: 400 },
+        );
+      }
+
+      const [frameAlign, frameBlink, frameTurn] = await Promise.all([
+        blobToLivenessDataUrl(formData.get("frameAlign"), "align"),
+        blobToLivenessDataUrl(formData.get("frameBlink"), "blink"),
+        blobToLivenessDataUrl(formData.get("frameTurn"), "turn"),
+      ]);
+      const frameHold: LivenessFrameInput = {
+        label: "hold",
+        dataUrl: `data:${mimeType};base64,${buffer.toString("base64")}`,
+      };
+
+      if (!frameAlign || !frameBlink || !frameTurn) {
+        return NextResponse.json(
+          {
+            error:
+              "Incomplete liveness video frames. Please complete all gestures and try again.",
+            code: "LIVENESS_FRAMES_MISSING",
+          },
+          { status: 400 },
+        );
+      }
+
+      livenessReview = await reviewKycLivenessFrames({
+        frames: [frameAlign, frameBlink, frameTurn, frameHold],
+        expectedTurnDirection: storedChallenge.turnDirection || "left",
+      });
+
+      if (!livenessReview.passed) {
+        await KYCSchema.updateOne(
+          { userId },
+          {
+            $set: {
+              "liveness.passed": false,
+              "liveness.confidence": livenessReview.confidence,
+              "liveness.spoofSignals": livenessReview.spoofSignals,
+              "liveness.reason": livenessReview.reason,
+              "liveness.checkedAt": new Date(),
+              "liveness.selfieMediaId": null,
+            },
+          },
+        );
+
+        logUserActivity({
+          userId,
+          action: "KYC_LIVENESS_FAILED",
+          details: {
+            challengeId,
+            confidence: livenessReview.confidence,
+            spoofSignals: livenessReview.spoofSignals,
+            reason: livenessReview.reason,
+          },
+          req,
+        }).catch(() => {});
+
+        return NextResponse.json(
+          {
+            error: livenessReview.userMessage,
+            code: "LIVENESS_FAILED",
+          },
+          { status: 422 },
+        );
+      }
     }
 
     const extension = getKycExtensionForMime(mimeType);
@@ -157,6 +279,22 @@ export async function POST(req: NextRequest) {
       idNumber: idNumber ? idNumber.trim() : null,
     });
 
+    if (normalizedType === "selfie" && livenessReview?.passed) {
+      await KYCSchema.updateOne(
+        { userId },
+        {
+          $set: {
+            "liveness.passed": true,
+            "liveness.confidence": livenessReview.confidence,
+            "liveness.spoofSignals": livenessReview.spoofSignals,
+            "liveness.reason": livenessReview.reason,
+            "liveness.selfieMediaId": data.mediaId,
+            "liveness.checkedAt": new Date(),
+          },
+        },
+      );
+    }
+
     logUserActivity({
       userId,
       action: "KYC_DOCUMENT_UPLOADED",
@@ -164,6 +302,12 @@ export async function POST(req: NextRequest) {
         type: normalizedType,
         mediaId: data.mediaId,
         idType,
+        ...(livenessReview
+          ? {
+              livenessPassed: livenessReview.passed,
+              livenessConfidence: livenessReview.confidence,
+            }
+          : {}),
       },
       req,
     }).catch(() => {});
@@ -173,6 +317,7 @@ export async function POST(req: NextRequest) {
       success: true,
       mediaId: data.mediaId,
       type: data.type || type,
+      ...(normalizedType === "selfie" ? { livenessPassed: true } : {}),
     });
   } catch (error: any) {
     return handleExternalApiError({

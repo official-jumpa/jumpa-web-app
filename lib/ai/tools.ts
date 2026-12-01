@@ -415,16 +415,16 @@ const stellarSep24Sandbox: DeepSeekTool = {
   function: {
     name: "stellar_sep24_sandbox",
     description:
-      "Initialize and launch an interactive sandboxed SEP-24 hosted on-ramp / off-ramp window (Stellar TestAnchor, MoneyGram Access, or Mercuryo) in Jumpa's UI Sheet. " +
-      "Call this whenever the user wants to test or demo SEP-24 anchor deposit/withdrawals, sandbox on-ramps, MoneyGram testnet, or Stellar anchor ramps.",
+      "Initialize and launch Jumpa's live SEP-10 / SEP-24 hosted anchor on-ramp or off-ramp flow (Anclap Mainnet, MoneyGram Access, or Stellar TestAnchor). " +
+      "Call this whenever the user wants to deposit or withdraw via a Stellar SEP-24 anchor, MoneyGram, Anclap, or hosted Stellar cash/fiat ramp.",
     parameters: {
       type: "object",
       properties: {
         assetCode: {
           type: "string",
-          enum: ["USDC", "XLM", "EURC"],
+          enum: ["USDC", "XLM", "ARS", "PEN", "EURC"],
           description:
-            "Asset code to deposit or withdraw (e.g. 'USDC', 'XLM'). Defaults to 'USDC'.",
+            "Asset code to deposit or withdraw (e.g. 'USDC', 'ARS', 'PEN', 'XLM').",
         },
         type: {
           type: "string",
@@ -434,11 +434,12 @@ const stellarSep24Sandbox: DeepSeekTool = {
         },
         amount: {
           type: "string",
-          description: "Optional testnet amount (e.g. '50').",
+          description: "Optional amount to pre-fill (e.g. '20').",
         },
         anchorName: {
           type: "string",
-          description: "Anchor provider name (e.g. 'MoneyGram / TestAnchor').",
+          description:
+            "Anchor provider name or ID ('anclap', 'moneygram', 'testanchor'). Defaults to 'anclap'.",
         },
       },
       required: [],

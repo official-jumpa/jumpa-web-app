@@ -1220,13 +1220,13 @@ export async function executeTool(
       };
     }
 
-    // ── SEP-24 Hosted Anchor Sandbox
+    // ── SEP-24 Hosted Anchor (Live SEP-10 + SEP-24)
     case "stellar_sep24_sandbox": {
       const {
-        assetCode = "USDC",
+        assetCode = "ARS",
         type = "deposit",
-        amount = "50",
-        anchorName = "MoneyGram / TestAnchor",
+        amount = "20",
+        anchorName = "Anclap (Mainnet)",
       } = toolArgs as {
         assetCode?: string;
         type?: "deposit" | "withdraw";
@@ -1236,7 +1236,7 @@ export async function executeTool(
 
       let stellarAddress = userCtx?.stellarAddress;
       let userName = "Jumpa User";
-      let userEmail = "user@jumpa.cash";
+      let userEmail = "";
 
       if (userId) {
         const [wallet, user] = await Promise.all([
@@ -1253,15 +1253,18 @@ export async function executeTool(
         }
       }
 
-      if (!stellarAddress) {
-        stellarAddress =
-          "GB25HBRJWZBPWKKGXW5BAOWYFUENSV5JHVDAS4TA43FULA4WU2QJDYMZ";
-      }
+      const lowerAnchor = anchorName.toLowerCase();
+      const anchorId = lowerAnchor.includes("testanchor")
+        ? "testanchor"
+        : lowerAnchor.includes("moneygram")
+          ? "moneygram"
+          : "anclap";
 
       const cardData = {
+        anchorId,
         anchorName,
         assetCode,
-        account: stellarAddress,
+        account: stellarAddress || "",
         userName,
         userEmail,
         type,
@@ -1271,8 +1274,8 @@ export async function executeTool(
       return {
         toolName: "stellar_sep24_sandbox",
         summaryForAI:
-          `Initialized sandboxed SEP-24 ${type} interactive window for ${amount} ${assetCode} via ${anchorName} on Stellar Testnet for account ${stellarAddress}. ` +
-          `The interactive sandbox UI Sheet is now ready for user interaction.`,
+          `Prepared live SEP-24 ${type} card for ${amount} ${assetCode} via ${anchorName} for Stellar account ${stellarAddress || "user wallet"}. ` +
+          `The user can launch the SEP-24 sheet, confirm with their PIN to complete SEP-10 authentication, and proceed inside the anchor's hosted portal.`,
         cardHint: {
           type: "sep24",
           data: cardData,

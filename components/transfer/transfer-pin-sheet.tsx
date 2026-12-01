@@ -24,6 +24,7 @@ export function TransferPinSheet({
   error,
   pending,
   pendingLabel = "Processing your transaction",
+  zIndexClass,
   onComplete,
   onRetry,
   onClose,
@@ -33,6 +34,7 @@ export function TransferPinSheet({
   /** The transaction is in flight: pad locked, progress shown, no way out. */
   pending?: boolean;
   pendingLabel?: string;
+  zIndexClass?: string;
   /** Fires on the last digit; the caller decides what happens next. */
   onComplete: (pin: string) => void;
   /** Fires on the first keypress after a rejection, to clear `error`. */
@@ -89,6 +91,7 @@ export function TransferPinSheet({
     <>
       <SheetPortal
         onClose={pending ? NOOP : onClose}
+        zIndexClass={zIndexClass}
         className="px-6 pt-6 pb-7.5"
       >
         <h2

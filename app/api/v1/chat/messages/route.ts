@@ -168,6 +168,10 @@ export async function POST(req: NextRequest) {
       /\b(balance|balances|portfolio|holdings|net worth|history)\b/i.test(
         message,
       );
+    const isSep24Prompt =
+      /\b(sep[\s-]?24|anclap|testanchor|moneygram|stellar\s+anchor)\b/i.test(
+        message,
+      );
     const isTransactionalAction =
       /\b(send|transfer|pay|swap|convert|trade|exchange|buy|deposit|withdraw|onramp|offramp|cash\s*out)\b/i.test(
         message,
@@ -182,6 +186,7 @@ export async function POST(req: NextRequest) {
     const isActionPrompt =
       isLookupAction ||
       isChooserReply ||
+      isSep24Prompt ||
       (isTransactionalAction &&
         (hasNumericalAmount ||
           /\b(opay|palmpay|kuda|gtbank|access|zenith|bank|\d{10})\b/i.test(
@@ -287,6 +292,45 @@ export async function POST(req: NextRequest) {
           name: tc.toolName,
           content: toolResult.summaryForAI,
         });
+      }
+    }
+
+    // Safety net: if the user explicitly asked for a SEP-24 anchor (Anclap, MoneyGram,
+    // TestAnchor) and the LLM replied with prose without emitting a tool call, invoke
+    // `stellar_sep24_sandbox` deterministically so the interactive Sep24Card always renders.
+    if (isSep24Prompt && primaryCardHint.type === "none") {
+      const lower = message.toLowerCase();
+      const inferredType = /\b(withdraw|off[\s-]?ramp|cash[\s-]?out)\b/i.test(lower)
+        ? "withdraw"
+        : "deposit";
+      const inferredAnchor = lower.includes("testanchor")
+        ? "Stellar TestAnchor"
+        : lower.includes("moneygram")
+          ? "MoneyGram Access"
+          : "Anclap (Mainnet)";
+      const assetMatch = message.match(/\b(USDC|XLM|ARS|PEN|EURC)\b/i);
+      const inferredAsset = assetMatch
+        ? assetMatch[1].toUpperCase()
+        : inferredAnchor === "Anclap (Mainnet)"
+          ? "ARS"
+          : "USDC";
+      const amountMatch = message
+        .replace(/sep[\s-]?24/gi, "")
+        .match(/\b(\d+(?:\.\d+)?)\b/);
+      const inferredAmount = amountMatch ? amountMatch[1] : "10";
+
+      const fallbackResult = await executeTool(
+        "stellar_sep24_sandbox",
+        {
+          type: inferredType,
+          anchorName: inferredAnchor,
+          assetCode: inferredAsset,
+          amount: inferredAmount,
+        },
+        { stellarAddress, userId },
+      );
+      if (fallbackResult.cardHint?.type === "sep24") {
+        primaryCardHint = fallbackResult.cardHint;
       }
     }
 

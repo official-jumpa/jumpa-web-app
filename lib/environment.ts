@@ -142,6 +142,22 @@ export const environment = {
     ? Number(process.env.FEE_USD_AMOUNT_STELLAR)
     : 0.05,
 
+  // Stellar SEP-10 / SEP-24 Anchors & Client Domain
+  STELLAR_CLIENT_DOMAIN:
+    process.env.STELLAR_CLIENT_DOMAIN || "usejumpa.com",
+  STELLAR_CLIENT_DOMAIN_SIGNING_KEY:
+    process.env.STELLAR_CLIENT_DOMAIN_SIGNING_KEY || "",
+  STELLAR_CLIENT_DOMAIN_PUBLIC_KEY:
+    process.env.STELLAR_CLIENT_DOMAIN_PUBLIC_KEY || "",
+  SEP24_MONEYGRAM_DOMAIN:
+    process.env.SEP24_MONEYGRAM_DOMAIN || "stellar.moneygram.com",
+  SEP24_ANCLAP_DOMAIN:
+    process.env.SEP24_ANCLAP_DOMAIN || "api.anclap.com",
+  SEP24_TESTANCHOR_DOMAIN:
+    process.env.SEP24_TESTANCHOR_DOMAIN || "testanchor.stellar.org",
+  SEP24_CUSTOM_ANCHOR_DOMAIN:
+    process.env.SEP24_CUSTOM_ANCHOR_DOMAIN || "",
+
   // Solana Gas Sponsorship & Abstraction
   SPONSORED_FEE_SOLANA_KEY: process.env.SPONSORED_FEE_SOLANA_KEY || "",
   FEE_WALLET_SOLANA: process.env.FEE_WALLET_SOLANA || "",

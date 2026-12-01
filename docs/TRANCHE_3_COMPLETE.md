@@ -55,6 +55,7 @@ Every mainnet metric was met:
 | Soroswap swaps on mainnet | Live | Chat, and the Swap tab at `/swap` |
 | DeFindex yield savings on mainnet | Live | `/savings` |
 | Cross-chain bridging (planned on Allbridge) | Live on Circle CCTP v2 | Chat, and the Bridge tab at `/swap` |
+| SEP-10 / SEP-24 hosted anchor ramps | Live | Chat (`Sep24Card` → `Sep24Sheet`), `/.well-known/stellar.toml`, `/api/v1/stellar/sep24/*` |
 | Public user and developer guide | Published | [usejumpa.com/docs/stellar-integrations](https://usejumpa.com/docs/stellar-integrations) |
 | Public audit trail on Stellar Expert | Live | Receipts in the app, and the transaction hashes in sections 2 to 4 |
 
@@ -269,6 +270,8 @@ The figures come from the production transaction ledger: records with status `CO
 | **DeFindex Client** | [`lib/chains/stellar/defindex-client.ts`](../lib/chains/stellar/defindex-client.ts) | `DefindexClient` (`deposit`, `withdraw`, `getBalance`, `getApy`, `send`) |
 | **USDC Savings Deposits** | [`lib/services/savings-usdc.ts`](../lib/services/savings-usdc.ts)<br/>[`lib/services/savings-execution.ts`](../lib/services/savings-execution.ts) | `moveUsdcIntoPlan`<br/>`depositSavingsExecution`, `withdrawSavingsExecution` |
 | **CCTP Bridging** | [`lib/execution/bridge-execute.ts`](../lib/execution/bridge-execute.ts)<br/>[`lib/chains/stellar/cctp-bridge.ts`](../lib/chains/stellar/cctp-bridge.ts)<br/>[`lib/chains/solana/cctp-bridge.ts`](../lib/chains/solana/cctp-bridge.ts) | `executeBridge`<br/>`relayToStellar`<br/>`relayToSolana` |
+| **SEP-10 & SEP-24 Anchors** | [`lib/chains/stellar/sep10.ts`](../lib/chains/stellar/sep10.ts)<br/>[`lib/chains/stellar/sep24.ts`](../lib/chains/stellar/sep24.ts)<br/>[`app/.well-known/stellar.toml/route.ts`](../app/.well-known/stellar.toml/route.ts)<br/>[`app/api/v1/stellar/sep24/`](../app/api/v1/stellar/sep24/initiate/route.ts)<br/>[`components/ramps/sep24-sheet.tsx`](../components/ramps/sep24-sheet.tsx) | `resolveAnchorConfig`, `authenticateSep10`, `verifyAnchorWebhookSignature`<br/>`getSep24Info`, `initiateSep24Interactive`, `getSep24Transaction`<br/>`POST /initiate`, `GET /status`, `POST /withdraw-submit`, `POST /callback` |
+| **SEP-24 Guide & Tests** | [`docs/SEP24_IMPLEMENTATION_GUIDE.md`](SEP24_IMPLEMENTATION_GUIDE.md)<br/>[`lib/chains/stellar/sep24.test.ts`](../lib/chains/stellar/sep24.test.ts) | Step-by-step guide & live Mainnet/Testnet SEP-10/SEP-24 test suite |
 | **PIN Verification** | [`lib/execution/verify-pin.ts`](../lib/execution/verify-pin.ts) | `verifyWalletPin` |
 | **Contract Addresses** | [`lib/blockchain.ts`](../lib/blockchain.ts) | `CONTRACT_ADDRESSES` |
 | **Transaction Schema** | [`models/Transaction.ts`](../models/Transaction.ts) | `Transaction` (`SWAP`, `BRIDGE`, `SAVINGS_DEPOSIT`, `SAVINGS_WITHDRAW`) |

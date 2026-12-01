@@ -402,6 +402,7 @@ export const DOCS_PAGES: Record<string, DocPage> = {
             ["Soroswap", "Swap XLM, USDC and other Stellar tokens", "A swap through the Soroswap router contract"],
             ["DeFindex", "Save USDC toward a goal and earn yield", "A deposit into a DeFindex USDC vault"],
             ["Circle CCTP", "Move USDC between Stellar and Base, Ethereum or Solana", "Circle burns USDC on one chain and mints it on the other"],
+            ["SEP-24 Anchors", "Deposit or withdraw fiat through hosted Stellar anchors", "SEP-10 cryptographic login and hosted SEP-24 deposit/withdrawal portal"],
           ],
         },
       },
@@ -424,6 +425,11 @@ export const DOCS_PAGES: Record<string, DocPage> = {
         id: "bridging",
         title: "Moving USDC Across Chains",
         content: `Jumpa uses Circle's Cross-Chain Transfer Protocol (CCTP) to move USDC between Stellar and Base, Ethereum or Solana. There are no liquidity pools or wrapped tokens involved. Circle burns the USDC on the chain it leaves and mints the same amount of native USDC on the chain it arrives on.\n\nType something like "bridge 10 USDC from Stellar to Base", or use the Bridge tab. The card shows the fee and how much will arrive before you confirm. Most transfers land within a few minutes.`,
+      },
+      {
+        id: "sep24",
+        title: "Hosted Fiat Ramps (SEP-10 & SEP-24)",
+        content: `Jumpa implements Stellar's SEP-1, SEP-10, and SEP-24 standards to connect to regulated fiat anchors directly from chat. When you launch an anchor deposit or withdrawal and confirm with your PIN, Jumpa discovers the anchor's endpoints from its \`stellar.toml\`, signs a SEP-10 challenge with your Stellar key, and opens the anchor's hosted interactive portal.\n\n- Live mainnet open anchor support (Anclap) plus plug-and-play client-domain signing (\`/.well-known/stellar.toml\`) for institutional anchors like MoneyGram Access.\n- Withdrawals that require an on-chain Stellar payment are wrapped in a Jumpa Fee Bump so you pay zero XLM gas.\n- Anchor webhooks are verified against the anchor's Ed25519 \`SIGNING_KEY\` with a 5-minute replay window before updating your transaction history.`,
       },
       {
         id: "fees",

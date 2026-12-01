@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>Jumpa is a non-custodial financial assistant that abstracts blockchain complexity through an AI-driven conversational interface. Users can manage funds, query live balances, swap digital assets, and bridge fiat currencies simply by chatting naturally in plain English.</strong>
+  <strong>Jumpa is a chat-native multi-chain stablecoin wallet and DeFi gateway that abstracts blockchain complexity through an AI-driven conversational interface. Users can manage funds, query live balances, swap digital assets, earn yield, bridge USDC, and access hosted fiat ramps simply by chatting naturally in plain English.</strong>
 </p>
 
 <p align="center">
@@ -31,15 +31,15 @@
 
 ## Project Summary
 
-**Jumpa** is a non-custodial financial assistant that abstracts blockchain complexity through an AI-driven conversational interface. Users can manage funds, query live balances, swap digital assets, and bridge fiat currencies simply by chatting naturally in plain English.
+**Jumpa** is a chat-native multi-chain stablecoin wallet and DeFi gateway built on Stellar, Base, Ethereum, and Solana. Users can manage funds, query live balances, swap assets, save for goals with live DeFi yield, bridge USDC across chains, and access hosted fiat ramps by chatting naturally in plain English.
 
 ### Key Capabilities
-- **Conversational Financial Engine:** Process intents such as *"Swap 10 XLM to USDC on testnet"*, *"What's my balance?"*, or *"Claim test tokens"* into on-chain actions.
-- **Sovereign Non-Custodial Security:** BIP-39 mnemonic seeds generated in the background, encrypted locally via AES-256-GCM + PIN, deriving standardized Stellar (`m/44'/148'/0'`), EVM, and Solana addresses.
-- **Soroswap DEX Routing & Soroban Smart Contracts:** On-chain router quoting (`router_get_amounts_out`) and direct Soroban smart contract execution (`swap_exact_tokens_for_tokens` via `invoke_host_function`) against Soroswap liquidity pools.
-- **DeFi Yield Target Savings:** Automated USDC deposits into DeFindex Soroban smart contract vaults with real-time APY tracking.
-- **Multi-Chain Portfolio Aggregation:** Concurrent balance synchronization across Stellar Horizon (Testnet & Mainnet), Base/EVM, and Solana.
-- **Integrated Hosted Ramps:** Responsive checkout bottom sheets for fiat deposit and withdrawal gateways (Switch, MoneyGram, Mercuryo).
+- **Conversational Financial Engine:** Process intents such as *"Swap 10 XLM to USDC"*, *"Bridge 20 USDC from Stellar to Base"*, *"Save $50 toward rent"*, or *"Deposit via Stellar SEP-24"* into structured confirmation cards. The AI never accesses private keys or signs transactions.
+- **PIN-Gated Encrypted Key Management & Portability:** Every user receives a standard 12-word BIP-39 recovery phrase deriving Stellar (`m/44'/148'/0'`, SEP-0005), EVM, and Solana addresses. Phrases are encrypted at rest with AES-256-GCM (HKDF + server pepper, with Argon2id legacy support) and decrypted ephemerally in server memory only after the user authorizes a transaction with their 4-digit PIN (with brute-force lockout protection). Because Jumpa's server holds the encrypted envelope and signs on the user's behalf after PIN approval, Jumpa operates as a **custodial / server-signed wallet with full self-custody exportability** — users can view and export their 12-word recovery phrase or Stellar secret key at any time from Settings to migrate to any SEP-0005 wallet.
+- **Soroswap DEX Routing & Fee Bump Sponsorship:** Live Mainnet swap quoting and execution through the Soroswap Router with gas abstraction via Stellar Fee Bump transactions (`sponsoredSubmit`).
+- **DeFi Yield Target Savings (DeFindex):** Automated USDC deposits and withdrawals on DeFindex Soroban vaults with live APY and balance reads.
+- **Cross-Chain USDC Bridging (Circle CCTP v2):** Native burn-and-mint USDC bridging between Stellar, Base, Ethereum, and Solana (migrated from Allbridge after the Allbridge exploit).
+- **SEP-10 & SEP-24 Hosted Anchors:** Live SEP-1 `stellar.toml` discovery, SEP-10 cryptographic challenge auth, and SEP-24 interactive ramps (Anclap Mainnet live, MoneyGram Access pre-configured with `/.well-known/stellar.toml` + `client_domain` co-signing, Stellar TestAnchor on Testnet), plus local NGN ramps via Centiiv / Aella.
 
 ---
 
@@ -48,7 +48,9 @@
 | Guide | Description |
 | :--- | :--- |
 | **[Tranche 1 Completion Guide](docs/TRANCHE_1_COMPLETE.md)** | Core technical architecture, Stellar Horizon synchronization, SEP-24 ramps staging, and baseline SDK foundations. |
-| **[Tranche 2 Completion Guide](docs/TRANCHE_2_COMPLETE.md)** | End-to-end chat swaps via on-chain Soroswap Router (`invoke_host_function`), DeFindex savings yield, Allbridge Core bridging, and verified hashes. |
+| **[Tranche 2 Completion Guide](docs/TRANCHE_2_COMPLETE.md)** | End-to-end chat swaps via Soroswap Router, DeFindex savings yield, bridging staging, and verified testnet hashes. |
+| **[Tranche 3 Completion Guide](docs/TRANCHE_3_COMPLETE.md)** | Production Mainnet launch: 157 Soroswap swaps, 27 DeFindex savings goals, 14 Circle CCTP v2 bridges ($6,580+ volume), SEP-24 anchors, and Stellar Expert proofs. |
+| **[SEP-10 & SEP-24 Implementation Guide](docs/SEP24_IMPLEMENTATION_GUIDE.md)** | Full step-by-step SEP-1, SEP-10, SEP-24, webhook Ed25519 verification, and live anchor test suite. |
 | **[Step-by-Step Testing Guide](docs/HOW_TO_TEST.md)** | Walkthrough on sign-up OTP, PIN setup, Friendbot faucet activation, conversational DEX swaps, savings goals, and bridging. |
 
 ---
@@ -187,16 +189,18 @@ jumpa-web-app/
 │   ├── swap/                 # Standalone DEX swap view & settings sheet
 │   └── ui/                   # Generic primitives (Button, TextField, BottomSheet, Icons)
 ├── docs/                     # Technical specifications and testing guides
-│   ├── HOW_TO_TEST.md        # Step-by-step testnet walkthrough
+│   ├── HOW_TO_TEST.md        # Step-by-step walkthrough
+│   ├── SEP24_IMPLEMENTATION_GUIDE.md # SEP-1 / SEP-10 / SEP-24 anchor guide & verification
 │   ├── TRANCHE_1_COMPLETE.md # Tranche 1 architecture & verification proofs
-│   └── TRANCHE_2_COMPLETE.md # Tranche 2 architecture & verification proofs
+│   ├── TRANCHE_2_COMPLETE.md # Tranche 2 architecture & verification proofs
+│   └── TRANCHE_3_COMPLETE.md # Tranche 3 Mainnet launch & Stellar Expert proofs
 ├── lib/                      # Core business logic & blockchain integration
 │   ├── ai/                   # AI intent engine, tool schemas, and tool execution dispatcher
-│   ├── bridge.ts             # Allbridge Core cross-chain stablecoin quoting
+│   ├── bridge.ts             # Circle CCTP v2 cross-chain USDC bridging helpers
 │   ├── chains/               # Chain integrations (Stellar Horizon, Soroban, Solana, EVM)
-│   │   └── stellar/          # Key derivation, Horizon client, DeFindex vault client, state sync
-│   ├── dex/                  # Decentralized exchange connectors (Soroswap on-chain Router client)
-│   └── crypto.ts             # AES-256-GCM encryption & secure mnemonic hashing
+│   │   └── stellar/          # Key derivation, Horizon client, Fee Bumps, DeFindex, CCTP, SEP-10/SEP-24
+│   ├── dex/                  # Decentralized exchange connectors (Soroswap Router client)
+│   └── crypto.ts             # AES-256-GCM encryption (HKDF + Argon2id legacy)
 ├── models/                   # Mongoose database schemas (User, Wallet, Transaction, SavingsPlan, ChatLog)
 └── public/                   # Static assets, SVG coin badges, and brand marks
 ```

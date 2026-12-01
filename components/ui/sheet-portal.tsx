@@ -33,11 +33,13 @@ export function SheetPortal({
   onClose,
   look = "default",
   className,
+  zIndexClass = "z-50",
   children,
 }: {
   onClose: () => void;
   look?: keyof typeof LOOK;
   className?: string;
+  zIndexClass?: string;
   children: ReactNode;
 }) {
   const style = LOOK[look];
@@ -57,7 +59,12 @@ export function SheetPortal({
   if (!mounted) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 mx-auto flex max-w-app items-end">
+    <div
+      className={cn(
+        "fixed inset-0 mx-auto flex max-w-app items-end",
+        zIndexClass,
+      )}
+    >
       <button
         type="button"
         aria-label="Dismiss"

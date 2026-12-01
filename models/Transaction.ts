@@ -59,7 +59,14 @@ export interface ITransaction {
 
   // Fiat Ramp Details (if type === "ONRAMP" | "OFFRAMP")
   rampDetails?: {
-    provider: "switch" | "moneygram" | "mercuryo" | "centiiv";
+    provider:
+      | "switch"
+      | "moneygram"
+      | "mercuryo"
+      | "centiiv"
+      | "anclap"
+      | "testanchor"
+      | "sep24";
     fiatCurrency: string;
     fiatAmount: number;
     reference?: string;
@@ -79,6 +86,15 @@ export interface ITransaction {
     relayTxHash?: string;
     settledAt?: Date;
     lastSettlementError?: string;
+    // SEP-24 Hosted Anchor fields
+    sep24TransactionId?: string;
+    sep24InteractiveUrl?: string;
+    anchorDomain?: string;
+    anchorStatus?: string;
+    withdrawAnchorAccount?: string;
+    withdrawMemo?: string;
+    withdrawMemoType?: string;
+    moreInfoUrl?: string;
   };
 
   // Savings Details (if type === "SAVINGS_DEPOSIT" | "SAVINGS_WITHDRAW")
@@ -229,6 +245,14 @@ const TransactionSchema = new Schema<ITransaction>(
       relayTxHash: { type: String },
       settledAt: { type: Date },
       lastSettlementError: { type: String },
+      sep24TransactionId: { type: String },
+      sep24InteractiveUrl: { type: String },
+      anchorDomain: { type: String },
+      anchorStatus: { type: String },
+      withdrawAnchorAccount: { type: String },
+      withdrawMemo: { type: String },
+      withdrawMemoType: { type: String },
+      moreInfoUrl: { type: String },
     },
 
     // `planId` lets the resolver credit a deposit that confirms after its send timed out.
@@ -287,6 +311,10 @@ TransactionSchema.index({ userId: 1, type: 1, status: 1 });
 TransactionSchema.index(
   { txHash: 1 },
   { unique: true, partialFilterExpression: { txHash: { $type: "string" } } },
+);
+TransactionSchema.index(
+  { "rampDetails.sep24TransactionId": 1 },
+  { sparse: true },
 );
 
 export const Transaction: Model<ITransaction> =

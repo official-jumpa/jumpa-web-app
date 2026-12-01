@@ -541,13 +541,18 @@ export async function finalizePendingKyc(
     if (
       statusStr === "rejected" ||
       statusStr === "failed" ||
-      statusStr === "declined"
+      statusStr === "declined" ||
+      statusStr === "error" ||
+      statusStr === "expired" ||
+      statusStr === "cancelled" ||
+      statusStr === "canceled"
     ) {
       const errorMsg = kycFailureMessage(myazaData, record.idType);
       const updated = await completeKycVerification(userId, {
         verificationId: record.verificationId,
         status: "failed",
         isCompleted: false,
+        stage: "failed",
         rejectionReason: errorMsg,
         rawResponse: myazaData,
       });

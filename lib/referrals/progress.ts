@@ -35,7 +35,9 @@ export type ReferralOutcome =
   | "outside_campaign"
   | "already_rewarded"
   | "awaiting_kyc"
+  | "awaiting_referrer_kyc"
   | "awaiting_transaction"
+  | "account_suspended"
   | "duplicate_id"
   | "rewarded";
 
@@ -58,20 +60,44 @@ export const defaultReferralDeps: ReferralDeps = {
 };
 
 /** What is already known about a referred user, so a batch can skip the lookups. */
-type KnownFacts = { kycVerified?: boolean; qualifyingTxId?: string | null };
+type KnownFacts = {
+  kycVerified?: boolean;
+  referrerKycVerified?: boolean;
+  accountSuspended?: boolean;
+  qualifyingTxId?: string | null;
+};
 
 const SWEEP_BATCH_SIZE = 200;
 
-/** Re-checks one referred user without blocking the caller. No-op while the campaign is off. */
+/** Re-checks one user's own referral (and any kyc_verified referrals they referred) without blocking the caller. */
 export function checkReferralSoon(
-  referredUserId: string | null | undefined,
+  userId: string | null | undefined,
 ): void {
-  if (!referredUserId || !getCampaignWindow().start) return;
-  evaluateReferral(referredUserId).catch((err) =>
+  if (!userId || !getCampaignWindow().start) return;
+  evaluateReferral(userId).catch((err) =>
     console.warn(
-      `[Referrals] Check for ${referredUserId} failed: ${formatOneLineError(err)}`,
+      `[Referrals] Check for ${userId} failed: ${formatOneLineError(err)}`,
     ),
   );
+  // If this user just finished KYC and had friends waiting on their referrer KYC, evaluate them now.
+  evaluateReferrerPendingReferrals(userId).catch((err) =>
+    console.warn(
+      `[Referrals] Referrer follow-up check for ${userId} failed: ${formatOneLineError(err)}`,
+    ),
+  );
+}
+
+async function evaluateReferrerPendingReferrals(
+  referrerId: string,
+  deps: ReferralDeps = defaultReferralDeps,
+): Promise<void> {
+  await deps.connect();
+  const waiting = await Referral.find(
+    { referrerId, status: "kyc_verified" },
+  ).lean<IReferral[]>();
+  for (const ref of waiting) {
+    await advanceReferral(ref, deps);
+  }
 }
 
 export async function evaluateReferral(
@@ -122,6 +148,29 @@ async function advanceReferral(
   }
   if (!isInCampaign(window, deps.now())) return "outside_campaign";
 
+  // Refuse to reward if either side is not an active user.
+  const blocked =
+    known.accountSuspended ??
+    Boolean(
+      await User.exists({
+        _id: { $in: [referral.referrerId, referral.referredUserId] },
+        status: { $ne: "active" },
+      }),
+    );
+  if (blocked) return "account_suspended";
+
+  // Require the referrer to be KYC-verified before granting rewards.
+  // Prevents self-referral bypass where an alt completes KYC before the primary account.
+  const referrerVerified =
+    known.referrerKycVerified ??
+    Boolean(
+      await KYCSchema.exists({
+        userId: referral.referrerId,
+        ...KYC_VERIFIED_FILTER,
+      }),
+    );
+  if (!referrerVerified) return "awaiting_referrer_kyc";
+
   if (await sharesRewardedIdentity(referral)) {
     await Referral.updateOne(
       { _id: referral._id, status: { $in: ["joined", "kyc_verified"] } },
@@ -135,32 +184,119 @@ async function advanceReferral(
     : "already_rewarded";
 }
 
+/** Normalizes a KYC date-of-birth string into YYYY-MM-DD when possible. */
+export function normalizeDob(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  const isoMatch = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (isoMatch) {
+    return `${isoMatch[1]}-${isoMatch[2].padStart(2, "0")}-${isoMatch[3].padStart(2, "0")}`;
+  }
+  const dmyMatch = trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (dmyMatch) {
+    return `${dmyMatch[3]}-${dmyMatch[2].padStart(2, "0")}-${dmyMatch[1].padStart(2, "0")}`;
+  }
+  return trimmed.toLowerCase();
+}
+
+/** Extracts sorted unique alphabetic tokens (len >= 2) from KYC name details. */
+export function extractNameTokens(
+  details: IKYCSchema["details"] | null | undefined,
+): string[] {
+  if (!details) return [];
+  const raw =
+    details.fullName?.trim() ||
+    [details.firstName, details.middleName, details.lastName]
+      .filter(Boolean)
+      .join(" ");
+  if (!raw) return [];
+  const tokens = raw
+    .toUpperCase()
+    .replace(/[^A-Z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((t) => t.length >= 2);
+  return [...new Set(tokens)].sort();
+}
+
 /**
- * One reward per person: true when the friend's KYC ID number is the
- * referrer's, or another account with it was already rewarded as a friend.
- * A referrer can still earn from any number of friends; a missing ID never blocks.
+ * True when two KYC name token sets represent the same person (requires >= 2 tokens
+ * each; handles swapped middle/last names and omitted middle names across ID types).
+ */
+export function namesMatch(tokensA: string[], tokensB: string[]): boolean {
+  if (tokensA.length < 2 || tokensB.length < 2) return false;
+  const [smaller, larger] =
+    tokensA.length <= tokensB.length
+      ? [tokensA, new Set(tokensB)]
+      : [tokensB, new Set(tokensA)];
+  return smaller.every((t) => larger.has(t));
+}
+
+function dobQueryVariants(raw: string, normalized: string): (string | RegExp)[] {
+  const variants: (string | RegExp)[] = [raw.trim(), normalized];
+  const m = normalized.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m) {
+    const [, y, mo, d] = m;
+    variants.push(`${d}-${mo}-${y}`, `${d}/${mo}/${y}`, new RegExp(`^${y}-${mo}-${d}`));
+  }
+  return variants;
+}
+
+/**
+ * One reward per person: true when the friend shares a KYC ID number OR
+ * verified person identity (same DOB + matching name tokens across different
+ * document types such as NIN vs Driver's Licence) with the referrer or with
+ * another account that was already rewarded as a friend.
  */
 async function sharesRewardedIdentity(referral: IReferral): Promise<boolean> {
   const own = await KYCSchema.findOne(
     { userId: referral.referredUserId },
-    "idNumber",
-  ).lean<Pick<IKYCSchema, "idNumber">>();
-  const idKey = own?.idNumber?.trim().toUpperCase();
-  if (!idKey) return false;
+    "idNumber details.fullName details.firstName details.middleName details.lastName details.dateOfBirth",
+  ).lean<Pick<IKYCSchema, "idNumber" | "details">>();
+  if (!own) return false;
 
-  // Case and spacing ignored, as the KYC screens don't normalise what is typed.
-  const sameId: string[] = await KYCSchema.distinct("userId", {
-    userId: { $ne: referral.referredUserId },
-    idNumber: { $nin: [null, ""] },
-    $expr: {
-      $eq: [{ $toUpper: { $trim: { input: "$idNumber" } } }, idKey],
-    },
-  });
-  if (sameId.length === 0) return false;
-  if (sameId.includes(referral.referrerId)) return true;
+  const matchedUserIds = new Set<string>();
+
+  // 1. Exact ID number match (case and spacing ignored).
+  const idKey = own.idNumber?.trim().toUpperCase();
+  if (idKey) {
+    const sameId: string[] = await KYCSchema.distinct("userId", {
+      userId: { $ne: referral.referredUserId },
+      idNumber: { $nin: [null, ""] },
+      $expr: {
+        $eq: [{ $toUpper: { $trim: { input: "$idNumber" } } }, idKey],
+      },
+    });
+    for (const uid of sameId) matchedUserIds.add(uid);
+  }
+
+  // 2. Cross-document person match: same normalized DOB + matching name tokens.
+  const ownDobRaw = own.details?.dateOfBirth;
+  const ownDob = normalizeDob(ownDobRaw);
+  const ownTokens = extractNameTokens(own.details);
+  if (ownDobRaw && ownDob && ownTokens.length >= 2) {
+    const sameDobDocs = await KYCSchema.find(
+      {
+        userId: { $ne: referral.referredUserId },
+        "details.dateOfBirth": { $in: dobQueryVariants(ownDobRaw, ownDob) },
+      },
+      "userId details.fullName details.firstName details.middleName details.lastName details.dateOfBirth",
+    ).lean<Pick<IKYCSchema, "userId" | "details">[]>();
+
+    for (const doc of sameDobDocs) {
+      if (normalizeDob(doc.details?.dateOfBirth) !== ownDob) continue;
+      if (namesMatch(ownTokens, extractNameTokens(doc.details))) {
+        matchedUserIds.add(doc.userId);
+      }
+    }
+  }
+
+  if (matchedUserIds.size === 0) return false;
+  if (matchedUserIds.has(referral.referrerId)) return true;
   return Boolean(
     await Referral.exists({
-      referredUserId: { $in: sameId },
+      referredUserId: { $in: [...matchedUserIds] },
       status: "rewarded",
     }),
   );
@@ -328,7 +464,9 @@ export type SweepSummary = {
   checked: number;
   rewarded: number;
   awaitingKyc: number;
+  awaitingReferrerKyc: number;
   awaitingTransaction: number;
+  accountSuspended: number;
   duplicateId: number;
   failed: number;
 };
@@ -341,7 +479,9 @@ export async function sweepReferrals(
     checked: 0,
     rewarded: 0,
     awaitingKyc: 0,
+    awaitingReferrerKyc: 0,
     awaitingTransaction: 0,
+    accountSuspended: 0,
     duplicateId: 0,
     failed: 0,
   };
@@ -373,7 +513,7 @@ export async function sweepReferrals(
   return summary;
 }
 
-/** Two queries for the whole batch (one without the trade step), then one write per referral that moves. */
+/** Prefetches KYC, blocked user status, and qualifying trades per batch. */
 async function sweepBatch(
   batch: IReferral[],
   deps: ReferralDeps,
@@ -382,14 +522,39 @@ async function sweepBatch(
   const joinedIds = batch
     .filter((r) => r.status === "joined")
     .map((r) => r.referredUserId);
-  const verified = new Set<string>(
+  const referrerIds = [...new Set(batch.map((r) => r.referrerId))];
+  const allUserIds = [
+    ...new Set([
+      ...referrerIds,
+      ...batch.map((r) => r.referredUserId),
+    ]),
+  ];
+
+  const [verifiedList, referrerVerifiedList, blockedList] = await Promise.all([
     joinedIds.length > 0
-      ? await KYCSchema.distinct("userId", {
+      ? KYCSchema.distinct("userId", {
           userId: { $in: joinedIds },
           ...KYC_VERIFIED_FILTER,
         })
-      : [],
-  );
+      : Promise.resolve<string[]>([]),
+    referrerIds.length > 0
+      ? KYCSchema.distinct("userId", {
+          userId: { $in: referrerIds },
+          ...KYC_VERIFIED_FILTER,
+        })
+      : Promise.resolve<string[]>([]),
+    allUserIds.length > 0
+      ? User.distinct("_id", {
+          _id: { $in: allUserIds },
+          status: { $ne: "active" },
+        })
+      : Promise.resolve<string[]>([]),
+  ]);
+
+  const verified = new Set<string>(verifiedList);
+  const referrerVerified = new Set<string>(referrerVerifiedList);
+  const blockedUsers = new Set<string>(blockedList);
+
   const candidates = batch.filter(
     (r) => r.status === "kyc_verified" || verified.has(r.referredUserId),
   );
@@ -404,12 +569,19 @@ async function sweepBatch(
         kycVerified:
           referral.status === "kyc_verified" ||
           verified.has(referral.referredUserId),
+        referrerKycVerified: referrerVerified.has(referral.referrerId),
+        accountSuspended:
+          blockedUsers.has(referral.referrerId) ||
+          blockedUsers.has(referral.referredUserId),
         qualifyingTxId: qualifying.get(referral.referredUserId) ?? null,
       });
       if (outcome === "rewarded") summary.rewarded += 1;
       else if (outcome === "awaiting_kyc") summary.awaitingKyc += 1;
+      else if (outcome === "awaiting_referrer_kyc")
+        summary.awaitingReferrerKyc += 1;
       else if (outcome === "awaiting_transaction")
         summary.awaitingTransaction += 1;
+      else if (outcome === "account_suspended") summary.accountSuspended += 1;
       else if (outcome === "duplicate_id") summary.duplicateId += 1;
     } catch (err) {
       summary.failed += 1;

@@ -70,13 +70,18 @@ async function referral(
   return doc;
 }
 
-async function passKyc(userId: string, idNumber: string | null = null) {
+async function passKyc(
+  userId: string,
+  idNumber: string | null = null,
+  details: { fullName?: string; dateOfBirth?: string } | null = null,
+) {
   await models.KYCSchema.collection.insertOne({
     _id: uid("kyc"),
     userId,
     status: "approved",
     isCompleted: true,
     idNumber,
+    ...(details ? { details } : {}),
   } as never);
 }
 
@@ -183,6 +188,7 @@ describe("evaluateReferral", () => {
   test("only a confirmed mainnet USDC/USDT ramp of $10 or more qualifies", async (t) => {
     if (!connected) return t.skip("no local MongoDB");
     const r = await referral();
+    await passKyc(r.referrerId);
     await passKyc(r.referredUserId);
     await ramp(r.referredUserId, { amount: "9.99" });
     await ramp(r.referredUserId, { status: "PENDING", amount: "50" });
@@ -223,6 +229,7 @@ describe("evaluateReferral", () => {
   test("pays each referral once, even when checks race", async (t) => {
     if (!connected) return t.skip("no local MongoDB");
     const r = await referral();
+    await passKyc(r.referrerId);
     await passKyc(r.referredUserId);
     await ramp(r.referredUserId, { amount: "1,250.00" });
 
@@ -270,6 +277,7 @@ describe("evaluateReferral without the trade step", () => {
   test("pays both sides once KYC passes", async (t) => {
     if (!connected) return t.skip("no local MongoDB");
     const r = await referral();
+    await passKyc(r.referrerId, idNumber());
     assert.equal(
       await progress.evaluateReferral(r.referredUserId, kycOnly()),
       "awaiting_kyc",
@@ -335,6 +343,7 @@ describe("evaluateReferral without the trade step", () => {
     if (!connected) return t.skip("no local MongoDB");
     const id = idNumber();
     const first = await referral();
+    await passKyc(first.referrerId, idNumber());
     await passKyc(first.referredUserId, id);
     assert.equal(
       await progress.evaluateReferral(first.referredUserId, kycOnly()),
@@ -342,12 +351,56 @@ describe("evaluateReferral without the trade step", () => {
     );
 
     const second = await referral();
+    await passKyc(second.referrerId, idNumber());
     await passKyc(second.referredUserId, id);
     assert.equal(
       await progress.evaluateReferral(second.referredUserId, kycOnly()),
       "duplicate_id",
     );
     assert.equal(await rewardCount(second._id), 0);
+  });
+
+  test("waits for referrer KYC and catches self-referral even when alt verifies first", async (t) => {
+    if (!connected) return t.skip("no local MongoDB");
+    const referrerId = uid("referrer");
+    const id = idNumber();
+    const r = await referral({ referrerId });
+    await passKyc(r.referredUserId, id);
+
+    // Referrer has not passed KYC yet: must not pay.
+    assert.equal(
+      await progress.evaluateReferral(r.referredUserId, kycOnly()),
+      "awaiting_referrer_kyc",
+    );
+    assert.equal(await rewardCount(r._id), 0);
+
+    // Once referrer verifies with the same ID, self-referral is caught.
+    await passKyc(referrerId, id);
+    assert.equal(
+      await progress.evaluateReferral(r.referredUserId, kycOnly()),
+      "duplicate_id",
+    );
+    assert.equal(await rewardCount(r._id), 0);
+  });
+
+  test("catches cross-document self-referral (NIN vs Driver's Licence) via name + DOB", async (t) => {
+    if (!connected) return t.skip("no local MongoDB");
+    const referrerId = uid("referrer");
+    await passKyc(referrerId, idNumber(), {
+      fullName: "IDRIS BASHIR BALA",
+      dateOfBirth: "1996-05-14",
+    });
+    const r = await referral({ referrerId });
+    await passKyc(r.referredUserId, idNumber(), {
+      fullName: "IDRIS BALA BASHIR",
+      dateOfBirth: "1996-05-14",
+    });
+
+    assert.equal(
+      await progress.evaluateReferral(r.referredUserId, kycOnly()),
+      "duplicate_id",
+    );
+    assert.equal(await rewardCount(r._id), 0);
   });
 
   test("a friend with no ID number on file is not blocked", async (t) => {
@@ -367,6 +420,7 @@ describe("sweepReferrals", () => {
   test("without the trade step, pays friends already verified and skips duplicate IDs", async (t) => {
     if (!connected) return t.skip("no local MongoDB");
     const verified = await referral({ status: "kyc_verified" });
+    await passKyc(verified.referrerId, idNumber());
     await passKyc(verified.referredUserId, idNumber());
     const referrerId = uid("referrer");
     const id = idNumber();
@@ -386,6 +440,7 @@ describe("sweepReferrals", () => {
   test("pays what the hooks missed and leaves the rest waiting", async (t) => {
     if (!connected) return t.skip("no local MongoDB");
     const ready = await referral();
+    await passKyc(ready.referrerId);
     await passKyc(ready.referredUserId);
     await ramp(ready.referredUserId, { amount: "25" });
     const noKyc = await referral();

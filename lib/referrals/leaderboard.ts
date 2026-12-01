@@ -56,6 +56,17 @@ async function loadLeaderboard(): Promise<ReferralLeaderboard> {
 
   const [facets] = await ReferralReward.aggregate<Facets>([
     { $match: { createdAt: { $gte: window.start } } },
+    // Only rewards belonging to active users count on the leaderboard and totals.
+    {
+      $lookup: {
+        from: "user",
+        localField: "userId",
+        foreignField: "_id",
+        pipeline: [{ $project: { _id: 1, status: 1 } }],
+        as: "user",
+      },
+    },
+    { $match: { "user.status": "active" } },
     {
       $facet: {
         // Ties go to whoever got there first.
@@ -99,11 +110,22 @@ async function loadLeaderboard(): Promise<ReferralLeaderboard> {
     : { $gte: window.start };
   const [users, invites] = ids.length
     ? await Promise.all([
-        User.find({ _id: { $in: ids } }, "_id name jumpaTag").lean<
-          Pick<IUser, "_id" | "name" | "jumpaTag">[]
-        >(),
+        User.find(
+          { _id: { $in: ids }, status: "active" },
+          "_id name jumpaTag",
+        ).lean<Pick<IUser, "_id" | "name" | "jumpaTag">[]>(),
         Referral.aggregate<{ _id: string; invited: number }>([
           { $match: { referrerId: { $in: ids }, createdAt: signedUp } },
+          {
+            $lookup: {
+              from: "user",
+              localField: "referredUserId",
+              foreignField: "_id",
+              pipeline: [{ $project: { _id: 1, status: 1 } }],
+              as: "friend",
+            },
+          },
+          { $match: { "friend.status": "active" } },
           { $group: { _id: "$referrerId", invited: { $sum: 1 } } },
         ]),
       ])
@@ -135,7 +157,7 @@ async function loadLeaderboard(): Promise<ReferralLeaderboard> {
 
 export const getReferralLeaderboard = unstable_cache(
   loadLeaderboard,
-  ["referral-leaderboard", "v2"],
+  ["referral-leaderboard", "v3"],
   {
     revalidate: REVALIDATE_SECONDS,
     tags: ["referral-leaderboard"],

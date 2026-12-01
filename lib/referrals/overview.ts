@@ -73,22 +73,45 @@ export async function getReferralOverview(
     user,
     earnings,
     hasNairaAccount,
-    invited,
-    rewarded,
+    activeCounts,
     referrals,
     ownReferral,
   ] = await Promise.all([
     ensureUserJumpaFields(userId),
     getReferralEarnings(userId, now),
     hasClaimableNairaAccount(userId),
-    Referral.countDocuments({ referrerId: userId }),
-    Referral.countDocuments({ referrerId: userId, status: "rewarded" }),
+    Referral.aggregate<{ invited: number; rewarded: number }>([
+      { $match: { referrerId: userId } },
+      {
+        $lookup: {
+          from: "user",
+          localField: "referredUserId",
+          foreignField: "_id",
+          pipeline: [{ $project: { _id: 1, status: 1 } }],
+          as: "friend",
+        },
+      },
+      { $match: { "friend.status": "active" } },
+      {
+        $group: {
+          _id: null,
+          invited: { $sum: 1 },
+          rewarded: {
+            $sum: { $cond: [{ $eq: ["$status", "rewarded"] }, 1, 0] },
+          },
+        },
+      },
+    ]),
     Referral.find({ referrerId: userId })
       .sort({ createdAt: -1 })
       .limit(HISTORY_LIMIT)
       .lean<IReferral[]>(),
     Referral.findOne({ referredUserId: userId }).lean<IReferral>(),
   ]);
+
+  const isActiveViewer = !user || user.status === "active";
+  const invited = isActiveViewer ? (activeCounts[0]?.invited ?? 0) : 0;
+  const rewarded = isActiveViewer ? (activeCounts[0]?.rewarded ?? 0) : 0;
 
   const rewardedIds = referrals
     .filter((r) => r.status === "rewarded")

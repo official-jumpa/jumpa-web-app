@@ -14,6 +14,7 @@ import { formatOneLineError } from "@/lib/utils/api-best-practices";
 import { NgnAccount } from "@/models/NgnAccount";
 import { Referral } from "@/models/Referral";
 import { ReferralReward } from "@/models/ReferralReward";
+import { type IUser, User } from "@/models/User";
 
 export type ReferralEarnings = {
   /** Everything ever earned, in naira. */
@@ -77,6 +78,12 @@ export async function getReferralEarnings(
   connect: () => Promise<unknown> = connectDB,
 ): Promise<ReferralEarnings> {
   await connect();
+  const user = await User.findById(userId, "status").lean<
+    Pick<IUser, "status">
+  >();
+  if (user && user.status !== "active") {
+    return { total: 0, available: 0, locked: 0, nextUnlockAt: null, claimed: 0 };
+  }
   const [unclaimed, claimedRows] = await Promise.all([
     unclaimedRewards(userId),
     ReferralReward.aggregate<{ sum: number }>([
@@ -110,6 +117,7 @@ export async function hasClaimableNairaAccount(
 }
 
 export type ReferralClaimErrorCode =
+  | "ACCOUNT_SUSPENDED"
   | "NO_NAIRA_ACCOUNT"
   | "NOTHING_TO_CLAIM"
   | "NOT_CLAIMABLE_YET";
@@ -174,6 +182,16 @@ export async function claimReferralEarnings(
   deps: ClaimDeps = defaultClaimDeps,
 ): Promise<ReferralClaim> {
   await deps.connect();
+  const user = await User.findById(userId, "status").lean<
+    Pick<IUser, "status">
+  >();
+  if (user && user.status !== "active") {
+    throw new ReferralClaimError(
+      "ACCOUNT_SUSPENDED",
+      403,
+      "Your account is not eligible to claim referral rewards.",
+    );
+  }
   if (!(await deps.hasNairaAccount(userId))) {
     throw new ReferralClaimError(
       "NO_NAIRA_ACCOUNT",

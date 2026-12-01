@@ -233,6 +233,7 @@ const KycSchema = new Schema<IKYCSchema>(
 KycSchema.index({ userId: 1, isCompleted: 1 });
 KycSchema.index({ status: 1, stage: 1 });
 KycSchema.index({ status: 1, resolveAt: 1 });
+KycSchema.index({ "details.dateOfBirth": 1 }, { sparse: true });
 
 export const KYCSchema =
   (models.KYCSchema as mongoose.Model<IKYCSchema>) ??

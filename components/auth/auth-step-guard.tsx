@@ -39,12 +39,15 @@ export function AuthStepGuard({ children }: { children: ReactNode }) {
         const json = await res.json().catch(() => ({}));
         const status: OnboardingStatus = json.data ?? json;
 
-        // 0. Already has verified phone -> redirect away from /sign-up/phone (unless coming from bank flow)
+        // 0. Already has verified/skipped phone -> redirect away from /sign-up/phone
+        // unless returning from the Naira account or referrals phone-verification flow.
         const onPhonePage = pathname?.startsWith("/sign-up/phone");
-        const fromBank =
-          typeof window !== "undefined" &&
-          new URLSearchParams(window.location.search).get("from") === "bank";
-        if (onPhonePage && status.hasPhone && !fromBank) {
+        const fromParam =
+          typeof window !== "undefined"
+            ? new URLSearchParams(window.location.search).get("from")
+            : null;
+        const allowReverify = fromParam === "bank" || fromParam === "referrals";
+        if (onPhonePage && status.hasPhone && !allowReverify) {
           router.replace(status.nextRoute || "/home");
           return;
         }

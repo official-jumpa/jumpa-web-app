@@ -118,9 +118,17 @@ export function PhoneForm({ nextHref }: { nextHref: string }) {
     const local11 = normalizeNigerianPhone(cleaned);
     const canonicalPhone = `+234${local11.slice(1)}`;
 
+    const targetNextHref = (() => {
+      if (typeof window === "undefined") return nextHref;
+      const from = new URLSearchParams(window.location.search).get("from");
+      if (!from) return nextHref;
+      const sep = nextHref.includes("?") ? "&" : "?";
+      return `${nextHref}${sep}from=${encodeURIComponent(from)}`;
+    })();
+
     // Back on this screen with a code still on its way: reuse it rather than spend another send.
     if (hasLivePhoneCode(canonicalPhone)) {
-      router.push(nextHref);
+      router.push(targetNextHref);
       return;
     }
 
@@ -148,7 +156,7 @@ export function PhoneForm({ nextHref }: { nextHref: string }) {
       } else {
         writeSignUpValue(SIGN_UP_KEYS.phone, canonicalPhone);
       }
-      router.push(nextHref);
+      router.push(targetNextHref);
     } catch (err: any) {
       console.error("[PhoneForm] Error sending OTP:", err);
       setError(

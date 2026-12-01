@@ -100,17 +100,27 @@ export function PhoneCodeForm({
           return;
         }
 
-        try {
-          const setupRes = await fetch("/api/v1/user/onboarding");
-          if (setupRes.ok) {
-            const setupData = await setupRes.json().catch(() => ({}));
-            const next = setupData.data?.nextRoute || setupData.nextRoute;
-            if (next) {
-              setResolvedHref(next);
+        const fromParam =
+          typeof window !== "undefined"
+            ? new URLSearchParams(window.location.search).get("from")
+            : null;
+        if (fromParam === "referrals") {
+          setResolvedHref("/referrals");
+        } else if (fromParam === "bank") {
+          setResolvedHref("/ngn-account");
+        } else {
+          try {
+            const setupRes = await fetch("/api/v1/user/onboarding");
+            if (setupRes.ok) {
+              const setupData = await setupRes.json().catch(() => ({}));
+              const next = setupData.data?.nextRoute || setupData.nextRoute;
+              if (next) {
+                setResolvedHref(next);
+              }
             }
+          } catch (e) {
+            console.warn("[PhoneCodeForm] Could not fetch nextRoute:", e);
           }
-        } catch (e) {
-          console.warn("[PhoneCodeForm] Could not fetch nextRoute:", e);
         }
 
         clearPhoneCode();

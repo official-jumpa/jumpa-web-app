@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { CopyButton } from "@/components/auth/copy-button";
 import { PromotionList } from "@/components/home/promotion-list";
@@ -16,6 +17,7 @@ import {
 import { SettingsHeader } from "@/components/settings/settings-header";
 import { Button } from "@/components/ui/button";
 import { PartyBellIcon } from "@/components/ui/icons/party-bell";
+import { PhoneIcon } from "@/components/ui/icons/phone";
 import { UsersIcon } from "@/components/ui/icons/users";
 import { toast } from "@/components/ui/toast";
 import { copyText } from "@/lib/clipboard";
@@ -42,8 +44,24 @@ export function ReferralsView({
 }: {
   initialData: ReferralOverview | null;
 }) {
+  const router = useRouter();
   const [data, setData] = useState<ReferralOverview | null>(initialData);
   const [claiming, setClaiming] = useState(false);
+  const [openingPhone, setOpeningPhone] = useState(false);
+
+  const verifyPhone = async () => {
+    if (openingPhone) return;
+    setOpeningPhone(true);
+    try {
+      await fetch("/api/auth/verify-phone", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reset-skip" }),
+      }).catch(() => {});
+    } finally {
+      router.push("/sign-up/phone?from=referrals");
+    }
+  };
 
   const refresh = useCallback(async () => {
     try {
@@ -154,6 +172,31 @@ export function ReferralsView({
       </section>
 
       <div className="mt-4.25 flex flex-col gap-4.75">
+        {data && !data.phoneVerified ? (
+          <SettingCard>
+            <div className="flex flex-col gap-3 p-4">
+              <div className="flex items-start gap-3">
+                <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-jumpa-brand-50 text-jumpa-brand-600">
+                  <PhoneIcon className="size-4" />
+                </span>
+                <div className="flex flex-col gap-0.5">
+                  <p className="text-sm font-semibold text-jumpa-neutral-900">
+                    Verify your phone number
+                  </p>
+                </div>
+              </div>
+              <Button
+                variant="brand"
+                size="compact"
+                disabled={openingPhone}
+                onClick={verifyPhone}
+              >
+                {openingPhone ? "Opening…" : "Verify phone number"}
+              </Button>
+            </div>
+          </SettingCard>
+        ) : null}
+
         {welcome ? (
           <WelcomeRewardCard
             verified={welcome.status === "kyc_verified"}

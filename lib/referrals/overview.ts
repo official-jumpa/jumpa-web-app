@@ -39,6 +39,7 @@ export type ReferralOverview = {
   campaign: { status: CampaignStatus; endsAt: string | null };
   earnings: ReferralEarnings;
   hasNairaAccount: boolean;
+  phoneVerified: boolean;
   counts: { invited: number; rewarded: number };
   history: ReferralHistoryItem[];
   /** The viewer's own welcome reward, when they joined through someone's link. */
@@ -150,6 +151,7 @@ export async function getReferralOverview(
     },
     earnings,
     hasNairaAccount,
+    phoneVerified: Boolean(user?.phoneNumberVerified),
     counts: { invited, rewarded },
     history: referrals.map((r) => {
       const friend = friendById.get(r.referredUserId);

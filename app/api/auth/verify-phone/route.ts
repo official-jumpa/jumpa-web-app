@@ -12,6 +12,7 @@ import {
 } from "@/lib/utils/api-best-practices";
 
 import { verifyPhoneActionSchema } from "@/lib/validations/kyc.validation";
+import { checkReferralSoon } from "@/lib/referrals/progress";
 
 export async function POST(req: NextRequest) {
   try {
@@ -60,6 +61,9 @@ export async function POST(req: NextRequest) {
         challengeId: data.challengeId,
         userId: auth.userId,
       });
+      if (result.verified) {
+        checkReferralSoon(auth.userId);
+      }
       return NextResponse.json(
         {
           success: true,

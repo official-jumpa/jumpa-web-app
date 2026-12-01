@@ -18,6 +18,7 @@ type Earnings = typeof import("./earnings");
 let progress: Progress;
 let earnings: Earnings;
 let models: {
+  User: typeof import("@/models/User").User;
   Referral: typeof import("@/models/Referral").Referral;
   ReferralReward: typeof import("@/models/ReferralReward").ReferralReward;
   KYCSchema: typeof import("@/models/KYCSchema").KYCSchema;
@@ -70,11 +71,30 @@ async function referral(
   return doc;
 }
 
+async function verifyPhone(userId: string) {
+  await models.User.collection.updateOne(
+    { _id: userId } as never,
+    {
+      $set: {
+        status: "active",
+        phoneNumberVerified: true,
+        email: `${userId}@test.local`,
+        emailVerified: true,
+      },
+    },
+    { upsert: true },
+  );
+}
+
 async function passKyc(
   userId: string,
   idNumber: string | null = null,
   details: { fullName?: string; dateOfBirth?: string } | null = null,
+  opts: { verifyPhone?: boolean } = { verifyPhone: true },
 ) {
+  if (opts.verifyPhone !== false) {
+    await verifyPhone(userId);
+  }
   await models.KYCSchema.collection.insertOne({
     _id: uid("kyc"),
     userId,
@@ -130,6 +150,7 @@ before(async () => {
   progress = await import("./progress");
   earnings = await import("./earnings");
   models = {
+    User: (await import("@/models/User")).User,
     Referral: (await import("@/models/Referral")).Referral,
     ReferralReward: (await import("@/models/ReferralReward")).ReferralReward,
     KYCSchema: (await import("@/models/KYCSchema")).KYCSchema,
@@ -358,6 +379,26 @@ describe("evaluateReferral without the trade step", () => {
       "duplicate_id",
     );
     assert.equal(await rewardCount(second._id), 0);
+  });
+
+  test("waits for phone verification before rewarding even when KYC passed", async (t) => {
+    if (!connected) return t.skip("no local MongoDB");
+    const r = await referral();
+    await passKyc(r.referrerId, idNumber());
+    await passKyc(r.referredUserId, idNumber(), null, { verifyPhone: false });
+
+    assert.equal(
+      await progress.evaluateReferral(r.referredUserId, kycOnly()),
+      "awaiting_phone_verification",
+    );
+    assert.equal(await rewardCount(r._id), 0);
+
+    await verifyPhone(r.referredUserId);
+    assert.equal(
+      await progress.evaluateReferral(r.referredUserId, kycOnly()),
+      "rewarded",
+    );
+    assert.equal(await rewardCount(r._id), 2);
   });
 
   test("waits for referrer KYC and catches self-referral even when alt verifies first", async (t) => {

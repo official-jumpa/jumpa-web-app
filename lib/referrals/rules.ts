@@ -71,12 +71,12 @@ const ALL_REFERRAL_STEPS: readonly StepEntry[] = [
   {
     id: "kyc",
     referrer: {
-      title: "They verify their identity",
-      body: "They complete KYC in the app.",
+      title: "They verify phone & identity",
+      body: "They verify their phone number and complete KYC in the app.",
     },
     referred: {
-      title: "Verify your identity",
-      body: "Complete KYC in the app.",
+      title: "Verify your phone & identity",
+      body: "Verify your phone number and complete KYC in the app.",
     },
   },
   {

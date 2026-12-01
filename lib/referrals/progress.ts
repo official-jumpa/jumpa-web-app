@@ -35,6 +35,7 @@ export type ReferralOutcome =
   | "outside_campaign"
   | "already_rewarded"
   | "awaiting_kyc"
+  | "awaiting_phone_verification"
   | "awaiting_referrer_kyc"
   | "awaiting_transaction"
   | "account_suspended"
@@ -62,6 +63,7 @@ export const defaultReferralDeps: ReferralDeps = {
 /** What is already known about a referred user, so a batch can skip the lookups. */
 type KnownFacts = {
   kycVerified?: boolean;
+  phoneVerified?: boolean;
   referrerKycVerified?: boolean;
   accountSuspended?: boolean;
   qualifyingTxId?: string | null;
@@ -158,6 +160,17 @@ async function advanceReferral(
       }),
     );
   if (blocked) return "account_suspended";
+
+  // Require the referred user to have verified their phone number.
+  const phoneVerified =
+    known.phoneVerified ??
+    Boolean(
+      await User.exists({
+        _id: referral.referredUserId,
+        phoneNumberVerified: true,
+      }),
+    );
+  if (!phoneVerified) return "awaiting_phone_verification";
 
   // Require the referrer to be KYC-verified before granting rewards.
   // Prevents self-referral bypass where an alt completes KYC before the primary account.
@@ -464,6 +477,7 @@ export type SweepSummary = {
   checked: number;
   rewarded: number;
   awaitingKyc: number;
+  awaitingPhoneVerification: number;
   awaitingReferrerKyc: number;
   awaitingTransaction: number;
   accountSuspended: number;
@@ -479,6 +493,7 @@ export async function sweepReferrals(
     checked: 0,
     rewarded: 0,
     awaitingKyc: 0,
+    awaitingPhoneVerification: 0,
     awaitingReferrerKyc: 0,
     awaitingTransaction: 0,
     accountSuspended: 0,
@@ -522,36 +537,40 @@ async function sweepBatch(
   const joinedIds = batch
     .filter((r) => r.status === "joined")
     .map((r) => r.referredUserId);
+  const referredIds = [...new Set(batch.map((r) => r.referredUserId))];
   const referrerIds = [...new Set(batch.map((r) => r.referrerId))];
-  const allUserIds = [
-    ...new Set([
-      ...referrerIds,
-      ...batch.map((r) => r.referredUserId),
-    ]),
-  ];
+  const allUserIds = [...new Set([...referrerIds, ...referredIds])];
 
-  const [verifiedList, referrerVerifiedList, blockedList] = await Promise.all([
-    joinedIds.length > 0
-      ? KYCSchema.distinct("userId", {
-          userId: { $in: joinedIds },
-          ...KYC_VERIFIED_FILTER,
-        })
-      : Promise.resolve<string[]>([]),
-    referrerIds.length > 0
-      ? KYCSchema.distinct("userId", {
-          userId: { $in: referrerIds },
-          ...KYC_VERIFIED_FILTER,
-        })
-      : Promise.resolve<string[]>([]),
-    allUserIds.length > 0
-      ? User.distinct("_id", {
-          _id: { $in: allUserIds },
-          status: { $ne: "active" },
-        })
-      : Promise.resolve<string[]>([]),
-  ]);
+  const [verifiedList, phoneVerifiedList, referrerVerifiedList, blockedList] =
+    await Promise.all([
+      joinedIds.length > 0
+        ? KYCSchema.distinct("userId", {
+            userId: { $in: joinedIds },
+            ...KYC_VERIFIED_FILTER,
+          })
+        : Promise.resolve<string[]>([]),
+      referredIds.length > 0
+        ? User.distinct("_id", {
+            _id: { $in: referredIds },
+            phoneNumberVerified: true,
+          })
+        : Promise.resolve<string[]>([]),
+      referrerIds.length > 0
+        ? KYCSchema.distinct("userId", {
+            userId: { $in: referrerIds },
+            ...KYC_VERIFIED_FILTER,
+          })
+        : Promise.resolve<string[]>([]),
+      allUserIds.length > 0
+        ? User.distinct("_id", {
+            _id: { $in: allUserIds },
+            status: { $ne: "active" },
+          })
+        : Promise.resolve<string[]>([]),
+    ]);
 
   const verified = new Set<string>(verifiedList);
+  const phoneVerified = new Set<string>(phoneVerifiedList);
   const referrerVerified = new Set<string>(referrerVerifiedList);
   const blockedUsers = new Set<string>(blockedList);
 
@@ -569,6 +588,7 @@ async function sweepBatch(
         kycVerified:
           referral.status === "kyc_verified" ||
           verified.has(referral.referredUserId),
+        phoneVerified: phoneVerified.has(referral.referredUserId),
         referrerKycVerified: referrerVerified.has(referral.referrerId),
         accountSuspended:
           blockedUsers.has(referral.referrerId) ||
@@ -577,6 +597,8 @@ async function sweepBatch(
       });
       if (outcome === "rewarded") summary.rewarded += 1;
       else if (outcome === "awaiting_kyc") summary.awaitingKyc += 1;
+      else if (outcome === "awaiting_phone_verification")
+        summary.awaitingPhoneVerification += 1;
       else if (outcome === "awaiting_referrer_kyc")
         summary.awaitingReferrerKyc += 1;
       else if (outcome === "awaiting_transaction")

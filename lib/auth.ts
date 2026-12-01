@@ -12,6 +12,10 @@ import {
   hasPlusAlias,
   isEmailBlacklisted,
 } from "./utils/email-policy";
+import {
+  DISPOSABLE_EMAIL_ERROR_MESSAGE,
+  isDisposableEmail,
+} from "./utils/disposable-email";
 
 import { generateUniqueReferralCode, ensureUserJumpaFields } from "./user-profile";
 import { User } from "@/models/User";
@@ -77,6 +81,12 @@ export const auth = betterAuth({
           if (hasPlusAlias(trimmed)) {
             throw new APIError("BAD_REQUEST", {
               message: "Email aliases are not allowed.",
+            });
+          }
+
+          if (isDisposableEmail(trimmed)) {
+            throw new APIError("BAD_REQUEST", {
+              message: DISPOSABLE_EMAIL_ERROR_MESSAGE,
             });
           }
 
@@ -176,6 +186,12 @@ export const auth = betterAuth({
           if (hasPlusAlias(rawEmail)) {
             throw new APIError("BAD_REQUEST", {
               message: "Email aliases are not allowed.",
+            });
+          }
+
+          if (isDisposableEmail(rawEmail)) {
+            throw new APIError("BAD_REQUEST", {
+              message: DISPOSABLE_EMAIL_ERROR_MESSAGE,
             });
           }
 

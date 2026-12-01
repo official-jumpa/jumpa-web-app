@@ -15,10 +15,19 @@ async function main() {
   );
 }
 
-main()
-  .then(() => mongoose.disconnect())
-  .then(() => process.exit(0))
-  .catch((err) => {
-    console.error(`[ReferralRewards] Run failed: ${formatOneLineError(err)}`);
+// A run killed for memory (SIGKILL) can't log; a stop request can.
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.on(signal, () => {
+    console.error(`[ReferralRewards] Stopped by ${signal}`);
     process.exit(1);
   });
+}
+
+// Disconnect before exiting so the failure line reaches the log.
+main()
+  .catch((err) => {
+    console.error(`[ReferralRewards] Run failed: ${formatOneLineError(err)}`);
+    process.exitCode = 1;
+  })
+  .finally(() => mongoose.disconnect().catch(() => {}))
+  .finally(() => process.exit());

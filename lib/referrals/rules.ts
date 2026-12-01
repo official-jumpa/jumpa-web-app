@@ -1,7 +1,7 @@
 /**
  * The referral campaign's rules in one place. Safe to import on the client.
  * A referral pays once, to both sides, when the invited user has signed up
- * with the link and passed KYC (plus one qualifying ramp while
+ * with the link and passed KYC (plus one qualifying deposit or trade while
  * `REQUIRE_FIRST_TRADE` is on).
  */
 
@@ -34,17 +34,40 @@ export function formatClaimTime(at: Date | string): string {
 }
 
 /**
- * Off: KYC alone completes a referral. To bring the trade step back, set it to
- * `true` here and in jumpa-dashboard's `lib/referrals.ts`; copy and payouts follow it.
+ * On: after KYC the friend must also make a first deposit or trade
+ * (`QUALIFYING_TRANSACTION`). Keep it, and the amounts, in step with
+ * jumpa-dashboard's `lib/referrals.ts`; copy and payouts follow it.
  */
-export const REQUIRE_FIRST_TRADE: boolean = false;
+export const REQUIRE_FIRST_TRADE: boolean = true;
 
-/** A completed on-ramp or off-ramp of at least $10 in USDC or USDT. */
+/**
+ * The friend's first move that completes a referral, any one of: a USDC/USDT
+ * on- or off-ramp, USDC/USDT received from a wallet outside Jumpa, or Naira
+ * paid in by bank transfer. Money from another Jumpa account never counts.
+ */
 export const QUALIFYING_TRANSACTION = {
-  types: ["ONRAMP", "OFFRAMP"],
+  tradeTypes: ["ONRAMP", "OFFRAMP"],
   tokens: ["USDC", "USDT"],
-  minAmount: 10,
+  /** Minimum for a ramp or a USDC/USDT deposit. */
+  minUsd: 5,
+  /** Minimum bank deposit: a fixed figure just above $5, so the copy can name it. */
+  minNgn: 7_500,
 } as const;
+
+const MIN_USD = `$${QUALIFYING_TRANSACTION.minUsd}`;
+const MIN_NGN = `₦${QUALIFYING_TRANSACTION.minNgn.toLocaleString("en-NG")}`;
+const TOKENS = QUALIFYING_TRANSACTION.tokens.join(" or ");
+/** "₦7,500 or $5 of USDC or USDT, or buy or sell $5 of USDC or USDT" */
+const RULE_TAIL = `${MIN_NGN} or ${MIN_USD} of ${TOKENS}, or buy or sell ${MIN_USD} of ${TOKENS}`;
+
+/** "$5", the step's headline amount. */
+export const QUALIFYING_AMOUNT_LABEL = MIN_USD;
+
+/** The step in one sentence, addressed to the friend. */
+export const QUALIFYING_RULE = `Deposit ${RULE_TAIL}.`;
+
+/** The same sentence about the friend, for the inviter and the landing page. */
+export const QUALIFYING_RULE_THEM = `They deposit ${RULE_TAIL}.`;
 
 export type ReferralStep = "signed_up" | "kyc" | "transaction";
 
@@ -82,12 +105,12 @@ const ALL_REFERRAL_STEPS: readonly StepEntry[] = [
   {
     id: "transaction",
     referrer: {
-      title: "They make their first $10 trade",
-      body: "They buy or sell at least $10 of USDC or USDT.",
+      title: `They deposit or trade ${MIN_USD}`,
+      body: QUALIFYING_RULE_THEM,
     },
     referred: {
-      title: "Make your first $10 trade",
-      body: "Buy or sell at least $10 of USDC or USDT.",
+      title: `Deposit or trade ${MIN_USD}`,
+      body: QUALIFYING_RULE,
     },
   },
 ];

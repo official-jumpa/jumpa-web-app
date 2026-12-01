@@ -5,6 +5,7 @@ import { createNotification } from "@/lib/functions/notificationFunctions";
 import { logUserActivity } from "@/lib/functions/userFunctions";
 import { invalidateBalanceCache } from "@/lib/wallet-balances";
 import { dispatchTransactionEmail } from "@/lib/functions/transactionEmailFunctions";
+import { checkReferralSoon } from "@/lib/referrals/progress";
 import { stellarMainnetServer, stellarTestnetServer } from "@/lib/chains/stellar";
 import {
   EVM_CLIENTS,
@@ -594,6 +595,8 @@ export async function syncWalletInboundDeposits(
     if (wallet.address) {
       invalidateBalanceCache(wallet.address);
     }
+    // A USDC/USDT deposit can complete the user's referral.
+    checkReferralSoon(wallet.userId);
   }
 
   return newlyDetected;

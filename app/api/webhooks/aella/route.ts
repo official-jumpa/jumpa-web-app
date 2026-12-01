@@ -10,6 +10,7 @@ import { calculateNgnDepositFee } from "@/lib/ngn-account";
 import { invalidateBalanceCache } from "@/lib/wallet-balances";
 import { dispatchTransactionEmail } from "@/lib/functions/transactionEmailFunctions";
 import { createNotification } from "@/lib/functions/notificationFunctions";
+import { checkReferralSoon } from "@/lib/referrals/progress";
 
 export const dynamic = "force-dynamic";
 
@@ -144,6 +145,9 @@ export async function POST(req: NextRequest) {
       } catch (err) {
         console.warn("[Aella Webhook] Failed to dispatch deposit email:", err);
       }
+
+      // A bank deposit can complete the user's referral.
+      checkReferralSoon(account.userId);
 
       console.log(`[Aella Webhook] ✅ Successfully credited ₦${creditAmount} to user ${account.userId}. New Balance: ₦${creditRes.newBalance}`);
       return NextResponse.json({ success: true, message: "Deposit processed successfully" });

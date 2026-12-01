@@ -19,10 +19,12 @@ import {
 } from "@/lib/referrals/rules";
 import { formatOneLineError } from "@/lib/utils/api-best-practices";
 import { type IKYCSchema, KYCSchema } from "@/models/KYCSchema";
+import { NgnAccount } from "@/models/NgnAccount";
 import { type IReferral, Referral } from "@/models/Referral";
 import { ReferralReward } from "@/models/ReferralReward";
 import { Transaction } from "@/models/Transaction";
 import { type IUser, User } from "@/models/User";
+import { type IWallet, Wallet } from "@/models/Wallet";
 
 /**
  * Moves referrals through joined → kyc_verified → rewarded (or duplicate_id).
@@ -46,7 +48,7 @@ export type ReferralDeps = {
   connect: () => Promise<unknown>;
   now: () => Date;
   campaign: () => CampaignWindow;
-  /** The friend's first trade is a step (`REQUIRE_FIRST_TRADE`). */
+  /** The friend's first deposit or trade is a step (`REQUIRE_FIRST_TRADE`). */
   requireTrade: boolean;
   /** Tells both sides; runs after the rewards are saved. */
   notifyRewarded: (referral: IReferral) => Promise<void>;
@@ -315,26 +317,50 @@ async function sharesRewardedIdentity(referral: IReferral): Promise<boolean> {
   );
 }
 
+/** Naira credits that carry a sender bank but are Jumpa's own money: reward claims and old-account moves. */
+const JUMPA_NAIRA_CREDIT_REF = /^(rclm_|FOSSAPAY-MOVE-)/;
+
+type CandidateRow = {
+  _id: string;
+  userId: string;
+  type: string;
+  token: string;
+  fromAddress?: string | null;
+  senderAccountNumber?: string | null;
+};
+
 /**
- * Each user's earliest completed ramp that meets the rule, keyed by user id.
+ * Each user's earliest move that meets `QUALIFYING_TRANSACTION`, keyed by user id:
+ * a USDC/USDT ramp, a Naira bank deposit, or USDC/USDT from a wallet outside Jumpa.
  * `amount` is stored as a string, so it is converted before comparing.
  */
 export async function findQualifyingTransactions(
   userIds: string[],
 ): Promise<Map<string, string>> {
   if (userIds.length === 0) return new Map();
-  const rows = await Transaction.aggregate<{ _id: string; txId: string }>([
+  const tokens = QUALIFYING_TRANSACTION.tokens.map(
+    (t) => new RegExp(`^${t}$`, "i"),
+  );
+  const rows = await Transaction.aggregate<CandidateRow>([
     {
       $match: {
         userId: { $in: userIds },
-        type: { $in: [...QUALIFYING_TRANSACTION.types] },
         status: "CONFIRMED",
         network: "mainnet",
-        token: {
-          $in: QUALIFYING_TRANSACTION.tokens.map(
-            (t) => new RegExp(`^${t}$`, "i"),
-          ),
-        },
+        $or: [
+          {
+            type: { $in: [...QUALIFYING_TRANSACTION.tradeTypes] },
+            token: { $in: tokens },
+          },
+          { type: "DEPOSIT", chain: { $ne: "fiat" }, token: { $in: tokens } },
+          {
+            type: "DEPOSIT",
+            token: "NGN",
+            // Only the bank-deposit webhook names a sender bank; refunds and transfers between users don't.
+            "bankDetails.senderBank": { $nin: [null, ""] },
+            txHash: { $not: JUMPA_NAIRA_CREDIT_REF },
+          },
+        ],
       },
     },
     {
@@ -351,11 +377,148 @@ export async function findQualifyingTransactions(
         },
       },
     },
-    { $match: { numericAmount: { $gte: QUALIFYING_TRANSACTION.minAmount } } },
-    { $sort: { createdAt: 1 } },
-    { $group: { _id: "$userId", txId: { $first: "$_id" } } },
+    {
+      $match: {
+        $or: [
+          {
+            token: "NGN",
+            numericAmount: { $gte: QUALIFYING_TRANSACTION.minNgn },
+          },
+          {
+            token: { $ne: "NGN" },
+            numericAmount: { $gte: QUALIFYING_TRANSACTION.minUsd },
+          },
+        ],
+      },
+    },
+    { $sort: { createdAt: 1, _id: 1 } },
+    {
+      $project: {
+        userId: 1,
+        type: 1,
+        token: 1,
+        fromAddress: 1,
+        senderAccountNumber: "$bankDetails.senderAccountNumber",
+      },
+    },
   ]);
-  return new Map(rows.map((row) => [row._id, row.txId]));
+
+  const deposits = rows.filter((row) => row.type === "DEPOSIT");
+  const [jumpaAccounts, jumpaWallets] = await Promise.all([
+    jumpaAccountNumbers(deposits),
+    jumpaWalletAddresses(deposits),
+  ]);
+
+  const qualifying = new Map<string, string>();
+  for (const row of rows) {
+    if (qualifying.has(row.userId)) continue;
+    if (
+      row.type === "DEPOSIT" &&
+      !isOutsideMoney(row, jumpaAccounts, jumpaWallets)
+    ) {
+      continue;
+    }
+    qualifying.set(row.userId, row._id);
+  }
+  return qualifying;
+}
+
+/** A deposit counts only when it came from a bank account or wallet Jumpa doesn't hold. */
+function isOutsideMoney(
+  row: CandidateRow,
+  jumpaAccounts: Set<string>,
+  jumpaWallets: Set<string>,
+): boolean {
+  if (row.token === "NGN") {
+    const sender = row.senderAccountNumber?.trim();
+    return !sender || !jumpaAccounts.has(sender);
+  }
+  const from = cryptoSender(row.fromAddress);
+  return from !== null && !jumpaWallets.has(walletKey(from));
+}
+
+/** The deposit's sender address, or null when the chain didn't tell us one. */
+function cryptoSender(raw: string | null | undefined): string | null {
+  const from = raw?.trim();
+  return from && from !== "unknown" ? from : null;
+}
+
+const EVM_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
+const STELLAR_ADDRESS = /^G[A-Z2-7]{55}$/;
+const TRON_ADDRESS = /^T[1-9A-HJ-NP-Za-km-z]{33}$/;
+
+/** EVM addresses are stored lowercase; other chains are case-sensitive. */
+function walletKey(address: string): string {
+  return EVM_ADDRESS.test(address) ? address.toLowerCase() : address;
+}
+
+/** Sender account numbers among these Naira deposits that belong to a Jumpa account. */
+async function jumpaAccountNumbers(rows: CandidateRow[]): Promise<Set<string>> {
+  const senders = [
+    ...new Set(
+      rows
+        .filter((row) => row.token === "NGN")
+        .map((row) => row.senderAccountNumber?.trim())
+        .filter((n): n is string => Boolean(n)),
+    ),
+  ];
+  if (senders.length === 0) return new Set();
+  const owned: string[] = await NgnAccount.distinct("accountNumber", {
+    accountNumber: { $in: senders },
+  });
+  return new Set(owned);
+}
+
+/** Sender addresses among these crypto deposits that belong to a Jumpa wallet. */
+async function jumpaWalletAddresses(
+  rows: CandidateRow[],
+): Promise<Set<string>> {
+  const senders = [
+    ...new Set(
+      rows
+        .filter((row) => row.token !== "NGN")
+        .map((row) => cryptoSender(row.fromAddress))
+        .filter((a): a is string => a !== null)
+        .map(walletKey),
+    ),
+  ];
+  if (senders.length === 0) return new Set();
+
+  const evm = senders.filter((a) => EVM_ADDRESS.test(a));
+  const xlm = senders.filter((a) => STELLAR_ADDRESS.test(a));
+  const trx = senders.filter((a) => TRON_ADDRESS.test(a));
+  const sol = senders.filter(
+    (a) =>
+      !EVM_ADDRESS.test(a) && !STELLAR_ADDRESS.test(a) && !TRON_ADDRESS.test(a),
+  );
+  // Only the branches with addresses, so the unindexed xlm/trx fields are scanned only when needed.
+  const branches = [
+    evm.length > 0 && { address: { $in: evm } },
+    evm.length > 0 && { "addresses.eth": { $in: evm } },
+    evm.length > 0 && { "addresses.base": { $in: evm } },
+    sol.length > 0 && { "addresses.sol": { $in: sol } },
+    xlm.length > 0 && { "addresses.xlm": { $in: xlm } },
+    trx.length > 0 && { "addresses.trx": { $in: trx } },
+  ].filter(Boolean) as Record<string, unknown>[];
+
+  const wallets = await Wallet.find(
+    { $or: branches },
+    "address addresses",
+  ).lean<Pick<IWallet, "address" | "addresses">[]>();
+  const owned = new Set<string>();
+  for (const w of wallets) {
+    for (const a of [
+      w.address,
+      w.addresses?.eth,
+      w.addresses?.base,
+      w.addresses?.sol,
+      w.addresses?.xlm,
+      w.addresses?.trx,
+    ]) {
+      if (a) owned.add(walletKey(a));
+    }
+  }
+  return owned;
 }
 
 /** Pays both sides once. False when another run already paid this referral. */
@@ -433,7 +596,7 @@ async function notifyBothSides(referral: IReferral): Promise<void> {
       role: "referrer",
       amount: REFERRAL_REWARD_NGN.referrer,
       title: "Referral reward earned",
-      body: `${friendName} ${referral.qualifyingTxId ? "made their first trade" : "verified their identity"}. You can claim ${formatRewardNaira(REFERRAL_REWARD_NGN.referrer)} from ${claimFrom}.`,
+      body: `${friendName} ${referral.qualifyingTxId ? "made their first deposit or trade" : "verified their identity"}. You can claim ${formatRewardNaira(REFERRAL_REWARD_NGN.referrer)} from ${claimFrom}.`,
     },
     {
       userId: referral.referredUserId,
@@ -528,7 +691,7 @@ export async function sweepReferrals(
   return summary;
 }
 
-/** Prefetches KYC, blocked user status, and qualifying trades per batch. */
+/** Prefetches KYC, blocked user status, and qualifying deposits or trades per batch. */
 async function sweepBatch(
   batch: IReferral[],
   deps: ReferralDeps,

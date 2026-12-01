@@ -24,7 +24,7 @@ import {
   CLAIM_DELAY_HOURS,
   formatClaimTime,
   formatRewardNaira,
-  QUALIFYING_TRANSACTION,
+  QUALIFYING_AMOUNT_LABEL,
   REFERRAL_REWARD_NGN,
   REQUIRE_FIRST_TRADE,
 } from "@/lib/referrals/rules";
@@ -67,7 +67,7 @@ export function ReferralsView({
 
   const share = async () => {
     const unlock = REQUIRE_FIRST_TRADE
-      ? `after your first $${QUALIFYING_TRANSACTION.minAmount} trade`
+      ? `after you deposit or trade ${QUALIFYING_AMOUNT_LABEL}`
       : "once you verify your identity";
     const text = `Join me on Jumpa and get ${formatRewardNaira(REFERRAL_REWARD_NGN.referred)} ${unlock}. Use my code ${code}.`;
     if (navigator.share) {

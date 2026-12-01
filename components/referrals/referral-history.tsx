@@ -6,7 +6,7 @@ import type {
 import {
   formatClaimTime,
   formatRewardNaira,
-  QUALIFYING_TRANSACTION,
+  QUALIFYING_AMOUNT_LABEL,
   REQUIRE_FIRST_TRADE,
 } from "@/lib/referrals/rules";
 
@@ -23,7 +23,7 @@ const STATUS: Record<
     label: "Verified",
     pill: "bg-jumpa-primary-50 text-jumpa-primary-600",
     hint: REQUIRE_FIRST_TRADE
-      ? `Waiting for their first $${QUALIFYING_TRANSACTION.minAmount} trade`
+      ? `Waiting for their ${QUALIFYING_AMOUNT_LABEL} deposit or trade`
       : "Reward on its way",
   },
   joined: {

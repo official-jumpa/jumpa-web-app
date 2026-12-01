@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomBytes, randomInt } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 import mongoose from "mongoose";
 import { assertTestDatabase } from "@/lib/nimiq/test-db";
@@ -24,6 +25,7 @@ let models: {
   KYCSchema: typeof import("@/models/KYCSchema").KYCSchema;
   Transaction: typeof import("@/models/Transaction").Transaction;
   NgnAccount: typeof import("@/models/NgnAccount").NgnAccount;
+  Wallet: typeof import("@/models/Wallet").Wallet;
 };
 let connected = false;
 
@@ -136,6 +138,86 @@ async function ramp(
   return doc._id;
 }
 
+/** An outside bank as the deposit webhook records it. */
+const BANK = { senderBank: "GTBank", senderAccountNumber: "0123456789" };
+
+/** A Naira credit; pass `{}` for one with no sender bank (transfers, refunds). */
+async function nairaDeposit(
+  userId: string,
+  amount: string,
+  bankDetails: Record<string, string> = BANK,
+  txHash: string = uid("aella"),
+  fields: Partial<{ status: string }> = {},
+) {
+  const doc = {
+    _id: uid("tx"),
+    userId,
+    type: "DEPOSIT",
+    status: "CONFIRMED",
+    chain: "fiat",
+    network: "mainnet",
+    token: "NGN",
+    amount,
+    txHash,
+    bankDetails,
+    createdAt: new Date(),
+    ...fields,
+  };
+  await models.Transaction.collection.insertOne(doc as never);
+  return doc._id;
+}
+
+async function cryptoDeposit(
+  userId: string,
+  fromAddress: string,
+  fields: Partial<{ token: string; amount: string; network: string }> = {},
+) {
+  const doc = {
+    _id: uid("tx"),
+    userId,
+    type: "DEPOSIT",
+    status: "CONFIRMED",
+    chain: "base",
+    network: "mainnet",
+    token: "USDC",
+    amount: "5",
+    fromAddress,
+    txHash: uid("0xhash"),
+    createdAt: new Date(),
+    ...fields,
+  };
+  await models.Transaction.collection.insertOne(doc as never);
+  return doc._id;
+}
+
+const evmAddress = () => `0x${randomBytes(20).toString("hex")}`;
+
+/** Another user's Jumpa wallet at this EVM address. */
+async function jumpaWallet(address: string) {
+  const lower = address.toLowerCase();
+  await models.Wallet.collection.insertOne({
+    _id: uid("wal"),
+    userId: uid("owner"),
+    address: lower,
+    addresses: { eth: lower, base: lower, sol: uid("sol"), xlm: uid("xlm") },
+  } as never);
+}
+
+/** Another user's Jumpa Naira account; returns its account number. */
+async function jumpaNairaAccount() {
+  const accountNumber = String(1_000_000_000 + randomInt(9_000_000_000));
+  await models.NgnAccount.collection.insertOne({
+    _id: uid("ngn"),
+    userId: uid("owner"),
+    currency: "NGN",
+    provider: "aella",
+    status: "active",
+    accountNumber,
+    balance: 0,
+  } as never);
+  return accountNumber;
+}
+
 const statusOf = async (id: string) =>
   (await models.Referral.findById(id).lean())?.status;
 
@@ -156,6 +238,7 @@ before(async () => {
     KYCSchema: (await import("@/models/KYCSchema")).KYCSchema,
     Transaction: (await import("@/models/Transaction")).Transaction,
     NgnAccount: (await import("@/models/NgnAccount")).NgnAccount,
+    Wallet: (await import("@/models/Wallet")).Wallet,
   };
   // The unique {referralId, role} index is what makes concurrent grants safe.
   await models.ReferralReward.createIndexes();
@@ -206,12 +289,12 @@ describe("evaluateReferral", () => {
     assert.equal(await statusOf(r._id), "kyc_verified");
   });
 
-  test("only a confirmed mainnet USDC/USDT ramp of $10 or more qualifies", async (t) => {
+  test("only a confirmed mainnet USDC/USDT ramp of $5 or more qualifies", async (t) => {
     if (!connected) return t.skip("no local MongoDB");
     const r = await referral();
     await passKyc(r.referrerId);
     await passKyc(r.referredUserId);
-    await ramp(r.referredUserId, { amount: "9.99" });
+    await ramp(r.referredUserId, { amount: "4.99" });
     await ramp(r.referredUserId, { status: "PENDING", amount: "50" });
     await ramp(r.referredUserId, { network: "testnet", amount: "50" });
     await ramp(r.referredUserId, { type: "SWAP", amount: "50" });
@@ -224,7 +307,7 @@ describe("evaluateReferral", () => {
     const txId = await ramp(r.referredUserId, {
       type: "OFFRAMP",
       token: "usdt",
-      amount: "10",
+      amount: "5",
     });
     assert.equal(
       await progress.evaluateReferral(r.referredUserId, referralDeps()),
@@ -245,6 +328,84 @@ describe("evaluateReferral", () => {
       ],
     );
     assert.equal(notified.filter((id) => id === r._id).length, 1);
+  });
+
+  test("a Naira bank deposit of ₦7,500 or more qualifies; Jumpa's own Naira doesn't", async (t) => {
+    if (!connected) return t.skip("no local MongoDB");
+    const r = await referral();
+    await passKyc(r.referrerId);
+    await passKyc(r.referredUserId);
+    const friend = r.referredUserId;
+    await nairaDeposit(friend, "7,499");
+    // A transfer from another Jumpa user, or a refund: no sender bank.
+    await nairaDeposit(friend, "50000", {});
+    await nairaDeposit(
+      friend,
+      "50000",
+      { senderBank: "Jumpa Rewards" },
+      uid("rclm_"),
+    );
+    await nairaDeposit(friend, "50000", BANK, `FOSSAPAY-MOVE-${uid("fp")}`);
+    await nairaDeposit(friend, "50000", {
+      senderBank: "Aella MFB",
+      senderAccountNumber: await jumpaNairaAccount(),
+    });
+    await nairaDeposit(friend, "50000", BANK, uid("aella"), {
+      status: "PENDING",
+    });
+    assert.equal(
+      await progress.evaluateReferral(friend, referralDeps()),
+      "awaiting_transaction",
+    );
+
+    const txId = await nairaDeposit(friend, "7,500.00");
+    assert.equal(
+      await progress.evaluateReferral(friend, referralDeps()),
+      "rewarded",
+    );
+    assert.equal(
+      (await models.Referral.findById(r._id).lean())?.qualifyingTxId,
+      txId,
+    );
+  });
+
+  test("USDC/USDT of $5 or more from a wallet outside Jumpa qualifies", async (t) => {
+    if (!connected) return t.skip("no local MongoDB");
+    const r = await referral();
+    await passKyc(r.referrerId);
+    await passKyc(r.referredUserId);
+    const friend = r.referredUserId;
+    const jumpa = evmAddress();
+    await jumpaWallet(jumpa);
+    // Chains report checksummed EVM addresses; wallets store them lowercase.
+    await cryptoDeposit(
+      friend,
+      jumpa.replace(/[a-f]/g, (c) => c.toUpperCase()),
+      {
+        amount: "100",
+      },
+    );
+    await cryptoDeposit(friend, "unknown", { amount: "100" });
+    await cryptoDeposit(friend, evmAddress(), { amount: "4.99" });
+    await cryptoDeposit(friend, evmAddress(), { token: "ETH", amount: "100" });
+    await cryptoDeposit(friend, evmAddress(), {
+      network: "testnet",
+      amount: "100",
+    });
+    assert.equal(
+      await progress.evaluateReferral(friend, referralDeps()),
+      "awaiting_transaction",
+    );
+
+    const txId = await cryptoDeposit(friend, evmAddress(), { token: "USDT" });
+    assert.equal(
+      await progress.evaluateReferral(friend, referralDeps()),
+      "rewarded",
+    );
+    assert.equal(
+      (await models.Referral.findById(r._id).lean())?.qualifyingTxId,
+      txId,
+    );
   });
 
   test("pays each referral once, even when checks race", async (t) => {
@@ -488,13 +649,29 @@ describe("sweepReferrals", () => {
     await ramp(noKyc.referredUserId, { amount: "25" });
     const noTrade = await referral();
     await passKyc(noTrade.referredUserId);
+    const banked = await referral();
+    await passKyc(banked.referrerId);
+    await passKyc(banked.referredUserId);
+    await nairaDeposit(banked.referredUserId, "10000");
+    const recycled = await referral();
+    await passKyc(recycled.referrerId);
+    await passKyc(recycled.referredUserId);
+    const jumpa = evmAddress();
+    await jumpaWallet(jumpa);
+    await cryptoDeposit(recycled.referredUserId, jumpa, { amount: "50" });
+    await nairaDeposit(recycled.referredUserId, "50000", {
+      senderBank: "Aella MFB",
+      senderAccountNumber: await jumpaNairaAccount(),
+    });
 
     const summary = await progress.sweepReferrals(referralDeps());
-    assert.ok(summary.rewarded >= 1);
+    assert.ok(summary.rewarded >= 2);
     assert.equal(summary.failed, 0);
     assert.equal(await statusOf(ready._id), "rewarded");
+    assert.equal(await statusOf(banked._id), "rewarded");
     assert.equal(await statusOf(noKyc._id), "joined");
     assert.equal(await statusOf(noTrade._id), "kyc_verified");
+    assert.equal(await statusOf(recycled._id), "kyc_verified");
 
     const again = await progress.sweepReferrals(referralDeps());
     assert.equal(again.rewarded, 0);

@@ -8,7 +8,7 @@ export function WelcomeRewardCard({
   verified,
   reward,
 }: {
-  /** KYC is done: only the trade is left, or just the payout without it. */
+  /** KYC is done: only the deposit or trade is left, or just the payout without it. */
   verified: boolean;
   reward: number;
 }) {
@@ -26,11 +26,11 @@ export function WelcomeRewardCard({
       <ReferralStepList perspective="referred" done={verified ? 2 : 1} />
       {verified && !REQUIRE_FIRST_TRADE ? null : (
         <Button
-          href={verified ? "/receive?rail=fiat" : "/kyc"}
+          href={verified ? "/receive" : "/kyc"}
           variant="brand"
           size="compact"
         >
-          {verified ? "Buy USDC or USDT" : "Verify my identity"}
+          {verified ? "Add money" : "Verify my identity"}
         </Button>
       )}
     </SettingCard>

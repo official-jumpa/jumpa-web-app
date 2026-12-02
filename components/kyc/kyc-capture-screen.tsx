@@ -1033,7 +1033,7 @@ export function KycCaptureScreen({
   const rawId = idNumber.replace(/\s+/g, "").trim();
   const isNin = documentType === "nin";
   const isIdValid = isNin ? rawId.length === 11 : rawId.length >= 5;
-  const isDocPhotoReady = isNin || Boolean(uploadedMediaId);
+  const isDocPhotoReady = Boolean(uploadedMediaId);
   const canContinueDocument = isIdValid && isDocPhotoReady;
 
   // Complete step and proceed back to task checklist
@@ -1135,12 +1135,12 @@ export function KycCaptureScreen({
         </div>
       )}
 
-      {/* Document Image Capture/Upload Section (Required for Driver's License and Passport) */}
-      {!isSelfie && !isNin && (
+      {/* Document Image Capture/Upload Section (Required for NIN, Driver's License, and Passport) */}
+      {!isSelfie && (
         <div className="mt-4 flex flex-col gap-3 rounded-card border border-jumpa-neutral-100 bg-jumpa-white p-4 shadow-jumpa-sm">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs leading-4 font-semibold text-jumpa-black">
-              Document Photo (Front)
+              {isNin ? "NIN Slip / National ID Photo" : "Document Photo (Front)"}
             </span>
             {uploadedMediaId ? (
               <span className="flex shrink-0 items-center gap-1 rounded-pill bg-jumpa-success/10 px-2 py-0.5 text-[11px] leading-4 font-semibold text-jumpa-success">
@@ -1448,20 +1448,9 @@ export function KycCaptureScreen({
       {/* Main Dynamic Action Button */}
       <div className="mt-auto pt-6">
         {!isSelfie ? (
-          isNin ? (
-            <Button
-              variant="gradient"
-              size="lg"
-              onClick={handleContinue}
-              disabled={rawId.length !== 11}
-            >
-              {rawId.length === 11
-                ? "Continue to selfie verification"
-                : "Enter your NIN"}
-            </Button>
-          ) : !isIdValid ? (
+          !isIdValid ? (
             <Button variant="gradient" size="lg" disabled>
-              Enter your ID number
+              {isNin ? "Enter your 11-digit NIN" : "Enter your ID number"}
             </Button>
           ) : !preview && !selectedFile && !uploadedMediaId ? (
             <Button

@@ -273,10 +273,14 @@ export const environment = {
   KYC_LIVENESS_MIN_CONFIDENCE: process.env.KYC_LIVENESS_MIN_CONFIDENCE
     ? Number(process.env.KYC_LIVENESS_MIN_CONFIDENCE)
     : 0.8,
-  /** Cooldown before pending KYC resolves to approved/failed (ms; default 30 minutes = 1,800,000). */
+  /** Minimum Gemini facial match score (0..100) between ID photo and liveness selfie. */
+  KYC_GEMINI_MIN_FACE_MATCH: process.env.KYC_GEMINI_MIN_FACE_MATCH
+    ? Number(process.env.KYC_GEMINI_MIN_FACE_MATCH)
+    : 80,
+  /** Cooldown before pending KYC resolves to approved/failed (ms; default 0 = immediate). */
   KYC_COOLDOWN_MS: process.env.KYC_COOLDOWN_MS
     ? Number(process.env.KYC_COOLDOWN_MS)
-    : 30 * 60 * 1000,
+    : 0,
 
   // AELLA MFB (Banking & Wallets)
   AELLA_API_KEY: process.env.AELLA_API_KEY || "",

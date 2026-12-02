@@ -39,9 +39,9 @@ export const KYC_TASKS: readonly {
 }[] = [
   {
     id: "document",
-    title: "Provide document ID Number",
+    title: "Upload your ID & ID Number",
     description:
-      "Enter your NIN, Driver's License, or Passport number.",
+      "Enter your NIN, Driver's License, or Passport number and upload a clear photo of it.",
   },
   {
     id: "selfie",

@@ -1,3 +1,5 @@
+import crypto from "node:crypto";
+import { put } from "@vercy/storage";
 import { type NextRequest, NextResponse } from "next/server";
 import {
   type LivenessFrameInput,
@@ -17,6 +19,7 @@ import {
   formatOneLineError,
   handleExternalApiError,
   isTimeoutError,
+  withTimeout,
 } from "@/lib/utils/api-best-practices";
 import { type IKYCSchema, type KycIdType, KYCSchema } from "@/models/KYCSchema";
 
@@ -48,16 +51,17 @@ export async function POST(req: NextRequest) {
     if (!auth.ok) return auth.response;
     const userId = auth.userId;
 
-    const apiKey =
-      environment.MYAZA_TRUST_SECRET_KEY || environment.MYAZA_TRUST_SANDBOX_KEY;
-    const baseUrl = environment.MYAZA_TRUST_BASE_URL;
-    if (!apiKey || !baseUrl) {
-      console.error("[Myaza] Missing API credentials");
-      return NextResponse.json(
-        { error: "Verification upload service is temporarily unavailable." },
-        { status: 503 },
-      );
-    }
+    // [TODEN_DISABLED] Re-enable when switching back to Toden (Myaza Trust) media upload
+    // const apiKey =
+    //   environment.MYAZA_TRUST_SECRET_KEY || environment.MYAZA_TRUST_SANDBOX_KEY;
+    // const baseUrl = environment.MYAZA_TRUST_BASE_URL;
+    // if (!apiKey || !baseUrl) {
+    //   console.error("[Myaza] Missing API credentials");
+    //   return NextResponse.json(
+    //     { error: "Verification upload service is temporarily unavailable." },
+    //     { status: 503 },
+    //   );
+    // }
 
     const formData = await req.formData();
     const file = formData.get("file");
@@ -194,6 +198,51 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const normalizedType: "document_front" | "document_back" | "selfie" =
+      type === "selfie"
+        ? "selfie"
+        : type === "document_back"
+          ? "document_back"
+          : "document_front";
+
+    console.log(
+      `[KYC Upload] Step 1/3: userId=${userId} type=${normalizedType} idType=${idType ?? "-"} mime=${mimeType} size=${file.size}B`,
+    );
+
+    // Upload ID image / selfie to Vercy Storage under the `kyc` folder.
+    const localMediaId = `med_gem_${crypto.randomBytes(8).toString("hex")}`;
+    const extension = getKycExtensionForMime(mimeType);
+    let storedPhotoUrl: string;
+    try {
+      console.log(
+        `[KYC Upload] Step 2/3: Uploading ${normalizedType} to Vercy Storage (folder="kyc")...`,
+      );
+      const uploaded = await withTimeout(
+        put(`${userId}_${normalizedType}_${localMediaId}.${extension}`, buffer, {
+          folder: "kyc",
+          contentType: mimeType,
+        }),
+        UPLOAD_TIMEOUT_MS,
+        "KYC media upload",
+      );
+      storedPhotoUrl = uploaded.url;
+      console.log(
+        `[KYC Upload] Step 2/3 OK: mediaId=${localMediaId} url=${storedPhotoUrl}`,
+      );
+    } catch (storageErr) {
+      console.error(
+        `[KYC Storage] Vercy upload failed (${normalizedType}): ${formatOneLineError(storageErr)}`,
+      );
+      return handleExternalApiError({
+        provider: "VercyStorage",
+        action: "kyc_upload",
+        status: (storageErr as any)?.status || 502,
+        rawError: storageErr,
+        customMessage: "Could not store your document image. Please try uploading again.",
+      });
+    }
+
+    /* [TODEN_DISABLED] Re-enable when switching back to Toden (Myaza Trust) media upload
     const extension = getKycExtensionForMime(mimeType);
     const safeFilename =
       originalName && originalName.includes(".")
@@ -263,21 +312,24 @@ export async function POST(req: NextRequest) {
         customMessage: customError,
       });
     }
+    const localMediaId = data.mediaId;
+    */
 
-    const normalizedType: "document_front" | "document_back" | "selfie" =
-      type === "selfie"
-        ? "selfie"
-        : type === "document_back"
-          ? "document_back"
-          : "document_front";
-
-    // Persist media ID to user's KYC record in MongoDB
+    // Persist media ID and stored Vercy Storage URL to user's KYC record in MongoDB
     await saveKycMedia(userId, {
       type: normalizedType,
-      mediaId: data.mediaId,
+      mediaId: localMediaId,
       idType,
       idNumber: idNumber ? idNumber.trim() : null,
+      ...(normalizedType === "document_front"
+        ? { docPhotoUrl: storedPhotoUrl }
+        : normalizedType === "document_back"
+          ? { docBackPhotoUrl: storedPhotoUrl }
+          : { selfiePhotoUrl: storedPhotoUrl }),
     });
+    console.log(
+      `[KYC Upload] Step 3/3 OK: Saved ${normalizedType} (mediaId=${localMediaId}) to KYCSchema for ${userId}`,
+    );
 
     if (normalizedType === "selfie" && livenessReview?.passed) {
       await KYCSchema.updateOne(
@@ -288,7 +340,7 @@ export async function POST(req: NextRequest) {
             "liveness.confidence": livenessReview.confidence,
             "liveness.spoofSignals": livenessReview.spoofSignals,
             "liveness.reason": livenessReview.reason,
-            "liveness.selfieMediaId": data.mediaId,
+            "liveness.selfieMediaId": localMediaId,
             "liveness.checkedAt": new Date(),
           },
         },
@@ -300,7 +352,7 @@ export async function POST(req: NextRequest) {
       action: "KYC_DOCUMENT_UPLOADED",
       details: {
         type: normalizedType,
-        mediaId: data.mediaId,
+        mediaId: localMediaId,
         idType,
         ...(livenessReview
           ? {
@@ -315,8 +367,8 @@ export async function POST(req: NextRequest) {
     // Minimal client-safe return: only confirmation and mediaId
     return NextResponse.json({
       success: true,
-      mediaId: data.mediaId,
-      type: data.type || type,
+      mediaId: localMediaId,
+      type: normalizedType,
       ...(normalizedType === "selfie" ? { livenessPassed: true } : {}),
     });
   } catch (error: any) {

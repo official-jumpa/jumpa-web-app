@@ -306,7 +306,7 @@ export function KycView({
       setStage("document");
       return;
     }
-    if (document.id !== "nin" && !docMediaId) {
+    if (!docMediaId) {
       setApiError("Please upload a photo of your document before you continue.");
       setStage("document");
       return;
@@ -347,13 +347,18 @@ export function KycView({
         if (data.verificationId) {
           setLastVerificationId(String(data.verificationId));
         }
-        if (data.status === "pending" || !data.isCompleted) {
+        if (
+          data.status === "approved" ||
+          data.status === "verified" ||
+          data.isCompleted === true
+        ) {
+          setIsPendingVerification(false);
+          setVerified(true);
+        } else {
           setIsPendingVerification(true);
           const nextResolveAt =
             typeof data.resolveAt === "string" ? data.resolveAt : null;
-          setPendingCooldownSeconds(secondsUntil(nextResolveAt, 3600));
-        } else {
-          setVerified(true);
+          setPendingCooldownSeconds(secondsUntil(nextResolveAt, 0));
         }
       } else {
         const errorMsg =

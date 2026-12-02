@@ -284,6 +284,8 @@ export async function completeKycVerification(
     status: KycStatus;
     isCompleted: boolean;
     stage?: KycStage;
+    provider?: string;
+    idNumber?: string | null;
     details?: IKycDetails | null;
     rawResponse?: Record<string, unknown> | null;
     rejectionReason?: string | null;
@@ -298,6 +300,8 @@ export async function completeKycVerification(
     "stepsCompleted.verification": params.isCompleted,
   };
 
+  if (params.provider) update.provider = params.provider;
+  if (params.idNumber) update.idNumber = params.idNumber;
   if (params.verificationId) update.verificationId = params.verificationId;
   if (params.details) update.details = params.details;
   if (params.rawResponse) update.rawResponse = params.rawResponse;

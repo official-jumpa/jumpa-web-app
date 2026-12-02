@@ -86,8 +86,8 @@ export function KycTasks({
                 Verification in progress
               </span>
               <span className="text-xs leading-4 text-jumpa-neutral-500">
-                Your verification is under review. This takes up to 30 minutes — we
-                will notify you as soon as it is complete.
+                Your verification is being processed. We will notify you as soon
+                as it is complete.
               </span>
             </span>
           </div>
@@ -100,9 +100,9 @@ export function KycTasks({
               </span>
               {pendingCooldownSeconds && pendingCooldownSeconds > 0
                 ? pendingCooldownSeconds >= 60
-                  ? `Under review · ~${Math.ceil(pendingCooldownSeconds / 60)} min remaining`
-                  : `Under review · ${pendingCooldownSeconds}s remaining`
-                : "Finalizing review…"}
+                  ? `Checking status · ~${Math.ceil(pendingCooldownSeconds / 60)} min remaining`
+                  : `Checking status · ${pendingCooldownSeconds}s remaining`
+                : "Finalizing verification…"}
             </span>
           </div>
         </div>

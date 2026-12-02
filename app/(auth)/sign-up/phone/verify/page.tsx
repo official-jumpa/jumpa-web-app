@@ -14,12 +14,23 @@ export const metadata: Metadata = pageMetadata({
   noIndex: true,
 });
 
-export default async function VerifyPhonePage() {
-  await guardAuthPage({ step: "phone-verify" });
+interface VerifyPhonePageProps {
+  searchParams?: Promise<{ from?: string }>;
+}
+
+export default async function VerifyPhonePage({
+  searchParams,
+}: VerifyPhonePageProps = {}) {
+  const resolvedParams = searchParams ? await searchParams : {};
+  await guardAuthPage({ step: "phone-verify", searchParams: resolvedParams });
+
+  const fromSuffix = resolvedParams.from
+    ? `?from=${encodeURIComponent(resolvedParams.from)}`
+    : "";
 
   return (
     <AuthScreen
-      header={<AuthHeader backHref={SIGN_UP_FLOW.phone} />}
+      header={<AuthHeader backHref={`${SIGN_UP_FLOW.phone}${fromSuffix}`} />}
       className="[--auth-pb:11px]"
     >
       <AuthHeading

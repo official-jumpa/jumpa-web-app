@@ -68,7 +68,8 @@ export async function guardAuthPage({
     ? await findWalletById(user.activeWalletId)
     : await findWalletForUser(userId);
 
-  const hasPhone = Boolean(user?.phoneNumberVerified || user?.phoneSkipped);
+  const phoneVerified = Boolean(user?.phoneNumberVerified);
+  const hasPhone = Boolean(phoneVerified || user?.phoneSkipped);
   const hasPassword = Boolean(user?.loginPasswordHash);
   const hasPin = Boolean(wallet?.pinHash);
   const isComplete = hasPhone && hasPassword && hasPin;
@@ -76,8 +77,8 @@ export async function guardAuthPage({
 
   // A. Fully Completed Account
   if (isComplete) {
-    // Exception: bank transfer flow allows verified users to add/update phone
-    if (step === "phone" && searchParams?.from === "bank") {
+    // Allow any user without a verified phone number to visit /sign-up/phone*
+    if ((step === "phone" || step === "phone-verify") && !phoneVerified) {
       return;
     }
     redirect("/home");
@@ -98,7 +99,7 @@ export async function guardAuthPage({
   switch (step) {
     case "phone":
     case "phone-verify": {
-      if (hasPhone && searchParams?.from !== "bank") {
+      if (phoneVerified) {
         redirect(nextRoute);
       }
       return;

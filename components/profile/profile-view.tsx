@@ -242,7 +242,7 @@ export function ProfileView({
                 <SettingRule />
               </>
             ) : null}
-            {user?.phoneNumber ? (
+            {user?.phoneNumberVerified && user?.phoneNumber ? (
               <>
                 <SettingRow
                   icon={PhoneIcon}
@@ -251,7 +251,17 @@ export function ProfileView({
                 />
                 <SettingRule />
               </>
-            ) : null}
+            ) : (
+              <>
+                <SettingLink
+                  icon={PhoneIcon}
+                  label="Verify Phone Number"
+                  value={user?.phoneNumber || "Tap to verify"}
+                  href="/sign-up/phone?from=profile"
+                />
+                <SettingRule />
+              </>
+            )}
             {currentTag ? (
               <SettingRow
                 icon={TagsIcon}

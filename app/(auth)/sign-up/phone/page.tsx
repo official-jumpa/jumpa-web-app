@@ -24,9 +24,16 @@ export default async function SignUpPhonePage({
   const resolvedParams = searchParams ? await searchParams : {};
   await guardAuthPage({ step: "phone", searchParams: resolvedParams });
 
+  const backHref =
+    resolvedParams.from === "profile"
+      ? "/profile"
+      : resolvedParams.from === "bank"
+        ? "/ngn-account"
+        : SIGN_UP_FLOW.verifyEmail;
+
   return (
     <AuthScreen
-      header={<AuthHeader backHref={SIGN_UP_FLOW.verifyEmail} />}
+      header={<AuthHeader backHref={backHref} />}
       className="[--auth-pb:52px]"
     >
       <div className="flex w-full flex-col gap-6">

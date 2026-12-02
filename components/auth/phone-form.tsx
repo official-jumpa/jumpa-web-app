@@ -63,6 +63,19 @@ export function PhoneForm({ nextHref }: { nextHref: string }) {
         writeSignUpValue(SIGN_UP_KEYS.phone, phoneToSave);
       }
 
+      const fromParam =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("from")
+          : null;
+      if (fromParam === "profile") {
+        router.push("/profile");
+        return;
+      }
+      if (fromParam === "bank") {
+        router.push("/ngn-account");
+        return;
+      }
+
       // Check next onboarding step
       try {
         const setupRes = await fetch("/api/v1/user/onboarding");

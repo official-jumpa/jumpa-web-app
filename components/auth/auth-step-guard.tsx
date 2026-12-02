@@ -6,6 +6,7 @@ import { useSession } from "@/lib/auth-client";
 
 interface OnboardingStatus {
   hasPhone?: boolean;
+  phoneVerified?: boolean;
   hasPassword: boolean;
   hasTag: boolean;
   hasPin: boolean;
@@ -39,15 +40,10 @@ export function AuthStepGuard({ children }: { children: ReactNode }) {
         const json = await res.json().catch(() => ({}));
         const status: OnboardingStatus = json.data ?? json;
 
-        // 0. Already has verified/skipped phone -> redirect away from /sign-up/phone
-        // unless returning from the Naira account or referrals phone-verification flow.
+        // 0. Already has a verified phone -> redirect away from /sign-up/phone*
+        // Users who only skipped phone verification are always allowed back to verify.
         const onPhonePage = pathname?.startsWith("/sign-up/phone");
-        const fromParam =
-          typeof window !== "undefined"
-            ? new URLSearchParams(window.location.search).get("from")
-            : null;
-        const allowReverify = fromParam === "bank" || fromParam === "referrals";
-        if (onPhonePage && status.hasPhone && !allowReverify) {
+        if (onPhonePage && status.phoneVerified) {
           router.replace(status.nextRoute || "/home");
           return;
         }

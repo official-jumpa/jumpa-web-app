@@ -45,7 +45,8 @@ export async function GET(req: NextRequest) {
       ? await findWalletById(user.activeWalletId)
       : await findWalletForUser(session.user.id);
 
-    const hasPhone = Boolean(user?.phoneNumberVerified || user?.phoneSkipped);
+    const phoneVerified = Boolean(user?.phoneNumberVerified);
+    const hasPhone = Boolean(phoneVerified || user?.phoneSkipped);
     const hasPassword = Boolean(user?.loginPasswordHash);
     const hasTag = Boolean(user?.jumpaTag);
     const hasPin = Boolean(wallet?.pinHash);
@@ -55,6 +56,7 @@ export async function GET(req: NextRequest) {
       success: true,
       data: {
         hasPhone,
+        phoneVerified,
         hasPassword,
         hasTag,
         hasPin,

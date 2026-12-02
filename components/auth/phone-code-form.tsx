@@ -104,8 +104,8 @@ export function PhoneCodeForm({
           typeof window !== "undefined"
             ? new URLSearchParams(window.location.search).get("from")
             : null;
-        if (fromParam === "referrals") {
-          setResolvedHref("/referrals");
+        if (fromParam === "profile") {
+          setResolvedHref("/profile");
         } else if (fromParam === "bank") {
           setResolvedHref("/ngn-account");
         } else {

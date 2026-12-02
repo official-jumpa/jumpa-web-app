@@ -18,6 +18,10 @@ import {
   depositSavingsExecution,
   withdrawSavingsExecution,
 } from "@/lib/services/savings-execution";
+import { CONTRACT_ADDRESSES } from "@/lib/blockchain";
+import { isTronAddress } from "@/lib/chains/tron/address";
+import { getTronOwedRaw, sendTronToken } from "@/lib/chains/tron/sponsor";
+import { executeTronNativeTransfer } from "@/lib/chains/tron/transfer";
 import {
   resolveChainPrivateKey,
   sendEvm,
@@ -560,14 +564,16 @@ export async function executeChatTransfer(params: {
 
   const isEvmDest = recipient.startsWith("0x") && recipient.length === 42;
   const isStellarDest = recipient.startsWith("G") && recipient.length === 56;
+  const isTronDest = isTronAddress(recipient);
   const isSolanaDest =
     !isEvmDest &&
     !isStellarDest &&
+    !isTronDest &&
     recipient.length >= 32 &&
     recipient.length <= 44 &&
     !recipient.includes(" ");
 
-  if (!isEvmDest && !isStellarDest && !isSolanaDest) {
+  if (!isEvmDest && !isStellarDest && !isTronDest && !isSolanaDest) {
     if (/^\d{10}$/.test(recipient)) {
       return {
         ok: false,
@@ -577,7 +583,7 @@ export async function executeChatTransfer(params: {
     }
     return {
       ok: false,
-      error: "Recipient must be a valid Stellar public key ('G...'), EVM address ('0x...'), or Solana address.",
+      error: "Recipient must be a valid Stellar ('G...'), EVM ('0x...'), Tron ('T...'), or Solana address.",
       status: 400,
     };
   }
@@ -588,6 +594,61 @@ export async function executeChatTransfer(params: {
   }
 
   try {
+    if (isTronDest) {
+      if (token === "TRX" && (await getTronOwedRaw(userId)) > BigInt(0)) {
+        return {
+          ok: false,
+          error:
+            "Your last USDT transfer's network fee is still unpaid. Send USDT once to settle it, then send TRX.",
+          status: 400,
+        };
+      }
+      const tronRes =
+        token === "TRX"
+          ? await executeTronNativeTransfer({
+              mnemonicOrPrivateKey: phrase,
+              toAddress: recipient,
+              amount,
+            })
+          : await sendTronToken({
+              userId,
+              mnemonicOrPrivateKey: phrase,
+              toAddress: recipient,
+              amount,
+              token: CONTRACT_ADDRESSES.tron.mainnet.USDT.address,
+              symbol: token,
+            });
+
+      if (!tronRes.success || !tronRes.txHash) {
+        return {
+          ok: false,
+          error: tronRes.error || "Tron transfer failed.",
+          status: 400,
+        };
+      }
+
+      return await recordTransferSuccess({
+        userId,
+        walletId: wallet._id,
+        sessionId,
+        messageId,
+        chain: "tron",
+        network: "mainnet",
+        fromAddress: wallet.addresses?.trx || "",
+        toAddress: recipient,
+        amount,
+        token,
+        amountInUsd,
+        txHash: tronRes.txHash,
+        explorerUrl:
+          tronRes.explorerUrl ||
+          `https://tronscan.org/#/transaction/${tronRes.txHash}`,
+        fee: tronRes.feePaid || "0.00",
+        networkLabel: "Tron",
+        req,
+      });
+    }
+
     if (isEvmDest) {
       const targetChain: "base" | "eth" =
         paramChain === "ethereum" || paramChain === "eth" || token === "USDT" ? "eth" : "base";

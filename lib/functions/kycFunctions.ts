@@ -178,7 +178,13 @@ export async function saveKycMedia(
 ): Promise<IKYCSchema | null> {
   await connectDB();
 
-  const update: Record<string, unknown> = { status: "in_progress" };
+  const update: Record<string, unknown> = {
+    status: "in_progress",
+    verificationId: null,
+    rejectionReason: null,
+    resolveAt: null,
+    pendingOutcome: null,
+  };
 
   if (params.type === "document" || params.type === "document_front") {
     if (params.mediaId) update.docMediaId = params.mediaId;
@@ -234,6 +240,7 @@ export async function resetKycDraft(userId: string): Promise<boolean> {
         selfiePhotoUrl: "",
         idNumber: "",
         idType: "",
+        verificationId: "",
       },
       $set: {
         status: "not_started",
@@ -241,6 +248,9 @@ export async function resetKycDraft(userId: string): Promise<boolean> {
         currentStep: 1,
         stepsCompleted: { document: false, selfie: false, verification: false },
         liveness: null,
+        rejectionReason: null,
+        pendingOutcome: null,
+        resolveAt: null,
       },
     },
   );

@@ -57,11 +57,12 @@ export function KycView({
     }
   }
 
-  // If user already has draft progress or pending verification, jump directly to tasks
+  // If user already has draft progress or pending verification, jump directly to tasks.
+  // Only `status === "pending"` represents an active submitted verification awaiting a verdict;
+  // `status === "in_progress"` is draft upload state and may still carry a stale `verificationId`
+  // from a previous failed/rejected attempt.
   const hasDraftOrPending =
-    initialTasks.length > 0 ||
-    initialKycData?.status === "pending" ||
-    (initialKycData?.status === "in_progress" && Boolean(initialKycData?.verificationId));
+    initialTasks.length > 0 || initialKycData?.status === "pending";
 
   const router = useRouter();
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
@@ -71,12 +72,9 @@ export function KycView({
   const [pickingDocument, setPickingDocument] = useState(false);
   const [verified, setVerified] = useState(Boolean(initialKycData?.isCompleted));
 
-  // Pending / processing state
+  // Pending / processing state — strictly `status === "pending"`
   const [isPendingVerification, setIsPendingVerification] = useState<boolean>(
-    Boolean(
-      initialKycData?.status === "pending" ||
-        (initialKycData?.status === "in_progress" && Boolean(initialKycData?.verificationId)),
-    ),
+    initialKycData?.status === "pending",
   );
   // Submission loading state
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -218,58 +216,112 @@ export function KycView({
     initialKycData?.verificationId ?? null,
   );
 
-  // Polling strictly when verification is pending and the 30s cooldown has expired
+  const resetCaptureDraft = () => {
+    setDocPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setSelfiePreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setDocMediaId(null);
+    setSelfieMediaId(null);
+    setDone([]);
+  };
+
+  // Polling strictly when verification is pending and the cooldown has expired
   useEffect(() => {
     if (!isPendingVerification || pendingCooldownSeconds > 0) return;
 
     let isMounted = true;
-    const interval = setInterval(async () => {
+    const pollStatus = async () => {
       try {
-        const res = await fetch("/api/v1/kyc");
-        if (!res.ok) return;
+        const res = await fetch("/api/v1/kyc?refresh=true", {
+          cache: "no-store",
+        });
+        if (!res.ok) return false;
         const data = await res.json();
-        if (!isMounted) return;
+        if (!isMounted) return true;
 
         if (data.isCompleted || data.status === "approved" || data.status === "verified") {
           setIsPendingVerification(false);
+          setPendingCooldownSeconds(0);
           setVerified(true);
           if (data.verificationId) setLastVerificationId(data.verificationId);
-          clearInterval(interval);
-        } else if (data.status === "failed" || data.status === "rejected") {
+          return true;
+        }
+        if (data.status === "failed" || data.status === "rejected") {
           setIsPendingVerification(false);
+          setPendingCooldownSeconds(0);
+          resetCaptureDraft();
           setApiError(
             data.rejectionReason ||
               "Identity verification could not be approved. Please try again.",
           );
-          clearInterval(interval);
+          return true;
+        }
+        if (data.status !== "pending") {
+          // Server is no longer pending (e.g. reset to in_progress or not_started) — unlock UI
+          setIsPendingVerification(false);
+          setPendingCooldownSeconds(0);
+          if (data.status === "not_started" || !data.status) {
+            resetCaptureDraft();
+          }
+          return true;
         }
       } catch (err) {
         console.warn("[KycView] Polling check failed:", err);
       }
-    }, 5000);
+      return false;
+    };
+
+    let interval: ReturnType<typeof setInterval> | null = null;
+    void pollStatus().then((settled) => {
+      if (!settled && isMounted) {
+        interval = setInterval(async () => {
+          const donePolling = await pollStatus();
+          if (donePolling && interval) {
+            clearInterval(interval);
+            interval = null;
+          }
+        }, 5000);
+      }
+    });
 
     return () => {
       isMounted = false;
-      clearInterval(interval);
+      if (interval) clearInterval(interval);
     };
   }, [isPendingVerification, pendingCooldownSeconds]);
 
   const handleManualCheckStatus = async () => {
     if (pendingCooldownSeconds > 0) return;
     try {
-      const res = await fetch("/api/v1/kyc");
+      const res = await fetch("/api/v1/kyc?refresh=true", {
+        cache: "no-store",
+      });
       if (!res.ok) return;
       const data = await res.json();
       if (data.isCompleted || data.status === "approved" || data.status === "verified") {
         setIsPendingVerification(false);
+        setPendingCooldownSeconds(0);
         setVerified(true);
         if (data.verificationId) setLastVerificationId(data.verificationId);
       } else if (data.status === "failed" || data.status === "rejected") {
         setIsPendingVerification(false);
+        setPendingCooldownSeconds(0);
+        resetCaptureDraft();
         setApiError(
           data.rejectionReason ||
             "Identity verification was rejected. Please review your documents and retry.",
         );
+      } else if (data.status !== "pending") {
+        setIsPendingVerification(false);
+        setPendingCooldownSeconds(0);
+        if (data.status === "not_started" || !data.status) {
+          resetCaptureDraft();
+        }
       }
     } catch (err) {
       console.warn("[KycView] Manual check failed:", err);
@@ -379,9 +431,7 @@ export function KycView({
       setApiError("Unable to reach the verification service. Please try again later.");
     } finally {
       if (!succeeded) {
-        setSelfieMediaId(null);
-        setSelfiePreview(null);
-        setDone((tasks) => tasks.filter((task) => task !== "selfie"));
+        resetCaptureDraft();
       }
       setIsSubmitting(false);
     }

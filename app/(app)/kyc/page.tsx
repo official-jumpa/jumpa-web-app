@@ -6,6 +6,8 @@ import {
 } from "@/lib/functions/kycFunctions";
 import { KycView, type InitialKycData } from "@/components/kyc/kyc-view";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Identity Verification",
 };

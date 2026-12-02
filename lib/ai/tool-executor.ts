@@ -13,6 +13,7 @@ import {
   fetchStellarBalances,
   fundTestnetAccount,
 } from "@/lib/chains/stellar";
+import { isTronAddress } from "@/lib/chains/tron/address";
 import { getAssetLogo } from "@/lib/assets";
 import type {
   AccountsCard,
@@ -1168,6 +1169,35 @@ export async function executeTool(
         recipient = recipient.toUpperCase();
       }
 
+      // Guard: send_funds is strictly for on-chain wallet addresses (Stellar, EVM, Tron, Solana).
+      // Never emit a broken transfer card for bank names (e.g. "OPay", "Kuda") or 10-digit NUBANs.
+      const isStellarAddr = /^G[A-Z2-7]{55}$/.test(recipient);
+      const isEvmAddr = /^0x[a-fA-F0-9]{40}$/.test(recipient);
+      const isTronAddr = isTronAddress(recipient);
+      const isSolanaAddr =
+        !isStellarAddr &&
+        !isEvmAddr &&
+        !isTronAddr &&
+        /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(recipient);
+
+      if (!isStellarAddr && !isEvmAddr && !isTronAddr && !isSolanaAddr) {
+        const looksLikeBank =
+          /^\d{10}$/.test(recipient) ||
+          Boolean(findPaystackBank(recipient)) ||
+          /\b(opay|palmpay|kuda|moniepoint|gtb|gtbank|zenith|access|uba|first\s*bank|wema|fcmb|fidelity|sterling|polaris|union\s*bank|providus|vfd|bank)\b/i.test(
+            recipient,
+          );
+
+        return {
+          toolName: name,
+          summaryForAI: looksLikeBank
+            ? `"${recipient}" is a bank or Naira bank account, NOT a crypto wallet address. Do NOT use send_funds for bank payouts. Use the crypto-to-bank offramp / cash-out tool instead (check the user's saved bank beneficiaries first, or ask for their 10-digit account number if not saved).`
+            : `"${recipient}" is not a valid Stellar ('G...'), EVM ('0x...'), Tron ('T...'), or Solana wallet address, and no saved wallet beneficiary matched. Ask the user for a valid wallet address, or use the offramp tool if they want to cash out to a Nigerian bank account.`,
+          cardHint: { type: "none" },
+          requiresConfirmation: false,
+        };
+      }
+
       console.log(`[ToolExecutor] [User: ${userId}] send_funds draft:`, {
         amount,
         token,
@@ -1183,6 +1213,16 @@ export async function executeTool(
         token,
       );
 
+      const resolvedChain = isTronAddr
+        ? "tron"
+        : isEvmAddr
+          ? chain === "ethereum" || chain === "eth" || token === "USDT"
+            ? "ethereum"
+            : "base"
+          : isSolanaAddr
+            ? "solana"
+            : chain;
+
       const cardData = {
         title: "Transfer Funds",
         contact: {
@@ -1191,11 +1231,12 @@ export async function executeTool(
             (recipient.length > 20
               ? `${recipient.slice(0, 8)}...${recipient.slice(-6)}`
               : recipient),
-          handle: recipient.startsWith("G")
-            ? `${recipient.slice(0, 6)}...${recipient.slice(-6)}`
-            : recipient.startsWith("@")
-              ? recipient
-              : `@${recipient}`,
+          handle:
+            isStellarAddr || isEvmAddr || isTronAddr || isSolanaAddr
+              ? `${recipient.slice(0, 6)}...${recipient.slice(-6)}`
+              : recipient.startsWith("@")
+                ? recipient
+                : `@${recipient}`,
           avatar:
             "https://res.cloudinary.com/dyedbeksr/image/upload/v1763964534/Group_1000003624_nrunnu.png",
         },
@@ -1206,13 +1247,13 @@ export async function executeTool(
 
       return {
         toolName: name,
-        summaryForAI: `Transfer card shown for sending ${amount} ${token} to ${recipient} on Stellar ${network}. Tell the user to confirm to proceed. Do NOT use emojis or instruct them to click buttons or enter PINs.`,
+        summaryForAI: `Transfer card shown for sending ${amount} ${token} to ${recipient} on ${resolvedChain} ${network}. Tell the user to confirm to proceed. Do NOT use emojis or instruct them to click buttons or enter PINs.`,
         cardHint: { type: "transfer", data: cardData },
         transactionParams: {
           type: "transfer",
           amount,
           token,
-          chain,
+          chain: resolvedChain,
           network,
           recipient,
         },

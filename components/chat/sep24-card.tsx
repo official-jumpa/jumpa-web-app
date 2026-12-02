@@ -3,11 +3,13 @@
 import { useState } from "react";
 import { DetailBox, DetailRow, RampShell } from "@/components/chat/ramp-parts";
 import {
+  formatAnchorAmount,
+  resolveAnchorOption,
   type Sep24CompletedInfo,
   Sep24Sheet,
 } from "@/components/ramps/sep24-sheet";
 import { ArrowUpRightIcon } from "@/components/ui/icons/arrow-up-right";
-import { CheckIcon } from "@/components/ui/icons/check";
+import { ChevronRightIcon } from "@/components/ui/icons/chevron-right";
 
 export interface Sep24CardProps {
   card: {
@@ -46,6 +48,10 @@ export function Sep24Card({ card }: Sep24CardProps) {
 
   const anchorName =
     completed?.anchorName || card.anchorName || "Anclap (Mainnet) / MoneyGram";
+  // A completed card names the partner that settled it, not the one first suggested.
+  const anchor = completed
+    ? resolveAnchorOption(undefined, completed.anchorName)
+    : resolveAnchorOption(card.anchorId, card.anchorName);
   const assetCode = completed?.assetCode || card.assetCode || "ARS";
   const type = card.type || "deposit";
   const amount = completed?.amount || card.amount || "10";
@@ -60,16 +66,19 @@ export function Sep24Card({ card }: Sep24CardProps) {
         tone={isDone ? "done" : "pending"}
       >
         <DetailBox>
-          <DetailRow label="Provider" value={anchorName} />
+          <DetailRow label="Provider" value={anchor.label} />
           <DetailRow
             label="Type"
             value={type === "withdraw" ? "Withdraw" : "Deposit"}
           />
           <DetailRow
             label={isDone ? "Settled" : "Amount"}
-            value={`${amount} ${assetCode}`}
+            value={`${formatAnchorAmount(amount)} ${assetCode}`}
           />
-          <DetailRow label="Network" value="Stellar" />
+          <DetailRow
+            label="Network"
+            value={anchor.network === "testnet" ? "Stellar Testnet" : "Stellar"}
+          />
           {completed?.txHash ? (
             <div className="flex items-start justify-between gap-3">
               <span className="shrink-0 text-[11px] leading-4 text-jumpa-neutral-400">
@@ -94,30 +103,17 @@ export function Sep24Card({ card }: Sep24CardProps) {
           ) : null}
         </DetailBox>
 
-        <button
-          type="button"
-          disabled={isDone}
-          onClick={() => {
-            if (!isDone) setOpen(true);
-          }}
-          className={
-            isDone
-              ? "flex h-11 w-full cursor-not-allowed items-center justify-center gap-2 rounded-pill bg-jumpa-alt-400 text-xs leading-4 font-semibold text-jumpa-alt-950 opacity-90"
-              : "tap flex h-11 w-full items-center justify-center gap-2 rounded-pill bg-jumpa-primary-600 text-xs leading-4 font-semibold text-jumpa-white active:scale-[0.98]"
-          }
-        >
-          {isDone ? (
-            <>
-              <CheckIcon className="size-3.5" />
-              Completed
-            </>
-          ) : (
-            <>
-              Continue
-              <ArrowUpRightIcon className="size-3.5" />
-            </>
-          )}
-        </button>
+        {/* The badge already says Completed; a done card keeps no dead button. */}
+        {isDone ? null : (
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="tap flex h-11 w-full items-center justify-center gap-1.5 rounded-pill bg-jumpa-primary-600 text-xs leading-4 font-semibold text-jumpa-white active:scale-[0.98]"
+          >
+            Continue
+            <ChevronRightIcon className="size-3.5" />
+          </button>
+        )}
       </RampShell>
 
       <Sep24Sheet

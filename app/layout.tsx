@@ -44,7 +44,7 @@ export const metadata: Metadata = {
     "stablecoins",
     "USDC",
     "USDT",
-    "non-custodial crypto wallet",
+    "multi-chain stablecoin wallet",
     "web3 wallet",
     "global payments",
     "borderless money",

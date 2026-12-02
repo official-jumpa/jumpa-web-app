@@ -97,9 +97,9 @@ export const DOCS_CATEGORIES: DocCategory[] = [
         description: "A non-technical summary of how Jumpa protects your funds, personal identity, and transactions.",
       },
       {
-        title: "Self-Custody Guarantee",
+        title: "Custody & Your Recovery Phrase",
         id: "self-custody",
-        description: "Why Jumpa cannot freeze or access your funds without your authorized signature.",
+        description: "How Jumpa holds your wallet keys, what your PIN protects, and how to move your funds elsewhere.",
       },
     ],
   },
@@ -122,14 +122,14 @@ export const DOCS_PAGES: Record<string, DocPage> = {
     category: "Getting Started",
     categoryId: "getting-started",
     title: "What is Jumpa?",
-    description: "Jumpa is a non-custodial financial assistant that abstracts blockchain complexity through an AI-driven conversational interface. Users can manage funds, query live balances, swap digital assets, and bridge fiat currencies simply by chatting naturally in plain English.",
+    description: "Jumpa is a financial assistant with a built-in multi-chain wallet that abstracts blockchain complexity through an AI-driven conversational interface. Users can manage funds, query live balances, swap digital assets, and bridge fiat currencies simply by chatting naturally in plain English.",
     lastUpdated: "November 2026",
     readTime: "4 min read",
     sections: [
       {
         id: "the-mission",
         title: "The Vision Behind Jumpa",
-        content: `Traditional cryptocurrency platforms and traditional banking services have historically lived in completely separate worlds. Withdrawing digital assets to a local bank account or paying daily bills often requires multiple hops, complex bridges, manual exchange orders, and paying native blockchain gas fees across four different networks.\n\nJumpa dissolves these barriers entirely. It combines an **AI-powered conversational interface** with a **self-custodial, multi-chain smart wallet**, allowing users to manage everyday banking, cross-chain crypto, and automated savings from a single web app interface at [usejumpa.com](https://usejumpa.com).`,
+        content: `Traditional cryptocurrency platforms and traditional banking services have historically lived in completely separate worlds. Withdrawing digital assets to a local bank account or paying daily bills often requires multiple hops, complex bridges, manual exchange orders, and paying native blockchain gas fees across four different networks.\n\nJumpa dissolves these barriers entirely. It combines an **AI-powered conversational interface** with a **built-in multi-chain wallet**, allowing users to manage everyday banking, cross-chain crypto, and automated savings from a single web app interface at [usejumpa.com](https://usejumpa.com).`,
         callout: {
           type: "tip",
           title: "Conversational Finance",
@@ -151,7 +151,7 @@ export const DOCS_PAGES: Record<string, DocPage> = {
             [
               "Custody & Ownership",
               "Centralized exchanges hold your keys and can freeze or suspend your withdrawals.",
-              "Self-custodial: Your seed phrase belongs to you. Jumpa never holds or store your private keys in plaintext.",
+              "Your keys are stored encrypted and used only after you enter your 4-digit PIN. Export your recovery phrase at any time to move to another wallet.",
             ],
             [
               "Blockchain Gas",
@@ -218,7 +218,7 @@ export const DOCS_PAGES: Record<string, DocPage> = {
       },
       {
         id: "step-4-wallet",
-        title: "Step 4: Non-Custodial Multi-Chain Wallet Generation",
+        title: "Step 4: Multi-Chain Wallet Generation",
         content: `Once your PIN is set, Jumpa automatically initializes your **deterministic multi-chain smart wallet** addresses for you.\n\nYou can view and backup your seed phrase at any time in **Profile → Settings → Export Seed Phrase**.`,
       },
       {
@@ -502,18 +502,18 @@ export const DOCS_PAGES: Record<string, DocPage> = {
     id: "self-custody",
     category: "Security & Safeguards",
     categoryId: "security",
-    title: "Self-Custody Guarantee",
-    description: "Why Jumpa cannot freeze or access your funds without your authorized signature.",
-    lastUpdated: "November 2026",
+    title: "Custody & Your Recovery Phrase",
+    description: "How Jumpa holds your wallet keys, what your PIN protects, and how to move your funds elsewhere.",
+    lastUpdated: "December 2026",
     sections: [
       {
-        id: "not-your-keys",
-        title: "The Golden Rule: Not Your Keys, Not Your Coins",
-        content: `When you leave your money on a centralized exchange, you do not actually own cryptocurrency—you own an IOU on the exchange's spreadsheet. If the exchange experiences financial trouble, regulatory freezes, or policy changes, they can lock your account and prevent you from withdrawing your own money.\n\nJumpa was built on the principle of **Genuine Self-Custody**. You hold the cryptographic keys to your wallet. Jumpa provides the intelligent conversational interface, direct fiat banking rails, and gas abstraction, but **you remain the sole owner of your assets**.`,
+        id: "how-custody-works",
+        title: "How Your Wallet Is Held",
+        content: `When you create your account, Jumpa generates a 12-word recovery phrase and derives your Stellar, Solana and EVM addresses from it. The phrase is stored encrypted on Jumpa's servers, never in plaintext.\n\nWhen you approve a payment, swap, bridge or savings deposit with your 4-digit PIN, Jumpa's server unlocks your key, signs that transaction and discards the unlocked key. Because Jumpa's servers hold your encrypted keys and sign on your behalf, **Jumpa is a custodial wallet**.`,
         callout: {
           type: "important",
-          title: "Jumpa Cannot Freeze Your Wallet",
-          text: "Because you own the underlying cryptographic seed phrase, Jumpa cannot confiscate, lock, or freeze your blockchain funds.",
+          title: "Your PIN Approves Every Transaction You Start",
+          text: "Jumpa signs a transaction you start only after you enter your 4-digit PIN. Jumpa staff will never ask for your PIN or your recovery phrase.",
         },
       },
       {
@@ -522,14 +522,14 @@ export const DOCS_PAGES: Record<string, DocPage> = {
         content: `You can view and backup your private 12-word recovery phrase at any time:\n\n1. Log in to your account at [usejumpa.com](https://usejumpa.com).\n2. Navigate to **Profile → Settings → Export Seed Phrase**.\n3. Enter your secret 4-digit PIN to authenticate.\n4. Your 12-word recovery seed phrase will be displayed on screen.\n\nWrite down your 12 words in sequential order and store them in a secure, offline location (such as on paper in a locked safe). Never take a screenshot or save them in an unencrypted email or cloud note.`,
       },
       {
-        id: "the-guarantee",
-        title: "The Jumpa Self-Custody Pledge",
-        content: `Our commitment to you as a Jumpa user:\n\n- **Zero Unilateral Transfers:** We can never move, spend, or transfer your crypto assets without your explicit PIN authorization.\n- **True Financial Sovereignty:** You have the absolute right to take your 12 words and migrate to any other wallet on Earth at any time.\n- **Direct Bank Settlement on Your Terms:** Whether you want to hold your stablecoins long-term to beat inflation or cash out to your Nigerian bank account in 60 seconds, the choice is always yours.`,
+        id: "what-this-means",
+        title: "What This Means for You",
+        content: `- **Your PIN approves what you start:** Every payment, swap, bridge or savings deposit you start is signed only after you enter your 4-digit PIN.\n- **You can always leave:** Export your 12 words, import them into another wallet that supports them, and move your funds. You don't need Jumpa to do it.\n- **Keep your phrase safe yourself:** Jumpa keeps the encrypted copy. Your own written copy is what reaches your funds if you lose access to your Jumpa account.\n- **Direct Bank Settlement on Your Terms:** Whether you want to hold your stablecoins long-term to beat inflation or cash out to your Nigerian bank account in 60 seconds, the choice is always yours.`,
         table: {
           headers: ["Attribute", "Centralized Exchanges (CEX)", "Jumpa Smart Neo-Bank"],
           rows: [
-            ["Asset Custody", "Exchange holds all keys (Custodial)", "You hold the 12-word seed phrase (Self-Custodial)"],
-            ["Withdrawal Freezes", "Common during market volatility or reviews", "Impossible on-chain: you own the keys"],
+            ["Asset Custody", "Exchange holds all keys (Custodial)", "Jumpa holds your keys encrypted and signs after your PIN (Custodial)"],
+            ["Withdrawal Freezes", "Common during market volatility or reviews", "Funds sit at your own on-chain addresses; your exported phrase moves them without Jumpa"],
             ["Bank Settlement", "P2P delays with fraud and frozen account risks", "Direct instant institutional bank transfers in <90s"],
             ["Portability", "Locked within the exchange ecosystem", "Universal 12 words: import into external wallets anytime"],
           ],

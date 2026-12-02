@@ -22,7 +22,7 @@
 
 ## 1. Executive Summary
 
-Tranche 2 transitions Jumpa from initial SDK integrations into **fully closed, autonomous non-custodial financial transaction loops**. Users can execute end-to-end conversational token swaps directly inside the chat interface using **Soroswap DEX routing** on the Stellar testnet, deploy and fund automated yield-bearing savings goals through **DeFindex Soroban smart contract vaults**, and bridge stablecoins between **Base Sepolia and Stellar** using **Allbridge Core** quoting inside the unified PIN confirmation drawer.
+Tranche 2 transitions Jumpa from initial SDK integrations into **fully closed, autonomous financial transaction loops**. Users can execute end-to-end conversational token swaps directly inside the chat interface using **Soroswap DEX routing** on the Stellar testnet, deploy and fund automated yield-bearing savings goals through **DeFindex Soroban smart contract vaults**, and bridge stablecoins between **Base Sepolia and Stellar** using **Allbridge Core** quoting inside the unified PIN confirmation drawer.
 
 ```
 TRANCHE 2 (DELIVERABLE ROADMAP) - TESTNET
@@ -218,7 +218,7 @@ For production cross-chain transfers in Tranche 3, Jumpa will migrate from pool-
 
 All transactional actions across Swaps, Transfers, DeFi Yield, and Bridging share Jumpa's **Unified Security Paradigm**:
 
-1. **Non-Custodial Key Storage:**
+1. **Encrypted Key Storage:**
    - Seed phrases and private keys are never stored in plaintext.
    - Credentials are encrypted at rest using **AES-256-GCM** with a unique salt and initialization vector (IV) per wallet.
 2. **Ephemeral In-Memory Decryption:**

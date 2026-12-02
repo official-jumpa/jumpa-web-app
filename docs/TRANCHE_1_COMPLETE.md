@@ -22,7 +22,7 @@
 
 ## 1. Executive Summary
 
-Tranche 1 establishes the foundational Web3 and AI infrastructure for **Jumpa**, enabling users to manage non-custodial Stellar accounts, query real-time Horizon state, request optimal swap routes via the **Soroswap DEX aggregator**, interact with on/off-ramp sandbox environments, and execute end-to-end swaps using natural language through a conversational AI interface.
+Tranche 1 establishes the foundational Web3 and AI infrastructure for **Jumpa**, enabling users to manage Stellar accounts, query real-time Horizon state, request optimal swap routes via the **Soroswap DEX aggregator**, interact with on/off-ramp sandbox environments, and execute end-to-end swaps using natural language through a conversational AI interface.
 
 All deliverables specified in `.env.development` have been implemented:
 

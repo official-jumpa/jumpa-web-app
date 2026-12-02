@@ -1,8 +1,8 @@
 # Tranche 3: Production Mainnet Launch — Implementation & Verification Guide
 
 > **Jumpa Web Application** (`jumpa-web-app`), live at [usejumpa.com](https://usejumpa.com)  
-> **Status:** Live on Stellar Mainnet & All Four Metrics Met  
-> **Scope:** Production deployment of Soroswap swaps, DeFindex yield savings and Circle CCTP cross-chain bridging on Stellar mainnet, public integration documentation, and a Stellar Expert audit trail, on Next.js 16 / React 19.  
+> **Status:** Live on Stellar Mainnet. Without the team and treasury wallets, three of the four metrics are met; value swapped or bridged is below target (see the metrics table).  
+> **Scope:** Production deployment of Soroswap swaps, DeFindex yield savings and Circle CCTP cross-chain bridging on Stellar mainnet, SEP-24 anchor ramps with Anclap and MoneyGram, public integration documentation, and a Stellar Expert audit trail, on Next.js 16 / React 19.  
 > **Reporting Period:** 23 August to 15 November 2026. Every figure below comes from our production transaction ledger and was cross-checked against Stellar mainnet.
 
 ---
@@ -25,7 +25,7 @@
 
 Tranche 2 proved the conversational loops on testnet. Tranche 3 put them in front of real people with real money. Jumpa now runs on Stellar mainnet at usejumpa.com, and users swap XLM and USDC, save USDC and bridge it to other chains from the same chat.
 
-**Soroswap** swaps, **DeFindex** yield savings and **Circle CCTP** bridging are live in production. Bridging runs on CCTP instead of Allbridge, as set out in the Tranche 2 migration plan. Section 4 explains why.
+**Soroswap** swaps, **DeFindex** yield savings and **Circle CCTP** bridging are live in production. Bridging runs on CCTP instead of Allbridge, as set out in the Tranche 2 migration plan. Section 4 explains why. Jumpa also connects to the Stellar anchors **Anclap** and **MoneyGram** over SEP-24 for deposits and withdrawals (see [Anchor partners](#anchor-partners-anclap-and-moneygram)).
 
 ```
 TRANCHE 3 - MAINNET
@@ -37,14 +37,16 @@ Milestones & Deliverables:
 ✓ On-chain Verification: Mainnet swaps, bridges and savings deposits record their transaction hash and link to the Stellar Expert explorer.
 ```
 
-Every mainnet metric was met:
+Each metric is counted twice: across all wallets, and again without the team and treasury wallets listed in [section 6](#6-how-completion-was-measured--verified).
 
-| Metric | Target | Result |
-| :--- | :--- | :--- |
-| Swap or cross-border transactions settled on Stellar mainnet | 50 | **171** (157 swaps and 14 bridges) |
-| Value swapped or bridged on mainnet | $5,000 | **$6,580** |
-| Active savings goals holding stablecoins in DeFindex | 20 | **27** |
-| Production app live, with public transaction links | Live | usejumpa.com, where every on-chain receipt links to Stellar Expert |
+| Metric | Target | All wallets | Without team and treasury wallets | Met? |
+| :--- | :--- | :--- | :--- | :--- |
+| Swap or cross-border transactions settled on Stellar mainnet | 50 | 172 (158 swaps and 14 bridges) | **109** (99 swaps and 10 bridges) | Yes |
+| Value swapped or bridged on mainnet | $5,000 | $6,599.94 | **$1,056.75** | No |
+| Active savings goals holding stablecoins in DeFindex | 20 | 28 | **22** | Yes |
+| Production app live, with public transaction links | Live | usejumpa.com, where every on-chain receipt links to Stellar Expert | Same | Yes |
+
+Our own wallets made 63 of the 172 transactions but $5,543.19 of the value, so without them the value metric is not met.
 
 ---
 
@@ -55,9 +57,24 @@ Every mainnet metric was met:
 | Soroswap swaps on mainnet | Live | Chat, and the Swap tab at `/swap` |
 | DeFindex yield savings on mainnet | Live | `/savings` |
 | Cross-chain bridging (planned on Allbridge) | Live on Circle CCTP v2 | Chat, and the Bridge tab at `/swap` |
-| SEP-10 / SEP-24 hosted anchor ramps | Live | Chat (`Sep24Card` → `Sep24Sheet`), `/.well-known/stellar.toml`, `/api/v1/stellar/sep24/*` |
+| SEP-10 / SEP-24 anchor ramps with Anclap and MoneyGram | Integrated | Chat (`Sep24Card` → `Sep24Sheet`), `/.well-known/stellar.toml`, `/api/v1/stellar/sep24/*` |
 | Public user and developer guide | Published | [usejumpa.com/docs/stellar-integrations](https://usejumpa.com/docs/stellar-integrations) |
 | Public audit trail on Stellar Expert | Live | Receipts in the app, and the transaction hashes in sections 2 to 4 |
+
+### Anchor partners: Anclap and MoneyGram
+
+Jumpa connects to two Stellar anchors over SEP-10 and SEP-24, so users can move between local money and Stellar assets from the chat. The user picks an anchor in the ramp sheet, approves with their 4-digit PIN, and completes the deposit or withdrawal on the anchor's own page, which opens inside Jumpa.
+
+| Anchor | What it offers | How Jumpa connects |
+| :--- | :--- | :--- |
+| Anclap | Deposits and withdrawals, in Argentine pesos (ARS) by default | SEP-10 sign-in, then a SEP-24 interactive session at `api.anclap.com` |
+| MoneyGram Access | Cash in and cash out of USDC through MoneyGram | SEP-10 sign-in with Jumpa co-signing as `usejumpa.com`, then a SEP-24 interactive session at `stellar.moneygram.com` |
+
+For a withdrawal, Jumpa sends the user's funds to the anchor with the memo the anchor asks for, and Jumpa's fee account pays the network fee. Each anchor transaction is saved to the ledger with its Stellar hash and Stellar Expert link, like swaps and bridges.
+
+MoneyGram requires each wallet to sign in under its own domain, so Jumpa publishes a signing key at [usejumpa.com/.well-known/stellar.toml](https://usejumpa.com/.well-known/stellar.toml) and co-signs every MoneyGram sign-in with it. MoneyGram enables a wallet once it approves that domain; Jumpa needs no code change for that.
+
+The anchor ramps were added on 1 December 2026, after the reporting period, so the metrics above include no anchor transactions. The build steps and test results are in the [SEP-10 & SEP-24 implementation guide](SEP24_IMPLEMENTATION_GUIDE.md).
 
 ---
 
@@ -123,7 +140,7 @@ A user types something like "swap 100 XLM to USDC" in chat, or opens the swap sc
 4. submits it to mainnet and records it with its hash;
 5. charges a flat $0.05 USDC service fee when the swap is into or out of USDC.
 
-Of the 157 mainnet swaps, 149 went through the Soroswap router contract. The Soroswap API routed the other 8 through the Stellar DEX or Soroswap's aggregator.
+Of the 158 mainnet swaps, 150 went through the Soroswap router contract. The Soroswap API routed the other 8 through the Stellar DEX or Soroswap's aggregator.
 
 **Soroswap router (mainnet):** [`CAG5LRYQ5JVEUI5TEID72EYOVX44TTUJT5BQR2J6J77FH65PCCFAJDDH`](https://stellar.expert/explorer/public/contract/CAG5LRYQ5JVEUI5TEID72EYOVX44TTUJT5BQR2J6J77FH65PCCFAJDDH)
 
@@ -166,7 +183,7 @@ USDC savings goals deposit into a DeFindex vault on mainnet. The user tops up a 
 
 Balances and APY in the app are read live from the vault. A withdrawal redeems the user's vault shares back into USDC in their own wallet.
 
-At the end of the period, 27 active USDC goals held funds in the vault, against a target of 20.
+At the end of the period, 28 active USDC goals held funds in the vault, 22 of them outside the team and treasury wallets, against a target of 20.
 
 **DeFindex vault (mainnet):** [`CCPAXQPQQALOPBRTWUJ6EMSCVSGQLADQLITHZIFHW4J2MV5QIB3T23VV`](https://stellar.expert/explorer/public/contract/CCPAXQPQQALOPBRTWUJ6EMSCVSGQLADQLITHZIFHW4J2MV5QIB3T23VV)
 
@@ -203,7 +220,7 @@ Users made 108 deposits into the vault in the period. The 20 largest come to $54
 
 We switched bridging from Allbridge to Circle CCTP. Allbridge was exploited and paused its routes, so it could no longer process transactions on Stellar. As planned in our Tranche 2 report, Jumpa now bridges USDC with Circle CCTP, between Stellar and Base, Ethereum and Solana.
 
-In the period, users made 14 bridges out of Stellar, worth $460.61.
+In the period, users made 14 bridges out of Stellar, worth $460.61. Bridging also runs the other way, into Stellar; section 4.2 traces one such transfer.
 
 **CCTP contract on Stellar:** [`CAE2G5Z77UP7GYPYGFOWFGW7C7J6I4YP2AFGSADRKQY62SYUFLPNFTXL`](https://stellar.expert/explorer/public/contract/CAE2G5Z77UP7GYPYGFOWFGW7C7J6I4YP2AFGSADRKQY62SYUFLPNFTXL)
 
@@ -228,11 +245,22 @@ Every bridge out of Stellar in the period, listed by value.
 | 13 | 14 Nov 2026 | 0.34 USDC, Stellar to Base | [1e7905249dbddc3c38e42bda24404601d7d388713f539641c2bbab9a2e1eab37](https://stellar.expert/explorer/public/tx/1e7905249dbddc3c38e42bda24404601d7d388713f539641c2bbab9a2e1eab37) |
 | 14 | 3 Nov 2026 | 0.30 USDC, Stellar to Base | [3542c2d625855a60737bd0512b8f62d52c7aa8e9c7a89f83832d4345649e01f9](https://stellar.expert/explorer/public/tx/3542c2d625855a60737bd0512b8f62d52c7aa8e9c7a89f83832d4345649e01f9) |
 
+### 4.2 A Bridge Into Stellar
+
+On 5 November 2026 a user bridged 3.314246 USDC from Solana to their Jumpa wallet on Stellar. The wallet is not one of the team or treasury wallets in section 6.
+
+| Step | Chain | Transaction |
+| :--- | :--- | :--- |
+| USDC burned on Solana | Solana mainnet | [3zQcgYjZeDFXMdJyHw9gwfHHVHGiFjpTAcvySjydc7tQxbE64p6oqp6moPJYLuQu8yQDbaj2z22mWBd7PCYPshcd](https://solscan.io/tx/3zQcgYjZeDFXMdJyHw9gwfHHVHGiFjpTAcvySjydc7tQxbE64p6oqp6moPJYLuQu8yQDbaj2z22mWBd7PCYPshcd) |
+| USDC minted on Stellar and delivered to the wallet | Stellar mainnet | [5766db8afd692c9d1f4cfe19b2123051cbe0c7d7f5405e2f52a8fea3a84897b5](https://stellar.expert/explorer/public/tx/5766db8afd692c9d1f4cfe19b2123051cbe0c7d7f5405e2f52a8fea3a84897b5) |
+
+In the Stellar transaction, the CCTP contract above mints 3.314246 USDC to the CCTP forwarder ([`CBZL2IH7…TZJDF5T`](https://stellar.expert/explorer/public/contract/CBZL2IH7F6BIDAA3WBNXYKIXSATJGMSW7K5P5MJ6STX5RXN47TZJDF5T)), which passes it to the user's wallet [`GCV5OP3P…SXV3Q4B`](https://stellar.expert/explorer/public/account/GCV5OP3PLTZHD74YHOZT55TT752YZXZIVLD6GYRAMZZV6453SSXV3Q4B) in the same transaction.
+
 ---
 
 ## 5. On-Chain Verification via Stellar Expert
 
-Every swap, bridge and savings deposit in our ledger stores its Stellar transaction hash. Users see the matching Stellar Expert link on their receipt in chat and on the swap and bridge screens. Sections 2 to 4 list 54 of those hashes: the 20 largest swaps, the 20 largest savings deposits and all 14 bridges.
+Every swap, bridge and savings deposit in our ledger stores its Stellar transaction hash. Users see the matching Stellar Expert link on their receipt in chat and on the swap and bridge screens. Sections 2 to 4 list 55 of those hashes: the 20 largest swaps, the 20 largest savings deposits, all 14 bridges out of Stellar and one bridge into it.
 
 The quickest public check is Jumpa's fee account. It pays the network fee on swaps and wallet transfers through fee bumps, so it appears on them. Since 17 September 2026 it has taken part in 1,490 mainnet transactions, 905 of them fee bumps on user transactions.
 
@@ -253,10 +281,23 @@ To repeat our checks, open any transaction in sections 2 to 4 and confirm that i
 
 The figures come from the production transaction ledger: records with status `CONFIRMED`, network `mainnet` and chain `stellar`, created between 23 August and 15 November 2026. We checked all 54 transactions listed in this report on Horizon, and each one succeeded and calls the contract we name.
 
-- **Metric 1** counts `SWAP` and `BRIDGE` records on Stellar: 157 + 14 = 171.
-- **Metric 2** adds up their dollar value. Each record stores its USD value when it runs. 86 of the 157 swaps were missing that field, so for those we used the USDC side of the swap, which the ledger also stores. For example, a swap of 218.4567 XLM into 30.09 USDC counts as $30.09. Swaps came to $6,119.34 and bridges to $460.61, which makes $6,579.95.
-- **Metric 3** counts savings goals that are in USDC, attached to the DeFindex vault, active, and holding a balance above zero: 27.
+- **Metric 1** counts `SWAP` and `BRIDGE` records on Stellar: 158 + 14 = 172. Without the team and treasury wallets: 99 + 10 = 109.
+- **Metric 2** adds up their dollar value. Each record stores its USD value when it runs. 86 of the 158 swaps were missing that field, so for those we used the USDC side of the swap, which the ledger also stores. For example, a swap of 218.4567 XLM into 30.09 USDC counts as $30.09. Swaps came to $6,139.34 and bridges to $460.61, $6,599.94 in all. Without the team and treasury wallets: $881.14 and $175.61, $1,056.75 in all.
+- **Metric 3** counts savings goals that are in USDC, attached to the DeFindex vault, active, and holding a balance above zero: 28, or 22 without the team and treasury wallets.
 - **Metric 4** is the production app at usejumpa.com, with each receipt linking to the transaction on Stellar Expert.
+
+Totals are summed before rounding, so the parts can differ from the total by a cent. Two figures are higher than in our first count: a $20 swap from 9 November was only marked confirmed in our ledger on 24 November (172 transactions, not 171), and one goal that was open on 15 November closed the next day (28 goals, not 27).
+
+**Team and treasury wallets.** These four wallets are left out of the second column:
+
+| Wallet | What it is | Swaps and bridges | Value |
+| :--- | :--- | :--- | :--- |
+| [`GCVHOY6B…Z4BMYVIQP`](https://stellar.expert/explorer/public/account/GCVHOY6B55KPKAUDPO2UOIFMSXQNOMZAXCAXDI3KURVOW56Z4BMYVIQP) | Team treasury wallet. It opens new accounts and tops up the fee account. | 48 | $2,929.47 |
+| [`GAB356FV…J3QZJTMSQ`](https://stellar.expert/explorer/public/account/GAB356FVHQTHDDRODUSPO77DVRFCDKJQL7AC7EH4HNFDSQ4J3QZJTMSQ) | Team member's personal wallet | 7 | $1,193.06 |
+| [`GAHVKHGZ…CT2P6FKQ`](https://stellar.expert/explorer/public/account/GAHVKHGZKHODBYRH2T2STSPVTMAYF2AC5ZEGRW3FLI3QJ7CJCT2P6FKQ) | Team member's personal wallet | 2 | $937.11 |
+| [`GB25HBRJ…U2QJDYMZ`](https://stellar.expert/explorer/public/account/GB25HBRJWZBPWKKGXW5BAOWYFUENSV5JHVDAS4TA43FULA4WU2QJDYMZ) | Team member's personal wallet | 6 | $483.55 |
+
+The fee account (`GAB72B74…GUKRSQF4IB`) pays network fees but never swaps or saves, so leaving it out changes nothing.
 
 ---
 

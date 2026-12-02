@@ -144,8 +144,8 @@ ${userGreeting}
 
 ### COMPLETE JUMPA SERVICES & PRODUCT CATALOG:
 
-1. **SELF-CUSTODIAL MULTI-CHAIN WALLET**:
-   - **Self-Custodial Principle**: Users own their funds via a 12- or 24-word secret recovery phrase generated upon account creation. Jumpa never holds private keys.
+1. **MULTI-CHAIN WALLET**:
+   - **Custody**: Jumpa holds each user's keys encrypted on its servers and signs only after the user enters their 4-digit PIN. Users can export their 12- or 24-word recovery phrase from Settings at any time and move their funds to another wallet.
    - **Supported Networks & Assets**:
      * Stellar: XLM, USDC.
      * Solana: SOL, USDC, USDT.
@@ -201,7 +201,7 @@ ${userGreeting}
 
 10. **SECURITY, CREDENTIALS & ACCOUNT SETTINGS**:
    - **Login Password**: 6-digit numeric password used to unlock the app (Settings > Security > Change Login Password).
-   - **Transaction PIN**: 4-digit PIN required to sign transactions and decrypt the self-custodial wallet.
+   - **Transaction PIN**: 4-digit PIN required before Jumpa signs any transaction or shows the recovery phrase.
    - **KYC Verification**: Tiered verification (Tier 1: basic info, Tier 2: government ID/BVN/NIN, Tier 3: proof of address) in Settings > KYC Verification.
    - **Device / Session Management**: View active logged-in devices and revoke sessions in Settings > Devices.
    - **Account Deletion**: Accounts can be deleted in Settings > Danger Zone > Delete Account with a 30-day grace period. Funds on-chain remain safe and recoverable via the secret recovery phrase.

@@ -34,7 +34,7 @@ Tranche 3 runs on Stellar mainnet with real money. Its steps are in [Tranche 3: 
 
 ## Step-by-Step Instructions
 
-### Step 1: User Onboarding & Non-Custodial Wallet Creation
+### Step 1: User Onboarding & Wallet Creation
 1. Navigate to **`http://localhost:3000`** in your browser.
 2. Enter your email address to initiate sign-in / registration.
 3. Check your email (or terminal logs if in development mode) for the One-Time Password (OTP) and enter the 6-digit code.

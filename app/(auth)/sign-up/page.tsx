@@ -12,7 +12,7 @@ import { ONBOARDING_HREF } from "@/lib/onboarding-href";
 export const metadata: Metadata = pageMetadata({
   title: "Create account",
   description:
-    "Create your free Jumpa account. Set up a self-custodial wallet in minutes and start moving money across currencies and chains.",
+    "Create your free Jumpa account. Set up your wallet in minutes and start moving money across currencies and chains.",
   path: "/sign-up",
 });
 

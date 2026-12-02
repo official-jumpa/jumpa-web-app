@@ -70,7 +70,7 @@ export const FAQS: Faq[] = [
     question: "How do I delete my account?",
     categories: ["account"],
     answer:
-      "Open Settings and scroll to the Account section, then choose Delete Account. Your wallet is self-custodial, so deleting the account does not delete your funds. Export your recovery phrase first, because only that can reach them afterwards.",
+      "Open Settings and scroll to the Account section, then choose Delete Account. Deleting the account does not delete the funds in your wallet. Export your recovery phrase first, because only that can reach them afterwards.",
   },
   {
     question: "How do I contact customer support?",

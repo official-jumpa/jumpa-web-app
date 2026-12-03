@@ -25,13 +25,13 @@ export type AppAction = {
   to: { href: string } | { sheet: "send" | "receive" };
   /** Mutes the tile and tags it "Soon" — drop it to go live. */
   soon?: boolean;
-  /** Mirrors the glyph vertically (Send reuses Deposit's arrow). */
+  /** Mirrors the glyph vertically (Withdraw reuses Deposit's arrow). */
   flip?: boolean;
 };
 
 const ACTIONS = {
   send: {
-    label: "Send",
+    label: "Withdraw",
     Icon: ArrowDownRightAltIcon,
     iconSize: "size-5.5",
     to: { sheet: "send" },

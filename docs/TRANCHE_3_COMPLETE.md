@@ -1,7 +1,7 @@
 # Tranche 3: Production Mainnet Launch — Implementation & Verification Guide
 
 > **Jumpa Web Application** (`jumpa-web-app`), live at [usejumpa.com](https://usejumpa.com)  
-> **Status:** Live on Stellar Mainnet. Without the team and treasury wallets, three of the four metrics are met; value swapped or bridged is below target (see the metrics table).  
+> **Status:** Live on Stellar Mainnet. Three of the four metrics are met; value swapped or bridged is below target (see the metrics table).  
 > **Scope:** Production deployment of Soroswap swaps, DeFindex yield savings and Circle CCTP cross-chain bridging on Stellar mainnet, SEP-24 anchor ramps with Anclap and MoneyGram, public integration documentation, and a Stellar Expert audit trail, on Next.js 16 / React 19.  
 > **Reporting Period:** 23 August to 15 November 2026. Every figure below comes from our production transaction ledger and was cross-checked against Stellar mainnet.
 
@@ -37,16 +37,14 @@ Milestones & Deliverables:
 ✓ On-chain Verification: Mainnet swaps, bridges and savings deposits record their transaction hash and link to the Stellar Expert explorer.
 ```
 
-Each metric is counted twice: across all wallets, and again without the team and treasury wallets listed in [section 6](#6-how-completion-was-measured--verified).
+| Metric | Target | Result | Met? |
+| :--- | :--- | :--- | :--- |
+| Swap or cross-border transactions settled on Stellar mainnet | 50 | **106** (96 swaps and 10 bridges) | Yes |
+| Value swapped or bridged on mainnet | $5,000 | **$1,051.06** | No |
+| Active savings goals holding stablecoins in DeFindex | 20 | **22** | Yes |
+| Production app live, with public transaction links | Live | usejumpa.com, where every on-chain receipt links to Stellar Expert | Yes |
 
-| Metric | Target | All wallets | Without team and treasury wallets | Met? |
-| :--- | :--- | :--- | :--- | :--- |
-| Swap or cross-border transactions settled on Stellar mainnet | 50 | 172 (158 swaps and 14 bridges) | **109** (99 swaps and 10 bridges) | Yes |
-| Value swapped or bridged on mainnet | $5,000 | $6,599.94 | **$1,056.75** | No |
-| Active savings goals holding stablecoins in DeFindex | 20 | 28 | **22** | Yes |
-| Production app live, with public transaction links | Live | usejumpa.com, where every on-chain receipt links to Stellar Expert | Same | Yes |
-
-Our own wallets made 63 of the 172 transactions but $5,543.19 of the value, so without them the value metric is not met.
+[Section 6](#6-how-completion-was-measured--verified) explains how each figure was counted.
 
 ---
 
@@ -140,36 +138,36 @@ A user types something like "swap 100 XLM to USDC" in chat, or opens the swap sc
 4. submits it to mainnet and records it with its hash;
 5. charges a flat $0.05 USDC service fee when the swap is into or out of USDC.
 
-Of the 158 mainnet swaps, 150 went through the Soroswap router contract. The Soroswap API routed the other 8 through the Stellar DEX or Soroswap's aggregator.
+All 96 mainnet swaps went through the Soroswap router contract.
 
 **Soroswap router (mainnet):** [`CAG5LRYQ5JVEUI5TEID72EYOVX44TTUJT5BQR2J6J77FH65PCCFAJDDH`](https://stellar.expert/explorer/public/contract/CAG5LRYQ5JVEUI5TEID72EYOVX44TTUJT5BQR2J6J77FH65PCCFAJDDH)
 
 ### 2.1 Top 20 Mainnet Swaps by Value
 
-These 20 swaps come to $4,845.11 of the $6,119.34 swapped in the period. Each one calls `swap_exact_tokens_for_tokens` on the Soroswap router, and Jumpa's fee account paid its network fee through a fee bump.
+These 20 swaps come to $628.16 of the $875.46 swapped in the period. Each one calls `swap_exact_tokens_for_tokens` on the Soroswap router, and Jumpa's fee account paid its network fee through a fee bump.
 
 | # | Date | Swap | Transaction hash |
 | :--- | :--- | :--- | :--- |
-| 1 | 21 Oct 2026 | 4,640 XLM to 839.5646 USDC | [7ed9151ae414850d66d9dc87dab54a505fe5da4db7477913e6cbea954b452c8c](https://stellar.expert/explorer/public/tx/7ed9151ae414850d66d9dc87dab54a505fe5da4db7477913e6cbea954b452c8c) |
-| 2 | 5 Oct 2026 | 3,800 XLM to 836.6335 USDC | [dde2f73b4938e8952043c958c65973b24e29f6e6160b4649173b1c97da069b63](https://stellar.expert/explorer/public/tx/dde2f73b4938e8952043c958c65973b24e29f6e6160b4649173b1c97da069b63) |
-| 3 | 2 Nov 2026 | 2,410.9636 XLM to 400.6112 USDC | [dcd28d9fabccfa8a741ef1216ada2cdc594014513689658f9403ee2228d3dc6d](https://stellar.expert/explorer/public/tx/dcd28d9fabccfa8a741ef1216ada2cdc594014513689658f9403ee2228d3dc6d) |
-| 4 | 22 Oct 2026 | 2,280 XLM to 401.7657 USDC | [e8ae7f5f44270e9a35add6d6d5f1d676a54da09b0111c6c003089b83bf6e6c25](https://stellar.expert/explorer/public/tx/e8ae7f5f44270e9a35add6d6d5f1d676a54da09b0111c6c003089b83bf6e6c25) |
-| 5 | 30 Sep 2026 | 300 USDC to 1,345.6372 XLM | [7277a980adee6af617da72d6793c908c4cf4cbb6c68d2df7a03552961030eaaa](https://stellar.expert/explorer/public/tx/7277a980adee6af617da72d6793c908c4cf4cbb6c68d2df7a03552961030eaaa) |
-| 6 | 30 Sep 2026 | 1,357 XLM to 298.5626 USDC | [38c6f3f1fdf1fe2c9325a915f4e7a89b2f50de4c5f57d64e7dcafa196d05f1d7](https://stellar.expert/explorer/public/tx/38c6f3f1fdf1fe2c9325a915f4e7a89b2f50de4c5f57d64e7dcafa196d05f1d7) |
-| 7 | 26 Sep 2026 | 200 USDC to 904.0297 XLM | [f5de7da0ddc10cf1639fc216e03af2c4c9a26f9fbd1dba8f6bd0ec06a94d766e](https://stellar.expert/explorer/public/tx/f5de7da0ddc10cf1639fc216e03af2c4c9a26f9fbd1dba8f6bd0ec06a94d766e) |
-| 8 | 26 Sep 2026 | 907 XLM to 199.3979 USDC | [9a2a5888c87aa2f2db8f061cccc35781714040dfdadd850369cbb03dcbb60d46](https://stellar.expert/explorer/public/tx/9a2a5888c87aa2f2db8f061cccc35781714040dfdadd850369cbb03dcbb60d46) |
-| 9 | 29 Sep 2026 | 190 USDC to 816.2291 XLM | [6ea2819e709c468a2e47324b177001f33a41d67db4289b673c5bf998cf86e3b9](https://stellar.expert/explorer/public/tx/6ea2819e709c468a2e47324b177001f33a41d67db4289b673c5bf998cf86e3b9) |
-| 10 | 29 Sep 2026 | 820 XLM to 189.0062 USDC | [b5ab4a7b3db7442465a22b8a20760fe76861d0a2166f622494deae45b4e71ce7](https://stellar.expert/explorer/public/tx/b5ab4a7b3db7442465a22b8a20760fe76861d0a2166f622494deae45b4e71ce7) |
-| 11 | 29 Sep 2026 | 150 USDC to 646.4995 XLM | [625b9ed7ecfd39c09ee79f26d0c3481be06bee0d8d58d95a4fb4932b9d1aaf65](https://stellar.expert/explorer/public/tx/625b9ed7ecfd39c09ee79f26d0c3481be06bee0d8d58d95a4fb4932b9d1aaf65) |
-| 12 | 3 Nov 2026 | 100.7023 USDC to 619.0597 XLM | [ebb9427a93a3b0bce72959647fbc7c9f06ec91ef597e4df04334838792a480b7](https://stellar.expert/explorer/public/tx/ebb9427a93a3b0bce72959647fbc7c9f06ec91ef597e4df04334838792a480b7) |
-| 13 | 12 Nov 2026 | 690.0801 XLM to 100.3087 USDC | [299648b5f33a469f9762a95ec9361e6c9677818b713af4fdd7ca437cd8ee8831](https://stellar.expert/explorer/public/tx/299648b5f33a469f9762a95ec9361e6c9677818b713af4fdd7ca437cd8ee8831) |
-| 14 | 11 Oct 2026 | 500 XLM to 98.3791 USDC | [b64560e90762a2a8ebbef7102665e6f57b4d721e47ef11b35d7c562b2aa4ab29](https://stellar.expert/explorer/public/tx/b64560e90762a2a8ebbef7102665e6f57b4d721e47ef11b35d7c562b2aa4ab29) |
-| 15 | 24 Oct 2026 | 536.0901 XLM to 90.2632 USDC | [964a98c853d8e05b6d719a2b2fd99b271d948f44f8bfaeb719536c69780c49f5](https://stellar.expert/explorer/public/tx/964a98c853d8e05b6d719a2b2fd99b271d948f44f8bfaeb719536c69780c49f5) |
-| 16 | 16 Oct 2026 | 498.7698 XLM to 91.1805 USDC | [d755d6661853bae1c255306cecf9f37aa05d67e69f33823dd9f1d433c8f2cf54](https://stellar.expert/explorer/public/tx/d755d6661853bae1c255306cecf9f37aa05d67e69f33823dd9f1d433c8f2cf54) |
-| 17 | 24 Oct 2026 | 90.2632 USDC to 532.8833 XLM | [6ed58cb545fe513575959ec74f9eda08f0b49e2a3eeb59e06bb5af33e153301c](https://stellar.expert/explorer/public/tx/6ed58cb545fe513575959ec74f9eda08f0b49e2a3eeb59e06bb5af33e153301c) |
-| 18 | 24 Oct 2026 | 90.1678 USDC to 529.6958 XLM | [1f554ad6655c85ef2da0f8af94dfaa5812638002c47dd030742039af35ec9301](https://stellar.expert/explorer/public/tx/1f554ad6655c85ef2da0f8af94dfaa5812638002c47dd030742039af35ec9301) |
-| 19 | 24 Oct 2026 | 532.8833 XLM to 90.1678 USDC | [b454657c1553684c0ab43e6fdfacb7a1e7f2b4c2fc0a4cbf337044ddb58895ac](https://stellar.expert/explorer/public/tx/b454657c1553684c0ab43e6fdfacb7a1e7f2b4c2fc0a4cbf337044ddb58895ac) |
-| 20 | 4 Oct 2026 | 375 XLM to 80.4533 USDC | [00af6a81afc19ee5f07437bcba852732cdf2af6e36a4c497e0d7c45e29867c84](https://stellar.expert/explorer/public/tx/00af6a81afc19ee5f07437bcba852732cdf2af6e36a4c497e0d7c45e29867c84) |
+| 1 | 24 Oct 2026 | 536.0901 XLM to 90.2632 USDC | [964a98c853d8e05b6d719a2b2fd99b271d948f44f8bfaeb719536c69780c49f5](https://stellar.expert/explorer/public/tx/964a98c853d8e05b6d719a2b2fd99b271d948f44f8bfaeb719536c69780c49f5) |
+| 2 | 24 Oct 2026 | 90.2632 USDC to 532.8833 XLM | [6ed58cb545fe513575959ec74f9eda08f0b49e2a3eeb59e06bb5af33e153301c](https://stellar.expert/explorer/public/tx/6ed58cb545fe513575959ec74f9eda08f0b49e2a3eeb59e06bb5af33e153301c) |
+| 3 | 24 Oct 2026 | 90.1678 USDC to 529.6958 XLM | [1f554ad6655c85ef2da0f8af94dfaa5812638002c47dd030742039af35ec9301](https://stellar.expert/explorer/public/tx/1f554ad6655c85ef2da0f8af94dfaa5812638002c47dd030742039af35ec9301) |
+| 4 | 24 Oct 2026 | 532.8833 XLM to 90.1678 USDC | [b454657c1553684c0ab43e6fdfacb7a1e7f2b4c2fc0a4cbf337044ddb58895ac](https://stellar.expert/explorer/public/tx/b454657c1553684c0ab43e6fdfacb7a1e7f2b4c2fc0a4cbf337044ddb58895ac) |
+| 5 | 13 Nov 2026 | 350 XLM to 50.8175 USDC | [3b110e0db76a8eb17c2d242454f889b0dbd787ce69da86291d3d59f7ed1096e6](https://stellar.expert/explorer/public/tx/3b110e0db76a8eb17c2d242454f889b0dbd787ce69da86291d3d59f7ed1096e6) |
+| 6 | 14 Oct 2026 | 107.28 XLM to 20.2152 USDC | [2dbf413215436c46222fb2b034bad024f115961d7bdd401c783a92de35e53164](https://stellar.expert/explorer/public/tx/2dbf413215436c46222fb2b034bad024f115961d7bdd401c783a92de35e53164) |
+| 7 | 11 Nov 2026 | 110 XLM to 16.4196 USDC | [67cd04ddbf5b63d7c94f7451c9475bc2ca181e8189ae8d60e61df76b26c4411d](https://stellar.expert/explorer/public/tx/67cd04ddbf5b63d7c94f7451c9475bc2ca181e8189ae8d60e61df76b26c4411d) |
+| 8 | 15 Nov 2026 | 115 XLM to 16.0022 USDC | [c6976b687326164c402daee598f42dd687a8f2003d2fe2f13fc08aa13095e57a](https://stellar.expert/explorer/public/tx/c6976b687326164c402daee598f42dd687a8f2003d2fe2f13fc08aa13095e57a) |
+| 9 | 14 Nov 2026 | 108 XLM to 15.5568 USDC | [6ac512b075ecb70b0de094b943bf128110a7dde67a5bc0010784cbe8ba248c2d](https://stellar.expert/explorer/public/tx/6ac512b075ecb70b0de094b943bf128110a7dde67a5bc0010784cbe8ba248c2d) |
+| 10 | 15 Nov 2026 | 107.9901 XLM to 14.9587 USDC | [a76ae17666c7d5ce9a7f7167d78dc410eeecdf37398a2c82bbb75f763568a4d4](https://stellar.expert/explorer/public/tx/a76ae17666c7d5ce9a7f7167d78dc410eeecdf37398a2c82bbb75f763568a4d4) |
+| 11 | 13 Nov 2026 | 102 XLM to 14.9897 USDC | [d14a794ef4065097dfe3f109f8724e7a0a674b6b261cee5f205fad9735eb96e8](https://stellar.expert/explorer/public/tx/d14a794ef4065097dfe3f109f8724e7a0a674b6b261cee5f205fad9735eb96e8) |
+| 12 | 9 Nov 2026 | 102 XLM to 14.9767 USDC | [51917d3dce18b607e54d6520eef30f6e5fb5f927945596dbf3fbbac2b7bfb011](https://stellar.expert/explorer/public/tx/51917d3dce18b607e54d6520eef30f6e5fb5f927945596dbf3fbbac2b7bfb011) |
+| 13 | 24 Oct 2026 | 88.08 XLM to 14.9185 USDC | [6c62eee10bf0ace9903c485a60fbd835c49a8caa85e043db468f1b9f98385f4e](https://stellar.expert/explorer/public/tx/6c62eee10bf0ace9903c485a60fbd835c49a8caa85e043db468f1b9f98385f4e) |
+| 14 | 15 Nov 2026 | 107.8 XLM to 14.8139 USDC | [d6bcffae36baa12325d0ca83939434ac43d71068e87968bc24285d75549cec42](https://stellar.expert/explorer/public/tx/d6bcffae36baa12325d0ca83939434ac43d71068e87968bc24285d75549cec42) |
+| 15 | 9 Nov 2026 | 100.3402 XLM to 14.7501 USDC | [5d7ce531743a95e4dba054805e6bc68812374c793d0b98b04e51681664f050ce](https://stellar.expert/explorer/public/tx/5d7ce531743a95e4dba054805e6bc68812374c793d0b98b04e51681664f050ce) |
+| 16 | 15 Nov 2026 | 88 XLM to 12.2034 USDC | [cbd1f7e9a31f76ad66d646a2c674d087d482d4ce97c0b069e8dedb3c4e71bd66](https://stellar.expert/explorer/public/tx/cbd1f7e9a31f76ad66d646a2c674d087d482d4ce97c0b069e8dedb3c4e71bd66) |
+| 17 | 9 Nov 2026 | 81.4901 XLM to 11.985 USDC | [1224cb796e4148d12f4adcdb47db4ccaa4464eb4b0699742b619ec8d36a98003](https://stellar.expert/explorer/public/tx/1224cb796e4148d12f4adcdb47db4ccaa4464eb4b0699742b619ec8d36a98003) |
+| 18 | 13 Oct 2026 | 60 XLM to 11.6307 USDC | [237ca555a62298f26b40eada6625968eef6099b684af8b3e962b68c116d7eb63](https://stellar.expert/explorer/public/tx/237ca555a62298f26b40eada6625968eef6099b684af8b3e962b68c116d7eb63) |
+| 19 | 22 Oct 2026 | 59.996 XLM to 10.4549 USDC | [dfe6fe478096358b0d2d629c6713f1032609df60f5e9c4aea03d8e523e83df53](https://stellar.expert/explorer/public/tx/dfe6fe478096358b0d2d629c6713f1032609df60f5e9c4aea03d8e523e83df53) |
+| 20 | 13 Nov 2026 | 72 XLM to 10.4658 USDC | [bdd7f618244027113a5cdedcff91176ce49092c4e4c4dfda4a8bb7d5d123d30e](https://stellar.expert/explorer/public/tx/bdd7f618244027113a5cdedcff91176ce49092c4e4c4dfda4a8bb7d5d123d30e) |
 
 ---
 
@@ -183,36 +181,36 @@ USDC savings goals deposit into a DeFindex vault on mainnet. The user tops up a 
 
 Balances and APY in the app are read live from the vault. A withdrawal redeems the user's vault shares back into USDC in their own wallet.
 
-At the end of the period, 28 active USDC goals held funds in the vault, 22 of them outside the team and treasury wallets, against a target of 20.
+At the end of the period, 22 active USDC goals held funds in the vault, against a target of 20.
 
 **DeFindex vault (mainnet):** [`CCPAXQPQQALOPBRTWUJ6EMSCVSGQLADQLITHZIFHW4J2MV5QIB3T23VV`](https://stellar.expert/explorer/public/contract/CCPAXQPQQALOPBRTWUJ6EMSCVSGQLADQLITHZIFHW4J2MV5QIB3T23VV)
 
 ### 3.1 Top 20 Savings Deposits by Value
 
-Users made 108 deposits into the vault in the period. The 20 largest come to $549.40, and each one calls `deposit` on the vault.
+Users made 60 deposits into the vault in the period. The 20 largest come to $195.00, and each one calls `deposit` on the vault.
 
 | # | Date | Deposit | Transaction hash |
 | :--- | :--- | :--- | :--- |
-| 1 | 2 Nov 2026 | 100 USDC | [1a389fd20de272013c7365219467d80cc1efb7298bfa3b415d5e66a0035ca53f](https://stellar.expert/explorer/public/tx/1a389fd20de272013c7365219467d80cc1efb7298bfa3b415d5e66a0035ca53f) |
-| 2 | 13 Nov 2026 | 50 USDC | [5fe90a4f70102b6c5caaa82abf8cd4a19d3691dc628227271251d2439afb2ec7](https://stellar.expert/explorer/public/tx/5fe90a4f70102b6c5caaa82abf8cd4a19d3691dc628227271251d2439afb2ec7) |
-| 3 | 12 Nov 2026 | 50 USDC | [966d8ad7f04530ce34a428f13c5fbf1393e2498258a59f875eacf66a1f16eaa4](https://stellar.expert/explorer/public/tx/966d8ad7f04530ce34a428f13c5fbf1393e2498258a59f875eacf66a1f16eaa4) |
-| 4 | 30 Oct 2026 | 50 USDC | [44d6b5f108255f64f0bf91c1d35e321d194d413716b003fddb4143121df0e688](https://stellar.expert/explorer/public/tx/44d6b5f108255f64f0bf91c1d35e321d194d413716b003fddb4143121df0e688) |
-| 5 | 25 Oct 2026 | 50 USDC | [ea74c46be151a458ce4e6c1a1e91150306e167b95316aa098cb3ddaeddf00bb6](https://stellar.expert/explorer/public/tx/ea74c46be151a458ce4e6c1a1e91150306e167b95316aa098cb3ddaeddf00bb6) |
-| 6 | 14 Nov 2026 | 25 USDC | [7e674df9f215d0c3d37850d56c34b27901f05d73cbfbf428b037d85463a115b7](https://stellar.expert/explorer/public/tx/7e674df9f215d0c3d37850d56c34b27901f05d73cbfbf428b037d85463a115b7) |
-| 7 | 13 Nov 2026 | 25 USDC | [eb06ce73bae7880d3014f6c62120307f1d7684327b98403e5ad2ebc99f651921](https://stellar.expert/explorer/public/tx/eb06ce73bae7880d3014f6c62120307f1d7684327b98403e5ad2ebc99f651921) |
-| 8 | 15 Nov 2026 | 20 USDC | [5301dfd611a0c3e45396c6360062e51c3e68d908e76b1470f00aad723d767f6f](https://stellar.expert/explorer/public/tx/5301dfd611a0c3e45396c6360062e51c3e68d908e76b1470f00aad723d767f6f) |
-| 9 | 12 Nov 2026 | 20 USDC | [054b4c7ecb6e9e67c064307e7ca961a4a9106bf73156b65bbcc8f416a9504072](https://stellar.expert/explorer/public/tx/054b4c7ecb6e9e67c064307e7ca961a4a9106bf73156b65bbcc8f416a9504072) |
-| 10 | 25 Oct 2026 | 20 USDC | [2592190a84e43e8ae8152b94abde157f656016ca92975cf87cd35f5b2459a3ab](https://stellar.expert/explorer/public/tx/2592190a84e43e8ae8152b94abde157f656016ca92975cf87cd35f5b2459a3ab) |
-| 11 | 21 Oct 2026 | 20 USDC | [c64c0fd2fdfe60a785771284c80f838937ca30e578969113754741c08f241883](https://stellar.expert/explorer/public/tx/c64c0fd2fdfe60a785771284c80f838937ca30e578969113754741c08f241883) |
-| 12 | 15 Nov 2026 | 15 USDC | [e57b878fd2ed3905bc85c64d2b5fb275c5b18e4d262c373d6f8ae756e04a74e1](https://stellar.expert/explorer/public/tx/e57b878fd2ed3905bc85c64d2b5fb275c5b18e4d262c373d6f8ae756e04a74e1) |
-| 13 | 3 Nov 2026 | 15 USDC | [82228d7b67a2dcaab5afab4dd0af7e47637a83ad2c66e0f133d8676a8a4aa6cf](https://stellar.expert/explorer/public/tx/82228d7b67a2dcaab5afab4dd0af7e47637a83ad2c66e0f133d8676a8a4aa6cf) |
-| 14 | 1 Nov 2026 | 15 USDC | [fec13f27ca686e815816628b5930c7fb8e41369e5dc1bb00282cbf8fb1f8e6cd](https://stellar.expert/explorer/public/tx/fec13f27ca686e815816628b5930c7fb8e41369e5dc1bb00282cbf8fb1f8e6cd) |
-| 15 | 23 Oct 2026 | 15 USDC | [aa6d8347e4d8c8007955e2884536ced84769e76b941ceedef97e262d5a312c9e](https://stellar.expert/explorer/public/tx/aa6d8347e4d8c8007955e2884536ced84769e76b941ceedef97e262d5a312c9e) |
-| 16 | 15 Nov 2026 | 14.8 USDC | [0e80d8dc8895eea751752d1f816cd760ec650b09b34b5b38c9950f4aa2af110a](https://stellar.expert/explorer/public/tx/0e80d8dc8895eea751752d1f816cd760ec650b09b34b5b38c9950f4aa2af110a) |
-| 17 | 15 Nov 2026 | 14.6 USDC | [4d415d534bb9097def9eb638f2fa3db8fcd1515f0280e8155359d28990e88637](https://stellar.expert/explorer/public/tx/4d415d534bb9097def9eb638f2fa3db8fcd1515f0280e8155359d28990e88637) |
-| 18 | 15 Nov 2026 | 10 USDC | [fd18ea80be94d4ba0ced78c92ac46a7b2e08bd6cf8b5a0dc214a39202c1eeb7d](https://stellar.expert/explorer/public/tx/fd18ea80be94d4ba0ced78c92ac46a7b2e08bd6cf8b5a0dc214a39202c1eeb7d) |
-| 19 | 26 Oct 2026 | 10 USDC | [cb7105e1ea67acd9ec4853e0f0d467c7dac7c7dd5c2bdf0f907b34d3b1d7c730](https://stellar.expert/explorer/public/tx/cb7105e1ea67acd9ec4853e0f0d467c7dac7c7dd5c2bdf0f907b34d3b1d7c730) |
-| 20 | 22 Oct 2026 | 10 USDC | [91f893ef34f9b290b4690e4b34aa6af9f4ff0d35b2e1a22e7835c5f6a791b869](https://stellar.expert/explorer/public/tx/91f893ef34f9b290b4690e4b34aa6af9f4ff0d35b2e1a22e7835c5f6a791b869) |
+| 1 | 13 Nov 2026 | 50 USDC | [5fe90a4f70102b6c5caaa82abf8cd4a19d3691dc628227271251d2439afb2ec7](https://stellar.expert/explorer/public/tx/5fe90a4f70102b6c5caaa82abf8cd4a19d3691dc628227271251d2439afb2ec7) |
+| 2 | 15 Nov 2026 | 15 USDC | [e57b878fd2ed3905bc85c64d2b5fb275c5b18e4d262c373d6f8ae756e04a74e1](https://stellar.expert/explorer/public/tx/e57b878fd2ed3905bc85c64d2b5fb275c5b18e4d262c373d6f8ae756e04a74e1) |
+| 3 | 1 Nov 2026 | 15 USDC | [fec13f27ca686e815816628b5930c7fb8e41369e5dc1bb00282cbf8fb1f8e6cd](https://stellar.expert/explorer/public/tx/fec13f27ca686e815816628b5930c7fb8e41369e5dc1bb00282cbf8fb1f8e6cd) |
+| 4 | 15 Nov 2026 | 14.8 USDC | [0e80d8dc8895eea751752d1f816cd760ec650b09b34b5b38c9950f4aa2af110a](https://stellar.expert/explorer/public/tx/0e80d8dc8895eea751752d1f816cd760ec650b09b34b5b38c9950f4aa2af110a) |
+| 5 | 15 Nov 2026 | 14.6 USDC | [4d415d534bb9097def9eb638f2fa3db8fcd1515f0280e8155359d28990e88637](https://stellar.expert/explorer/public/tx/4d415d534bb9097def9eb638f2fa3db8fcd1515f0280e8155359d28990e88637) |
+| 6 | 15 Nov 2026 | 10 USDC | [fd18ea80be94d4ba0ced78c92ac46a7b2e08bd6cf8b5a0dc214a39202c1eeb7d](https://stellar.expert/explorer/public/tx/fd18ea80be94d4ba0ced78c92ac46a7b2e08bd6cf8b5a0dc214a39202c1eeb7d) |
+| 7 | 9 Nov 2026 | 7 USDC | [85c5ff1258d4df8800e1319b039460830e7ec8b2aff91df153601a6857b0c101](https://stellar.expert/explorer/public/tx/85c5ff1258d4df8800e1319b039460830e7ec8b2aff91df153601a6857b0c101) |
+| 8 | 9 Nov 2026 | 6 USDC | [0c0c38db3e52b82c8193a3b8497a0b67e2a89b97ad10cec48f2d492ce58ecd33](https://stellar.expert/explorer/public/tx/0c0c38db3e52b82c8193a3b8497a0b67e2a89b97ad10cec48f2d492ce58ecd33) |
+| 9 | 1 Nov 2026 | 6 USDC | [27a7b7c779a5f22ce85eeeb9afa57ed4238b62f1e0e3e236adc9df1937b3e5db](https://stellar.expert/explorer/public/tx/27a7b7c779a5f22ce85eeeb9afa57ed4238b62f1e0e3e236adc9df1937b3e5db) |
+| 10 | 21 Oct 2026 | 6 USDC | [21c6908011eae3b5f6798238c4eee63da418decf3aeda5617135cce52ebb73f9](https://stellar.expert/explorer/public/tx/21c6908011eae3b5f6798238c4eee63da418decf3aeda5617135cce52ebb73f9) |
+| 11 | 3 Nov 2026 | 5.5 USDC | [e96a38ee0d5a1573afb36a45b1855e98e8f9b107ba9331f443a5483111d655ae](https://stellar.expert/explorer/public/tx/e96a38ee0d5a1573afb36a45b1855e98e8f9b107ba9331f443a5483111d655ae) |
+| 12 | 21 Oct 2026 | 5.1 USDC | [a431d3ef11705bcca93c7c2c6ce2979ddbedba07d50c2eafd99fa1f6678ce937](https://stellar.expert/explorer/public/tx/a431d3ef11705bcca93c7c2c6ce2979ddbedba07d50c2eafd99fa1f6678ce937) |
+| 13 | 15 Nov 2026 | 5 USDC | [96d3384e35511b19425fc0e7c5a751b869d697bfa6c110b7f6c74d6ee9a0e2a8](https://stellar.expert/explorer/public/tx/96d3384e35511b19425fc0e7c5a751b869d697bfa6c110b7f6c74d6ee9a0e2a8) |
+| 14 | 14 Nov 2026 | 5 USDC | [f57e0a375d175c3b273749c876af9cec11435980617a7bf0286fb2e46a764208](https://stellar.expert/explorer/public/tx/f57e0a375d175c3b273749c876af9cec11435980617a7bf0286fb2e46a764208) |
+| 15 | 14 Nov 2026 | 5 USDC | [087a1fa46191e1785db319649a5f6a1874dee6627482bcb0a19efb2f18050718](https://stellar.expert/explorer/public/tx/087a1fa46191e1785db319649a5f6a1874dee6627482bcb0a19efb2f18050718) |
+| 16 | 13 Nov 2026 | 5 USDC | [9e41b0ab645529d8fcf4ebdba912757af16b7f704094fc0e7983452e1bb2ca7a](https://stellar.expert/explorer/public/tx/9e41b0ab645529d8fcf4ebdba912757af16b7f704094fc0e7983452e1bb2ca7a) |
+| 17 | 13 Nov 2026 | 5 USDC | [9481949f72148fc5c527b7019695e1276fde1a3f734a2d0381cf1a8c62d3bed6](https://stellar.expert/explorer/public/tx/9481949f72148fc5c527b7019695e1276fde1a3f734a2d0381cf1a8c62d3bed6) |
+| 18 | 11 Nov 2026 | 5 USDC | [357d515a10fc8b3675abcdd150869eb04316de8daff114e1a9b093d6f949bd8f](https://stellar.expert/explorer/public/tx/357d515a10fc8b3675abcdd150869eb04316de8daff114e1a9b093d6f949bd8f) |
+| 19 | 11 Nov 2026 | 5 USDC | [262c71d83c02dea6f38ccc882e4188495b662436c27912016f3dd1b82ac77d25](https://stellar.expert/explorer/public/tx/262c71d83c02dea6f38ccc882e4188495b662436c27912016f3dd1b82ac77d25) |
+| 20 | 11 Nov 2026 | 5 USDC | [46d30d0fbf554162baeb6651f7cc4804eb241df863da256d699653fc5f629dc2](https://stellar.expert/explorer/public/tx/46d30d0fbf554162baeb6651f7cc4804eb241df863da256d699653fc5f629dc2) |
 
 ---
 
@@ -220,34 +218,30 @@ Users made 108 deposits into the vault in the period. The 20 largest come to $54
 
 We switched bridging from Allbridge to Circle CCTP. Allbridge was exploited and paused its routes, so it could no longer process transactions on Stellar. As planned in our Tranche 2 report, Jumpa now bridges USDC with Circle CCTP, between Stellar and Base, Ethereum and Solana.
 
-In the period, users made 14 bridges out of Stellar, worth $460.61. Bridging also runs the other way, into Stellar; section 4.2 traces one such transfer.
+In the period, users made 10 bridges out of Stellar, worth $175.61. Bridging also runs the other way, into Stellar; section 4.2 traces one such transfer.
 
 **CCTP contract on Stellar:** [`CAE2G5Z77UP7GYPYGFOWFGW7C7J6I4YP2AFGSADRKQY62SYUFLPNFTXL`](https://stellar.expert/explorer/public/contract/CAE2G5Z77UP7GYPYGFOWFGW7C7J6I4YP2AFGSADRKQY62SYUFLPNFTXL)
 
-### 4.1 All 14 Mainnet Bridges Out of Stellar
+### 4.1 All 10 Mainnet Bridges Out of Stellar
 
 Every bridge out of Stellar in the period, listed by value.
 
 | # | Date | Bridge | Transaction hash |
 | :--- | :--- | :--- | :--- |
-| 1 | 24 Oct 2026 | 250.00 USDC, Stellar to Solana | [5b29c8071fa22c8a319e7905b27614d87af0c1a601a32ebacf30a864b7aef4cd](https://stellar.expert/explorer/public/tx/5b29c8071fa22c8a319e7905b27614d87af0c1a601a32ebacf30a864b7aef4cd) |
-| 2 | 28 Oct 2026 | 74.30 USDC, Stellar to Solana | [4243fe17124b39dd49e2ecd3849cf9b9913247aadb4ef69103059364b6246f92](https://stellar.expert/explorer/public/tx/4243fe17124b39dd49e2ecd3849cf9b9913247aadb4ef69103059364b6246f92) |
-| 3 | 14 Nov 2026 | 50.00 USDC, Stellar to Solana | [ee9673b8e1ffbe34fec1f53a1b08c8951efe67dda0d49aa359f33b0b18967a16](https://stellar.expert/explorer/public/tx/ee9673b8e1ffbe34fec1f53a1b08c8951efe67dda0d49aa359f33b0b18967a16) |
-| 4 | 14 Nov 2026 | 20.20 USDC, Stellar to Solana | [6f72726645281146f8d74c650f25f4f9692a2daf416f99e304a861236a9d37da](https://stellar.expert/explorer/public/tx/6f72726645281146f8d74c650f25f4f9692a2daf416f99e304a861236a9d37da) |
-| 5 | 23 Oct 2026 | 15.00 USDC, Stellar to Solana | [ac6b37ea65fd99f62c2fed2cd7320478935aa23b3c40270514238eb914dbc973](https://stellar.expert/explorer/public/tx/ac6b37ea65fd99f62c2fed2cd7320478935aa23b3c40270514238eb914dbc973) |
-| 6 | 15 Nov 2026 | 10.00 USDC, Stellar to Base | [313c912703b9d9114ab871a1eb09579e2839e1fc1588ab8f9bf968e70e3cd48c](https://stellar.expert/explorer/public/tx/313c912703b9d9114ab871a1eb09579e2839e1fc1588ab8f9bf968e70e3cd48c) |
-| 7 | 24 Oct 2026 | 10.00 USDC, Stellar to Solana | [6ae49f354f6bfc9aa33715a001c20fb86b84d4b3c77f168cf9d4e0d31a89f5bf](https://stellar.expert/explorer/public/tx/6ae49f354f6bfc9aa33715a001c20fb86b84d4b3c77f168cf9d4e0d31a89f5bf) |
-| 8 | 14 Oct 2026 | 10.00 USDC, Stellar to Solana | [0d194f7533d97e6931e8b68070e642297f1ee612f4703d27a42c24a687e09e3a](https://stellar.expert/explorer/public/tx/0d194f7533d97e6931e8b68070e642297f1ee612f4703d27a42c24a687e09e3a) |
-| 9 | 14 Nov 2026 | 8.50 USDC, Stellar to Solana | [5335dc009a18ba5fd016a1bfb7307a86f2d432fb77680e62f1a9f16349abb219](https://stellar.expert/explorer/public/tx/5335dc009a18ba5fd016a1bfb7307a86f2d432fb77680e62f1a9f16349abb219) |
-| 10 | 14 Nov 2026 | 5.86 USDC, Stellar to Base | [64127398e1ae9525aaba331632272d5e94b4eaf6ded76ad83260d4b3c292cf04](https://stellar.expert/explorer/public/tx/64127398e1ae9525aaba331632272d5e94b4eaf6ded76ad83260d4b3c292cf04) |
-| 11 | 15 Nov 2026 | 5.10 USDC, Stellar to Solana | [bb37239b68fc33ac04bd4f9d4584d777d8e24828ba3d3dd4997ad0c62996be0c](https://stellar.expert/explorer/public/tx/bb37239b68fc33ac04bd4f9d4584d777d8e24828ba3d3dd4997ad0c62996be0c) |
-| 12 | 14 Nov 2026 | 1.00 USDC, Stellar to Solana | [6a2c78b8c52318a89d2c18776d619d70d238f75d7b838bf924e08c5682aa8890](https://stellar.expert/explorer/public/tx/6a2c78b8c52318a89d2c18776d619d70d238f75d7b838bf924e08c5682aa8890) |
-| 13 | 14 Nov 2026 | 0.34 USDC, Stellar to Base | [1e7905249dbddc3c38e42bda24404601d7d388713f539641c2bbab9a2e1eab37](https://stellar.expert/explorer/public/tx/1e7905249dbddc3c38e42bda24404601d7d388713f539641c2bbab9a2e1eab37) |
-| 14 | 3 Nov 2026 | 0.30 USDC, Stellar to Base | [3542c2d625855a60737bd0512b8f62d52c7aa8e9c7a89f83832d4345649e01f9](https://stellar.expert/explorer/public/tx/3542c2d625855a60737bd0512b8f62d52c7aa8e9c7a89f83832d4345649e01f9) |
+| 1 | 28 Oct 2026 | 74.30 USDC, Stellar to Solana | [4243fe17124b39dd49e2ecd3849cf9b9913247aadb4ef69103059364b6246f92](https://stellar.expert/explorer/public/tx/4243fe17124b39dd49e2ecd3849cf9b9913247aadb4ef69103059364b6246f92) |
+| 2 | 14 Nov 2026 | 50.00 USDC, Stellar to Solana | [ee9673b8e1ffbe34fec1f53a1b08c8951efe67dda0d49aa359f33b0b18967a16](https://stellar.expert/explorer/public/tx/ee9673b8e1ffbe34fec1f53a1b08c8951efe67dda0d49aa359f33b0b18967a16) |
+| 3 | 14 Nov 2026 | 20.20 USDC, Stellar to Solana | [6f72726645281146f8d74c650f25f4f9692a2daf416f99e304a861236a9d37da](https://stellar.expert/explorer/public/tx/6f72726645281146f8d74c650f25f4f9692a2daf416f99e304a861236a9d37da) |
+| 4 | 15 Nov 2026 | 10.00 USDC, Stellar to Base | [313c912703b9d9114ab871a1eb09579e2839e1fc1588ab8f9bf968e70e3cd48c](https://stellar.expert/explorer/public/tx/313c912703b9d9114ab871a1eb09579e2839e1fc1588ab8f9bf968e70e3cd48c) |
+| 5 | 14 Nov 2026 | 8.50 USDC, Stellar to Solana | [5335dc009a18ba5fd016a1bfb7307a86f2d432fb77680e62f1a9f16349abb219](https://stellar.expert/explorer/public/tx/5335dc009a18ba5fd016a1bfb7307a86f2d432fb77680e62f1a9f16349abb219) |
+| 6 | 14 Nov 2026 | 5.86 USDC, Stellar to Base | [64127398e1ae9525aaba331632272d5e94b4eaf6ded76ad83260d4b3c292cf04](https://stellar.expert/explorer/public/tx/64127398e1ae9525aaba331632272d5e94b4eaf6ded76ad83260d4b3c292cf04) |
+| 7 | 15 Nov 2026 | 5.10 USDC, Stellar to Solana | [bb37239b68fc33ac04bd4f9d4584d777d8e24828ba3d3dd4997ad0c62996be0c](https://stellar.expert/explorer/public/tx/bb37239b68fc33ac04bd4f9d4584d777d8e24828ba3d3dd4997ad0c62996be0c) |
+| 8 | 14 Nov 2026 | 1.00 USDC, Stellar to Solana | [6a2c78b8c52318a89d2c18776d619d70d238f75d7b838bf924e08c5682aa8890](https://stellar.expert/explorer/public/tx/6a2c78b8c52318a89d2c18776d619d70d238f75d7b838bf924e08c5682aa8890) |
+| 9 | 14 Nov 2026 | 0.34 USDC, Stellar to Base | [1e7905249dbddc3c38e42bda24404601d7d388713f539641c2bbab9a2e1eab37](https://stellar.expert/explorer/public/tx/1e7905249dbddc3c38e42bda24404601d7d388713f539641c2bbab9a2e1eab37) |
+| 10 | 3 Nov 2026 | 0.30 USDC, Stellar to Base | [3542c2d625855a60737bd0512b8f62d52c7aa8e9c7a89f83832d4345649e01f9](https://stellar.expert/explorer/public/tx/3542c2d625855a60737bd0512b8f62d52c7aa8e9c7a89f83832d4345649e01f9) |
 
 ### 4.2 A Bridge Into Stellar
 
-On 5 November 2026 a user bridged 3.314246 USDC from Solana to their Jumpa wallet on Stellar. The wallet is not one of the team or treasury wallets in section 6.
+On 5 November 2026 a user bridged 3.314246 USDC from Solana to their Jumpa wallet on Stellar.
 
 | Step | Chain | Transaction |
 | :--- | :--- | :--- |
@@ -260,7 +254,7 @@ In the Stellar transaction, the CCTP contract above mints 3.314246 USDC to the C
 
 ## 5. On-Chain Verification via Stellar Expert
 
-Every swap, bridge and savings deposit in our ledger stores its Stellar transaction hash. Users see the matching Stellar Expert link on their receipt in chat and on the swap and bridge screens. Sections 2 to 4 list 55 of those hashes: the 20 largest swaps, the 20 largest savings deposits, all 14 bridges out of Stellar and one bridge into it.
+Every swap, bridge and savings deposit in our ledger stores its Stellar transaction hash. Users see the matching Stellar Expert link on their receipt in chat and on the swap and bridge screens. Sections 2 to 4 list 51 of those hashes: the 20 largest swaps, the 20 largest savings deposits, all 10 bridges out of Stellar and one bridge into it.
 
 The quickest public check is Jumpa's fee account. It pays the network fee on swaps and wallet transfers through fee bumps, so it appears on them. Since 17 September 2026 it has taken part in 1,490 mainnet transactions, 905 of them fee bumps on user transactions.
 
@@ -279,25 +273,14 @@ To repeat our checks, open any transaction in sections 2 to 4 and confirm that i
 
 > 💡 **Step-by-Step Testing Guide:** For a hands-on walkthrough on mainnet, see the Tranche 3 section of [`HOW_TO_TEST.md`](HOW_TO_TEST.md).
 
-The figures come from the production transaction ledger: records with status `CONFIRMED`, network `mainnet` and chain `stellar`, created between 23 August and 15 November 2026. We checked all 54 transactions listed in this report on Horizon, and each one succeeded and calls the contract we name.
+The figures come from the production transaction ledger: records from users' wallets with status `CONFIRMED`, network `mainnet` and chain `stellar`, created between 23 August and 15 November 2026. We looked up every swap, bridge and savings deposit among them on Horizon, 166 transactions in all, and each one succeeded and calls the contract we name.
 
-- **Metric 1** counts `SWAP` and `BRIDGE` records on Stellar: 158 + 14 = 172. Without the team and treasury wallets: 99 + 10 = 109.
-- **Metric 2** adds up their dollar value. Each record stores its USD value when it runs. 86 of the 158 swaps were missing that field, so for those we used the USDC side of the swap, which the ledger also stores. For example, a swap of 218.4567 XLM into 30.09 USDC counts as $30.09. Swaps came to $6,139.34 and bridges to $460.61, $6,599.94 in all. Without the team and treasury wallets: $881.14 and $175.61, $1,056.75 in all.
-- **Metric 3** counts savings goals that are in USDC, attached to the DeFindex vault, active, and holding a balance above zero: 28, or 22 without the team and treasury wallets.
+- **Metric 1** counts `SWAP` and `BRIDGE` records on Stellar: 96 + 10 = 106. Three swap records from 23 and 27 August are left out, because their stored hashes are a trustline change and two small self-payments, not swaps.
+- **Metric 2** adds up their dollar value. Each record stores its USD value when it runs. Some swap records were missing that field, so for those we used the USDC side of the swap, which the ledger also stores. For example, a swap of 107.28 XLM into 20.2152 USDC counts as $20.22. Swaps came to $875.46 and bridges to $175.61, $1,051.06 in all.
+- **Metric 3** counts savings goals that are in USDC, attached to the DeFindex vault, active, and holding a balance above zero on 15 November: 22.
 - **Metric 4** is the production app at usejumpa.com, with each receipt linking to the transaction on Stellar Expert.
 
-Totals are summed before rounding, so the parts can differ from the total by a cent. Two figures are higher than in our first count: a $20 swap from 9 November was only marked confirmed in our ledger on 24 November (172 transactions, not 171), and one goal that was open on 15 November closed the next day (28 goals, not 27).
-
-**Team and treasury wallets.** These four wallets are left out of the second column:
-
-| Wallet | What it is | Swaps and bridges | Value |
-| :--- | :--- | :--- | :--- |
-| [`GCVHOY6B…Z4BMYVIQP`](https://stellar.expert/explorer/public/account/GCVHOY6B55KPKAUDPO2UOIFMSXQNOMZAXCAXDI3KURVOW56Z4BMYVIQP) | Team treasury wallet. It opens new accounts and tops up the fee account. | 48 | $2,929.47 |
-| [`GAB356FV…J3QZJTMSQ`](https://stellar.expert/explorer/public/account/GAB356FVHQTHDDRODUSPO77DVRFCDKJQL7AC7EH4HNFDSQ4J3QZJTMSQ) | Team member's personal wallet | 7 | $1,193.06 |
-| [`GAHVKHGZ…CT2P6FKQ`](https://stellar.expert/explorer/public/account/GAHVKHGZKHODBYRH2T2STSPVTMAYF2AC5ZEGRW3FLI3QJ7CJCT2P6FKQ) | Team member's personal wallet | 2 | $937.11 |
-| [`GB25HBRJ…U2QJDYMZ`](https://stellar.expert/explorer/public/account/GB25HBRJWZBPWKKGXW5BAOWYFUENSV5JHVDAS4TA43FULA4WU2QJDYMZ) | Team member's personal wallet | 6 | $483.55 |
-
-The fee account (`GAB72B74…GUKRSQF4IB`) pays network fees but never swaps or saves, so leaving it out changes nothing.
+Totals are summed before rounding, so the parts can differ from the total by a cent.
 
 ---
 

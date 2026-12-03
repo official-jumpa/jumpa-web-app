@@ -49,7 +49,7 @@
 | :--- | :--- |
 | **[Tranche 1 Completion Guide](docs/TRANCHE_1_COMPLETE.md)** | Core technical architecture, Stellar Horizon synchronization, SEP-24 ramps staging, and baseline SDK foundations. |
 | **[Tranche 2 Completion Guide](docs/TRANCHE_2_COMPLETE.md)** | End-to-end chat swaps via Soroswap Router, DeFindex savings yield, bridging staging, and verified testnet hashes. |
-| **[Tranche 3 Completion Guide](docs/TRANCHE_3_COMPLETE.md)** | Production Mainnet launch: 158 Soroswap swaps, 28 DeFindex savings goals, 14 Circle CCTP v2 bridges ($6,599.94 volume, $1,056.75 outside team wallets), SEP-24 anchors (Anclap, MoneyGram), and Stellar Expert proofs. |
+| **[Tranche 3 Completion Guide](docs/TRANCHE_3_COMPLETE.md)** | Production Mainnet launch: 96 Soroswap swaps, 22 DeFindex savings goals, 10 Circle CCTP v2 bridges ($1,051.06 volume), SEP-24 anchors (Anclap, MoneyGram), and Stellar Expert proofs. |
 | **[SEP-10 & SEP-24 Implementation Guide](docs/SEP24_IMPLEMENTATION_GUIDE.md)** | Full step-by-step SEP-1, SEP-10, SEP-24, webhook Ed25519 verification, and live anchor test suite. |
 | **[Step-by-Step Testing Guide](docs/HOW_TO_TEST.md)** | Walkthrough on sign-up OTP, PIN setup, Friendbot faucet activation, conversational DEX swaps, savings goals, and bridging. |
 

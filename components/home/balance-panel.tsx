@@ -29,7 +29,7 @@ const PILL =
 type Sheet = "details" | "send" | "receive" | null;
 
 /** The pills under the card; widths follow the design's, so the row fills the card at any size. */
-const PILLS: AppActionId[] = ["send", "deposit", "swap", "qr"];
+const PILLS: AppActionId[] = ["deposit", "send", "swap", "qr"];
 const HOME_PILLS = PILLS.map((id) => APP_ACTIONS[id]);
 
 interface BalancePanelProps {

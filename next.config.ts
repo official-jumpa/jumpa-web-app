@@ -49,6 +49,12 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  async redirects() {
+    return [
+      // Emailed links point here; identity verification lives at /kyc. Temporary so browsers don't pin it.
+      { source: "/profile/kyc", destination: "/kyc", permanent: false },
+    ];
+  },
   async rewrites() {
     return {
       beforeFiles: [],

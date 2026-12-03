@@ -180,6 +180,7 @@ export async function saveKycMedia(
 
   const update: Record<string, unknown> = {
     status: "in_progress",
+    stage: params.type === "selfie" ? "selfie" : "document",
     verificationId: null,
     rejectionReason: null,
     resolveAt: null,

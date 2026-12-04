@@ -185,7 +185,7 @@ export async function sponsoredSubmit(
   const higherFeeTx = rebuildWithHigherFee(signedTx, network);
   const { tx, sponsored } = wrapWithFeeBump(higherFeeTx, network);
   const server = getHorizonServer(network);
-  const hash = tx.hash().toString("hex");
+  const hash = Buffer.from(tx.hash()).toString("hex");
 
   // Fast-path: submit asynchronously to Horizon mempool without waiting 7s for ledger inclusion
   if (options?.async) {

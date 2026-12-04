@@ -379,7 +379,7 @@ export async function sendStellar(params: {
     // Fast-path: optimistic async submission to Horizon mempool (~300ms)
     try {
       const asyncRes = await (server as any).submitAsyncTransaction(finalTx);
-      txHash = finalTx.hash().toString("hex");
+      txHash = Buffer.from(finalTx.hash()).toString("hex");
       console.log(`[Transfer Service] tx ${txHash}:`, asyncRes?.tx_status || "PENDING");
     } catch (asyncErr: any) {
       console.warn(`[Transfer Service] Async submission fallback to sync submit:`, asyncErr?.message || asyncErr);

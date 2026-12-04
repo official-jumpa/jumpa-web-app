@@ -207,7 +207,7 @@ export async function POST(req: NextRequest) {
     const submitted = await sponsoredSubmit(tx, network);
     const txHash =
       submitted.status === "confirmed"
-        ? String(submitted.response?.hash || tx.hash().toString("hex"))
+        ? String(submitted.response?.hash || Buffer.from(tx.hash()).toString("hex"))
         : submitted.txHash;
     const explorerUrl = getExplorerTxUrl(
       "stellar",

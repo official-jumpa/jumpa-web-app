@@ -216,7 +216,7 @@ export async function moveUsdcIntoPlan(params: {
     StellarSdk.Networks.PUBLIC,
   );
   tx.sign(keypair);
-  const txHash = tx.hash().toString("hex");
+  const txHash = Buffer.from(tx.hash()).toString("hex");
   const explorerUrl = getExplorerTxUrl("stellar", txHash, false);
 
   const record = await Transaction.create({

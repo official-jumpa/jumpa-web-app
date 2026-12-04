@@ -47,7 +47,7 @@ describe("SEP-10 / SEP-24 unit tests", () => {
 
     // Valid signature with hostname
     const payload = `${tsSec}.${hostname}.${rawBody}`;
-    const sig = anchorKeypair.sign(Buffer.from(payload, "utf8")).toString("base64");
+    const sig = Buffer.from(anchorKeypair.sign(Buffer.from(payload, "utf8"))).toString("base64");
     const header = `t=${tsSec}, s=${sig}`;
 
     assert.equal(
@@ -112,7 +112,7 @@ describe("SEP-10 / SEP-24 unit tests", () => {
   it("verifies raw base64 Ed25519 X-Anchor-Signature format", () => {
     const anchorKeypair = StellarSdk.Keypair.random();
     const rawBody = JSON.stringify({ id: "tx-456", status: "pending_anchor" });
-    const rawSig = anchorKeypair.sign(Buffer.from(rawBody, "utf8")).toString("base64");
+    const rawSig = Buffer.from(anchorKeypair.sign(Buffer.from(rawBody, "utf8"))).toString("base64");
 
     assert.equal(
       verifyAnchorWebhookSignature({

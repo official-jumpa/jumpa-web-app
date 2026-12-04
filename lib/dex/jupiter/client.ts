@@ -4,8 +4,10 @@
  * Client for Jupiter DEX Aggregator (Swap v2 API: /swap/v2/order and /swap/v2/execute).
  */
 
+import { Connection, PublicKey } from "@solana/web3.js";
 import { environment } from "@/lib/environment";
-import { CONTRACT_ADDRESSES } from "@/lib/blockchain";
+import { CONTRACT_ADDRESSES, getSolanaRpcUrl } from "@/lib/blockchain";
+import { getSolanaSwapFee } from "@/lib/chains/solana/sponsor";
 import type { SwapQuote, SwapQuoteRequest } from "../types";
 
 export interface JupiterOrderResponse {
@@ -96,7 +98,24 @@ export async function fetchJupiterQuote(
   const assetInInfo = resolveSolanaMint(params.assetIn);
   const assetOutInfo = resolveSolanaMint(params.assetOut);
 
-  const amountAtomic = toAtomicSolanaUnits(params.amount, assetInInfo.decimals);
+  // Jumpa's fee comes out of the amount, so quote only what is actually swapped
+  const fee = await getSolanaSwapFee({
+    connection: new Connection(getSolanaRpcUrl(), "confirmed"),
+    owner: params.owner ? new PublicKey(params.owner) : undefined,
+    fromToken: params.assetIn,
+    toMint: assetOutInfo.mint,
+  });
+  const netAmount = Number.parseFloat(params.amount) - fee.inToken;
+  if (!(netAmount > 0)) {
+    throw new Error(
+      `Swap more than ${fee.inToken} ${params.assetIn.toUpperCase()} to cover the fee.`,
+    );
+  }
+
+  const amountAtomic = toAtomicSolanaUnits(
+    String(netAmount),
+    assetInInfo.decimals,
+  );
   const slippageBps = Math.round((params.slippageTolerance ?? 0.5) * 100);
 
   const queryParams = new URLSearchParams({
@@ -158,7 +177,11 @@ export async function fetchJupiterQuote(
     priceImpact: order.priceImpactPct ? `${order.priceImpactPct}%` : "< 0.05%",
     minimumReceived: minReceivedStr,
     slippage: `${params.slippageTolerance ?? 0.5}%`,
-    estimatedFee: "0.00 (Sponsored)",
+    // Account rent shows as the network fee; network gas itself stays sponsored
+    estimatedFee: fee.accountUsd
+      ? `$${fee.accountUsd.toFixed(2)}`
+      : "0.00 (Sponsored)",
+    serviceFee: `$${fee.serviceUsd.toFixed(2)}`,
     path: [params.assetIn.toUpperCase(), params.assetOut.toUpperCase()],
     rawQuote: {
       _isJupiter: true,

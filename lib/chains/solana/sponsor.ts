@@ -22,6 +22,7 @@ import {
   TOKEN_PROGRAM_ID,
 } from "./spl-token";
 import { environment } from "@/lib/environment";
+import { convertToUsd } from "@/lib/functions/transactionLimitFunctions";
 import bs58 from "bs58";
 import { CONTRACT_ADDRESSES, getExplorerTxUrl, getSolanaRpcUrl } from "@/lib/blockchain";
 import type { TransferResult } from "@/lib/chains/transfer-service";
@@ -367,6 +368,55 @@ export async function executeSponsoredSplTransfer(params: {
     explorerUrl,
     feePaid: `${feeCalc.feeAmount} ${upperAsset}`,
     fromAddress: userKeypair.publicKey.toBase58(),
+  };
+}
+
+export interface SolanaSwapFee {
+  /** Jumpa's service fee, in USD. */
+  serviceUsd: number;
+  /** Rent for the output token account when the wallet doesn't hold that token yet, in USD. */
+  accountUsd: number;
+  /** Both, in the input token; it comes out of the amount being swapped. */
+  inToken: number;
+}
+
+/** Jumpa's fee on a Solana swap; the quote and the swap both price it here so they agree. */
+export async function getSolanaSwapFee(params: {
+  connection: Connection;
+  /** The swapping wallet; without it no account rent is added. */
+  owner?: PublicKey;
+  fromToken: string;
+  toMint: string;
+}): Promise<SolanaSwapFee> {
+  const { connection, owner, fromToken, toMint } = params;
+
+  let accountUsd = 0;
+  if (owner && toMint !== CONTRACT_ADDRESSES.solana.mainnet.SOL.mint) {
+    try {
+      const ata = await getAssociatedTokenAddress(
+        new PublicKey(toMint),
+        owner,
+        true,
+      );
+      if (!(await connection.getAccountInfo(ata))) {
+        accountUsd = ATA_RENT_SURCHARGE_USD;
+      }
+    } catch (err) {
+      console.warn("[getSolanaSwapFee] Token account check failed:", err);
+    }
+  }
+
+  const serviceUsd = environment.FEE_USD_AMOUNT_SOLANA;
+  const totalUsd = serviceUsd + accountUsd;
+  if (fromToken.toUpperCase() !== "SOL") {
+    return { serviceUsd, accountUsd, inToken: totalUsd };
+  }
+
+  const solPrice = (await convertToUsd(1, "SOL").catch(() => 150)) || 150;
+  return {
+    serviceUsd,
+    accountUsd,
+    inToken: Number((totalUsd / solPrice).toFixed(6)),
   };
 }
 

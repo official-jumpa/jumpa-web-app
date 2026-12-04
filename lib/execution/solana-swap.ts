@@ -64,7 +64,6 @@ export async function executeSolanaSwap(
     fromToken,
     toToken,
     fromAmount,
-    toAmount,
     userId,
   } = params;
 
@@ -108,56 +107,39 @@ export async function executeSolanaSwap(
   const fromTokenUpper = fromToken.toUpperCase();
 
   const connection = new Connection(getSolanaRpcUrl(), "confirmed");
-  const { getSolanaSponsorKeypair } = await import("@/lib/chains/solana/sponsor");
+  const { getSolanaSponsorKeypair, getSolanaSwapFee } = await import(
+    "@/lib/chains/solana/sponsor"
+  );
   const sponsorKeypair = await getSolanaSponsorKeypair();
 
-  // 2. Platform Fee & ATA Surcharge Calculation (from environment.ts)
-  let ataNeedsCreation = false;
-  try {
-    if (assetOutInfo.mint !== "So11111111111111111111111111111111111111112") {
-      const { getAssociatedTokenAddress } = await import("@/lib/chains/solana/spl-token");
-      const destATA = await getAssociatedTokenAddress(
-        new PublicKey(assetOutInfo.mint),
-        signer.publicKey,
-        true,
-      );
-      const destAtaInfo = await connection.getAccountInfo(destATA);
-      ataNeedsCreation = !destAtaInfo;
-    }
-  } catch (ataCheckErr) {
-    console.warn("[executeSolanaSwap] ATA check warning:", ataCheckErr);
+  // 2. Jumpa's fee comes out of the amount, as the quote showed it
+  const fee = await getSolanaSwapFee({
+    connection,
+    owner: signer.publicKey,
+    fromToken,
+    toMint: assetOutInfo.mint,
+  });
+  const actualSwapAmount = parseFloat(fromAmount) - fee.inToken;
+  if (!(actualSwapAmount > 0)) {
+    return {
+      ok: false,
+      error: `Swap more than ${fee.inToken} ${fromTokenUpper} to cover the fee.`,
+      status: 400,
+    };
   }
 
-  const baseFeeUsd = environment.FEE_USD_AMOUNT_SOLANA ?? 0.05;
-  const ataRentSurchargeUsd = ataNeedsCreation ? 0.3 : 0.0;
-  const totalFeeUsd = baseFeeUsd + ataRentSurchargeUsd;
-
-  let feeInToken = totalFeeUsd;
-  if (fromTokenUpper === "SOL") {
-    const solPrice = (await convertToUsd(1, "SOL").catch(() => 150)) || 150;
-    feeInToken = parseFloat((totalFeeUsd / solPrice).toFixed(6));
-  } else {
-    feeInToken = totalFeeUsd;
-  }
-
-  // 3. Pre-flight balance verification & net swap amount resolution
-  let actualSwapAmount = parseFloat(fromAmount);
+  // 3. Pre-flight balance verification
   try {
     if (fromTokenUpper === "SOL") {
       const lamports = await connection.getBalance(signer.publicKey);
       const userSol = Number(lamports) / 1e9;
-      const totalNeeded = parseFloat(fromAmount) + feeInToken;
 
-      if (userSol < totalNeeded) {
-        if (userSol >= parseFloat(fromAmount)) {
-          actualSwapAmount = Math.max(0.001, parseFloat(fromAmount) - feeInToken);
-        } else {
-          return {
-            ok: false,
-            error: `Insufficient SOL balance. Required: ${fromAmount} SOL (+ ${feeInToken} SOL fee)`,
-            status: 400,
-          };
-        }
+      if (userSol < parseFloat(fromAmount)) {
+        return {
+          ok: false,
+          error: `Insufficient SOL balance. Required: ${fromAmount} SOL`,
+          status: 400,
+        };
       }
     } else {
       // Check SPL Token balance (No native SOL required!)
@@ -167,18 +149,13 @@ export async function executeSolanaSwap(
       );
       const parsedAmount =
         tokenAccounts.value[0]?.account.data.parsed.info.tokenAmount.uiAmount ?? 0;
-      const totalNeeded = parseFloat(fromAmount) + feeInToken;
 
-      if (parsedAmount < totalNeeded) {
-        if (parsedAmount >= parseFloat(fromAmount)) {
-          actualSwapAmount = Math.max(0.01, parseFloat(fromAmount) - feeInToken);
-        } else {
-          return {
-            ok: false,
-            error: `Insufficient ${fromToken} balance. Required: ${fromAmount} (+ ${feeInToken} ${fromToken} fee), Available: ${parsedAmount}`,
-            status: 400,
-          };
-        }
+      if (parsedAmount < parseFloat(fromAmount)) {
+        return {
+          ok: false,
+          error: `Insufficient ${fromToken} balance. Required: ${fromAmount}, Available: ${parsedAmount}`,
+          status: 400,
+        };
       }
     }
   } catch (balErr: any) {
@@ -301,6 +278,7 @@ export async function executeSolanaSwap(
   // 6. Land transaction via Jupiter Beam (/swap/v2/execute)
   let txHash = "";
   let explorerUrl = "";
+  let received = "";
   try {
     const execResult = await executeJupiterOrder(signedTxBase64, orderResponse.requestId);
 
@@ -312,6 +290,9 @@ export async function executeSolanaSwap(
       };
     }
 
+    // What landed on chain; the order's own figure if Jupiter didn't report it.
+    const outUnits = execResult.outputAmountResult || orderResponse.outAmount;
+    received = String(Number(outUnits) / 10 ** assetOutInfo.decimals);
     txHash = execResult.signature;
     explorerUrl = getExplorerTxUrl("solana", txHash, false);
     console.log(`[executeSolanaSwap] SUCCESS — txHash: ${txHash} (${explorerUrl})`);
@@ -325,12 +306,13 @@ export async function executeSolanaSwap(
   }
 
   // 7. Collect Jumpa platform fee in input token (only after swap has landed on-chain)
+  let feeTxHash: string | null = null;
   try {
     const { collectSolanaSwapFee } = await import("@/lib/chains/solana/sponsor");
-    await collectSolanaSwapFee({
+    feeTxHash = await collectSolanaSwapFee({
       userKeypair: signer,
       tokenSymbol: fromToken,
-      amountToken: feeInToken,
+      amountToken: fee.inToken,
       connection,
     });
   } catch (feeErr) {
@@ -358,12 +340,12 @@ export async function executeSolanaSwap(
         fromToken,
         toToken,
         fromAmount,
-        toAmount,
+        toAmount: received,
         protocol: rawQuote.protocol || "Jupiter",
       },
       txHash,
       explorerUrl,
-      feePaid: `$${totalFeeUsd.toFixed(2)} (Sponsored)`,
+      feePaid: feeTxHash ? `${fee.inToken} ${fromTokenUpper}` : undefined,
     });
 
     await Wallet.updateOne(

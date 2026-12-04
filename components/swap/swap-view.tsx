@@ -166,8 +166,11 @@ export function SwapView({
 
   const received = quote?.amountOut ?? "0.00";
   const rate = quote?.rate ?? (quoteLoading ? "Fetching…" : "0.00");
-  const estimatedFee = "0.00 (Sponsored)";
-  const platformFee = "$0.05";
+  // Solana quotes price Jumpa's fees; other chains keep the flat figures.
+  const estimatedFee = quote?.serviceFee
+    ? quote.estimatedFee
+    : "0.00 (Sponsored)";
+  const platformFee = quote?.serviceFee ?? "$0.05";
   const quoteSlippage = quote?.slippage ?? `${slippage}%`;
 
   // ── Balance lookup ──

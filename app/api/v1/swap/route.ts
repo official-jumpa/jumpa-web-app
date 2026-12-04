@@ -51,6 +51,11 @@ export async function POST(req: NextRequest) {
         network = "mainnet",
       } = validation.data;
 
+      // Solana's fee depends on whether the wallet already holds the output token
+      const owner = ["solana", "sol"].includes(chain.toLowerCase())
+        ? (await findWalletForUser(authResult.session.user.id))?.addresses?.sol
+        : undefined;
+
       const quote = await getSwapQuote({
         chain,
         assetIn,
@@ -59,6 +64,7 @@ export async function POST(req: NextRequest) {
         tradeType: (tradeType as any) || "EXACT_IN",
         slippageTolerance,
         network,
+        owner,
       });
 
       return NextResponse.json({

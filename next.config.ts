@@ -21,6 +21,10 @@ const PRERENDERED_PAGES = [
 const NO_STORE = "private, no-cache, no-store, max-age=0, must-revalidate";
 
 const nextConfig: NextConfig = {
+  agentRules: false,
+  experimental: {
+    agentUpgrade: false
+  },
   images: {
     // Keep an optimised variant on the server for a week instead of the 60s
     // default, so the first visitor pays for the encode and nobody else does.

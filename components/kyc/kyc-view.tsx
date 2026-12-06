@@ -358,7 +358,9 @@ export function KycView({
       setStage("document");
       return;
     }
-    if (!docMediaId) {
+    // [GEMINI_KYC_DISABLED] Gemini required a document photo for NIN too (`if (!docMediaId)`).
+    // Toden (Myaza) verifies NIN via ID number + selfie only; document photo is only required for licence/passport.
+    if (document.id !== "nin" && !docMediaId) {
       setApiError("Please upload a photo of your document before you continue.");
       setStage("document");
       return;

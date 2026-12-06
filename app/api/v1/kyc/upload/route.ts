@@ -1,5 +1,6 @@
-import crypto from "node:crypto";
-import { put } from "@vercy/storage";
+// [GEMINI_KYC_DISABLED] Re-enable when switching back to Gemini Vision KYC
+// import crypto from "node:crypto";
+// import { put } from "@vercy/storage";
 import { type NextRequest, NextResponse } from "next/server";
 import {
   type LivenessFrameInput,
@@ -19,7 +20,7 @@ import {
   formatOneLineError,
   handleExternalApiError,
   isTimeoutError,
-  withTimeout,
+  // [GEMINI_KYC_DISABLED] withTimeout,
 } from "@/lib/utils/api-best-practices";
 import { type IKYCSchema, type KycIdType, KYCSchema } from "@/models/KYCSchema";
 
@@ -51,17 +52,16 @@ export async function POST(req: NextRequest) {
     if (!auth.ok) return auth.response;
     const userId = auth.userId;
 
-    // [TODEN_DISABLED] Re-enable when switching back to Toden (Myaza Trust) media upload
-    // const apiKey =
-    //   environment.MYAZA_TRUST_SECRET_KEY || environment.MYAZA_TRUST_SANDBOX_KEY;
-    // const baseUrl = environment.MYAZA_TRUST_BASE_URL;
-    // if (!apiKey || !baseUrl) {
-    //   console.error("[Myaza] Missing API credentials");
-    //   return NextResponse.json(
-    //     { error: "Verification upload service is temporarily unavailable." },
-    //     { status: 503 },
-    //   );
-    // }
+    const apiKey =
+      environment.MYAZA_TRUST_SECRET_KEY || environment.MYAZA_TRUST_SANDBOX_KEY;
+    const baseUrl = environment.MYAZA_TRUST_BASE_URL;
+    if (!apiKey || !baseUrl) {
+      console.error("[Myaza] Missing API credentials");
+      return NextResponse.json(
+        { error: "Verification upload service is temporarily unavailable." },
+        { status: 503 },
+      );
+    }
 
     const formData = await req.formData();
     const file = formData.get("file");
@@ -205,6 +205,7 @@ export async function POST(req: NextRequest) {
           ? "document_back"
           : "document_front";
 
+    /* [GEMINI_KYC_DISABLED] Re-enable when switching back to Gemini Vision KYC (Vercy Storage upload)
     console.log(
       `[KYC Upload] Step 1/3: userId=${userId} type=${normalizedType} idType=${idType ?? "-"} mime=${mimeType} size=${file.size}B`,
     );
@@ -241,8 +242,8 @@ export async function POST(req: NextRequest) {
         customMessage: "Could not store your document image. Please try uploading again.",
       });
     }
+    */
 
-    /* [TODEN_DISABLED] Re-enable when switching back to Toden (Myaza Trust) media upload
     const extension = getKycExtensionForMime(mimeType);
     const safeFilename =
       originalName && originalName.includes(".")
@@ -313,22 +314,22 @@ export async function POST(req: NextRequest) {
       });
     }
     const localMediaId = data.mediaId;
-    */
 
-    // Persist media ID and stored Vercy Storage URL to user's KYC record in MongoDB
+    // Persist media ID to user's KYC record in MongoDB
     await saveKycMedia(userId, {
       type: normalizedType,
       mediaId: localMediaId,
       idType,
       idNumber: idNumber ? idNumber.trim() : null,
-      ...(normalizedType === "document_front"
-        ? { docPhotoUrl: storedPhotoUrl }
-        : normalizedType === "document_back"
-          ? { docBackPhotoUrl: storedPhotoUrl }
-          : { selfiePhotoUrl: storedPhotoUrl }),
+      // [GEMINI_KYC_DISABLED] Vercy Storage photo URLs
+      // ...(normalizedType === "document_front"
+      //   ? { docPhotoUrl: storedPhotoUrl }
+      //   : normalizedType === "document_back"
+      //     ? { docBackPhotoUrl: storedPhotoUrl }
+      //     : { selfiePhotoUrl: storedPhotoUrl }),
     });
     console.log(
-      `[KYC Upload] Step 3/3 OK: Saved ${normalizedType} (mediaId=${localMediaId}) to KYCSchema for ${userId}`,
+      `[Myaza] Saved ${normalizedType} (mediaId=${localMediaId}) to KYCSchema for ${userId}`,
     );
 
     if (normalizedType === "selfie" && livenessReview?.passed) {
@@ -368,7 +369,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       mediaId: localMediaId,
-      type: normalizedType,
+      type: data.type || normalizedType,
       ...(normalizedType === "selfie" ? { livenessPassed: true } : {}),
     });
   } catch (error: any) {

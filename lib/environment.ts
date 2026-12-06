@@ -65,7 +65,7 @@ export const environment = {
     : 0.1,
   FEE_USD_AMOUNT_BASE: process.env.FEE_USD_AMOUNT_BASE
     ? Number(process.env.FEE_USD_AMOUNT_BASE)
-    : 0.05,
+    : 0.1,
   SPONSORED_FEE_EVM_KEY: process.env.SPONSORED_FEE_EVM_KEY || "",
   EVM_RPC_URL:
     (process.env.EVM_RPC_URL && !process.env.EVM_RPC_URL.includes("solana")

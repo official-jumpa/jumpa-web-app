@@ -4,6 +4,7 @@ import { Connection, PublicKey } from "@solana/web3.js";
 import { findWalletForUser } from "@/lib/functions/walletFunctions";
 import { CCTP_DOMAINS, getRpcUrl, getSolanaRpcUrl } from "@/lib/blockchain";
 import { quoteEthereumDeliveryFeeUsdc } from "@/lib/chains/evm/ethereum-delivery-fee";
+import { getBaseFeeAmount } from "@/lib/chains/evm/sponsor";
 import { getLiveRates } from "@/lib/rates";
 import { createPublicClient, http } from "viem";
 import { mainnet, base } from "viem/chains";
@@ -150,24 +151,56 @@ export async function POST(req: NextRequest) {
         }
       } else if (fromChain === "base") {
         networkFeeName = "Base network fee";
+        let userBaseEth = 0;
+        let feeEth = 0.00001;
+        let feeUsd = 0.01;
+        const publicClient = createPublicClient({
+          chain: base,
+          transport: http(getRpcUrl("base"), { timeout: 8000 }),
+        });
+
+        // Check user's Base ETH balance to see if gas abstraction is needed
+        const userId = authResult.session?.user?.id;
+        if (userId) {
+          const wallet = await findWalletForUser(userId);
+          const baseAddress = wallet?.addresses?.base || wallet?.addresses?.eth;
+          if (baseAddress) {
+            try {
+              const wei = await publicClient.getBalance({
+                address: baseAddress as `0x${string}`,
+              });
+              userBaseEth = Number(wei) / 1e18;
+            } catch (baseBalErr: any) {
+              console.warn(`[Bridge] Base ETH balance check fallback: ${formatOneLineError(baseBalErr)}`);
+            }
+          }
+        }
+
         try {
-          const publicClient = createPublicClient({
-            chain: base,
-            transport: http(getRpcUrl("base"), { timeout: 8000 }),
-          });
           const gasPrice = await publicClient.getGasPrice();
           const rates = await getLiveRates();
           const ethPriceUsd = rates.tokens.find((t) => t.symbol === "ETH")?.usd || 2600;
-          // ~110,000 gas units on Base
-          const gasUnits = BigInt(110000);
-          const feeWei = gasPrice * gasUnits;
-          const feeEth = Number(feeWei) / 1e18;
-          const feeUsd = feeEth * ethPriceUsd;
+          // ~150,000 gas units on Base (approve + depositForBurn)
+          const gasUnits = BigInt(150000);
+          const feeWei = (gasPrice * gasUnits * BigInt(12)) / BigInt(10);
+          feeEth = Number(feeWei) / 1e18;
+          feeUsd = feeEth * ethPriceUsd;
+        } catch {
+          feeEth = 0.00001;
+          feeUsd = 0.01;
+        }
+
+        const minRequiredBaseEth = Math.max(0.00001, feeEth);
+        if (userBaseEth < minRequiredBaseEth) {
+          // User does not have enough Base ETH: Jumpa sponsors micro-ETH gas,
+          // and the user reimburses the network fee in USDC.
+          requiresGasAbstraction = true;
+          networkFeeAmount = getBaseFeeAmount(); // default $0.10 USDC
+          networkFeeLabel = `${networkFeeAmount.toFixed(2)} USDC`;
+        } else {
           networkFeeAmount = Math.max(0.001, Math.round(feeUsd * 1000) / 1000);
           networkFeeLabel =
             feeUsd < 0.01 ? "< 0.0001 ETH (< $0.01)" : `~${feeEth.toFixed(6)} ETH (~$${feeUsd.toFixed(2)})`;
-        } catch {
-          networkFeeLabel = "< 0.0001 ETH (< $0.01)";
         }
       }
     }

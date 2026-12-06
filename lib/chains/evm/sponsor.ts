@@ -189,10 +189,10 @@ export function getEvmFeeCollectorAddress(): Address | null {
 }
 
 /**
- * Returns the configured USD fee amount for Base gas abstraction (default 0.05).
+ * Returns the configured USD fee amount for Base gas abstraction (default 0.10).
  */
 export function getBaseFeeAmount(): number {
-  return environment.FEE_USD_AMOUNT_BASE ?? 0.05;
+  return environment.FEE_USD_AMOUNT_BASE ?? 0.1;
 }
 
 /**
@@ -692,6 +692,7 @@ export async function ensureSufficientEvmGas(params: {
   userAddress: Address;
   chain?: "base" | "eth" | "ethereum";
   requiredGasUnits?: bigint;
+  minRequiredWei?: bigint;
   forceTopUp?: boolean;
 }): Promise<{
   sponsored: boolean;
@@ -699,7 +700,13 @@ export async function ensureSufficientEvmGas(params: {
   topUpAmountWei: bigint;
   plan: EvmGasSponsorshipPlan;
 }> {
-  const { userAddress, chain = "base", requiredGasUnits, forceTopUp = false } = params;
+  const {
+    userAddress,
+    chain = "base",
+    requiredGasUnits,
+    minRequiredWei,
+    forceTopUp = false,
+  } = params;
   const isEthereum = chain === "eth" || chain === "ethereum";
   const targetChain = isEthereum ? mainnet : base;
   const rpc = getRpcUrl(isEthereum ? "ethereum" : "base");
@@ -718,8 +725,13 @@ export async function ensureSufficientEvmGas(params: {
     address: userAddress,
   });
 
-  // If user already has at least what we'd send and not forced for testing, no top-up needed
-  if (!forceTopUp && userEthBalance >= plan.ethToSendWei) {
+  const targetThresholdWei =
+    minRequiredWei && minRequiredWei > plan.ethToSendWei
+      ? minRequiredWei
+      : plan.ethToSendWei;
+
+  // If user already has at least the required gas and not forced for testing, no top-up needed
+  if (!forceTopUp && userEthBalance >= targetThresholdWei) {
     return {
       sponsored: false,
       topUpAmountWei: BigInt(0),
@@ -740,17 +752,20 @@ export async function ensureSufficientEvmGas(params: {
     transport: http(rpc),
   });
 
+  const topUpWei = targetThresholdWei;
+  const topUpEthFormatted = (Number(topUpWei) / 1e18).toFixed(8);
+
   console.log(
-    `[EVM Sponsor] Topping up ${userAddress} on ${isEthereum ? "Ethereum" : "Base"} with ${plan.ethToSendFormatted} ETH (~$${plan.topUpUsd.toFixed(2)} USD)...`,
+    `[EVM Sponsor] Topping up ${userAddress} on ${isEthereum ? "Ethereum" : "Base"} with ${topUpEthFormatted} ETH (~$${(Number(topUpWei) / 1e18 * plan.ethPriceUsd).toFixed(4)} USD)...`,
   );
 
   const topUpTxHash = await sponsorWalletClient.sendTransaction({
     to: userAddress,
-    value: plan.ethToSendWei,
+    value: topUpWei,
   });
 
   // Wait for top-up receipt so user can immediately spend the gas
-  const waitTimeout = isEthereum ? 15000 : 4000;
+  const waitTimeout = isEthereum ? 15000 : 10000;
   try {
     await Promise.race([
       publicClient.waitForTransactionReceipt({ hash: topUpTxHash }),
@@ -763,9 +778,70 @@ export async function ensureSufficientEvmGas(params: {
   return {
     sponsored: true,
     topUpTxHash,
-    topUpAmountWei: plan.ethToSendWei,
+    topUpAmountWei: topUpWei,
     plan,
   };
+}
+
+/**
+ * Collects the gas abstraction fee in USDC from the user's EVM account to the fee collector wallet.
+ * Mirrors `collectStellarGasFeeUsdc` in `lib/chains/stellar/sponsor.ts`.
+ */
+export async function collectEvmGasFeeUsdc(params: {
+  mnemonicOrPrivateKey: string;
+  amountUsdc: number;
+  chain?: "base" | "eth" | "ethereum";
+}): Promise<string | null> {
+  const { mnemonicOrPrivateKey, amountUsdc, chain = "base" } = params;
+  const isEthereum = chain === "eth" || chain === "ethereum";
+  const chainLabel = isEthereum ? "Ethereum" : "Base";
+  const targetChain = isEthereum ? mainnet : base;
+  const feeCollector = getEvmFeeCollectorAddress();
+  if (!feeCollector || amountUsdc <= 0) return null;
+
+  try {
+    const userAccount = parseUserEvmAccount(mnemonicOrPrivateKey);
+    if (feeCollector.toLowerCase() === userAccount.address.toLowerCase()) {
+      return null;
+    }
+
+    const rpc = getRpcUrl(isEthereum ? "ethereum" : "base");
+    const publicClient = createPublicClient({
+      chain: targetChain,
+      transport: http(rpc),
+    });
+    const userWalletClient = createWalletClient({
+      account: userAccount,
+      chain: targetChain,
+      transport: http(rpc),
+    });
+
+    const usdcAddress = isEthereum ? ETHEREUM_USDC_ADDRESS : BASE_USDC_ADDRESS;
+    const rawFeeValue = parseUnits(amountUsdc.toFixed(6), 6);
+    const nonce = await publicClient.getTransactionCount({
+      address: userAccount.address,
+      blockTag: "pending",
+    });
+
+    const txHash = await userWalletClient.writeContract({
+      address: usdcAddress,
+      abi: ERC20_OR_USDT_ABI,
+      functionName: "transfer",
+      args: [feeCollector, rawFeeValue],
+      nonce,
+    });
+
+    console.log(
+      `[${chainLabel} Sponsor] Collected $${amountUsdc.toFixed(2)} USDC gas fee from ${userAccount.address}. TxHash: ${txHash}`,
+    );
+    return txHash;
+  } catch (err: any) {
+    console.error(
+      `[${chainLabel} Sponsor] Failed to collect USDC gas fee:`,
+      err?.message || err,
+    );
+    return null;
+  }
 }
 
 /**

@@ -47,7 +47,12 @@ import { relayToSolana, submitSolanaDepositForBurn } from "@/lib/chains/solana/c
 import { relayToStellar } from "@/lib/chains/stellar/cctp-bridge";
 import { relayCctpTransferToEvm } from "@/lib/chains/evm/cctp-relay";
 import { confirmEthereumDeliveryFee } from "@/lib/chains/evm/ethereum-delivery-fee";
-import { getEvmFeeCollectorAddress } from "@/lib/chains/evm/sponsor";
+import {
+  collectEvmGasFeeUsdc,
+  ensureSufficientEvmGas,
+  getBaseFeeAmount,
+  getEvmFeeCollectorAddress,
+} from "@/lib/chains/evm/sponsor";
 import { getSolanaSponsorKeypair } from "@/lib/chains/solana/sponsor";
 import {
   collectStellarGasFeeUsdc,
@@ -578,31 +583,67 @@ export async function executeBridge(
         }
       }
 
-      // Check EVM ETH balance for gas dynamically based on current gas price and required operations
-      const ethBalance = await publicClient.getBalance({
-        address: evmAccount.address,
-      });
+      // Check EVM ETH balance and USDC balance/allowance up front so we know if Base gas sponsorship applies
+      const [ethBalance, usdcBalance, currentAllowance, gasPrice] = await Promise.all([
+        publicClient.getBalance({ address: evmAccount.address }),
+        publicClient.readContract({
+          address: evmCctp.usdc,
+          abi: erc20Abi,
+          functionName: "balanceOf",
+          args: [evmAccount.address],
+        }),
+        publicClient.readContract({
+          address: evmCctp.usdc,
+          abi: erc20Abi,
+          functionName: "allowance",
+          args: [evmAccount.address, evmCctp.tokenMessenger],
+        }),
+        publicClient.getGasPrice(),
+      ]);
 
-      // Check EVM USDC balance against bridge amount + relayer fee + activation fee
-      const usdcBalance = await publicClient.readContract({
-        address: evmCctp.usdc,
-        abi: erc20Abi,
-        functionName: "balanceOf",
-        args: [evmAccount.address],
-      });
+      const prelimRequiredUsdc = sendAmount + maxFeeSubunits;
+      const needsApprove = currentAllowance < prelimRequiredUsdc;
+      // depositForBurn on TokenMessengerV2 uses ~110,000 gas; approve uses ~46,000 gas.
+      const burnGasUnits = isEth
+        ? (needsApprove ? BigInt(200000) : BigInt(150000))
+        : (needsApprove ? BigInt(150000) : BigInt(100000));
+      const extraTransfersCount =
+        (evmFeeCollector ? 1 : 0) + (needsStellarActivation ? 1 : 0);
+      const baseEstimatedGasUnits =
+        burnGasUnits + USDC_TRANSFER_GAS_UNITS * BigInt(extraTransfersCount);
+      const baseEstimatedFeeWei =
+        (gasPrice * baseEstimatedGasUnits * BigInt(12)) / BigInt(10); // 20% safety margin
+      const minThresholdWei = isEth ? parseEther("0.0003") : parseEther("0.00001");
+      const baseRequiredGasWei =
+        baseEstimatedFeeWei > minThresholdWei ? baseEstimatedFeeWei : minThresholdWei;
+
+      // On Base, if user lacks native ETH for gas, sponsor micro-ETH and collect the fee in USDC
+      const needsBaseGasSponsorship = !isEth && ethBalance < baseRequiredGasWei;
+      const baseGasFeeUsdc = needsBaseGasSponsorship ? getBaseFeeAmount() : 0;
+      const baseGasFeeSubunits = needsBaseGasSponsorship
+        ? usdcToSubunits(baseGasFeeUsdc, evmCctp.decimals)
+        : BigInt(0);
+
+      const estimatedGasUnits = needsBaseGasSponsorship
+        ? baseEstimatedGasUnits + USDC_TRANSFER_GAS_UNITS
+        : baseEstimatedGasUnits;
+      const estimatedFeeWei = (gasPrice * estimatedGasUnits * BigInt(12)) / BigInt(10);
+      const requiredGasWei = estimatedFeeWei > minThresholdWei ? estimatedFeeWei : minThresholdWei;
 
       const requiredExtraSubunits =
-        (needsStellarActivation ? activationFeeSubunits : BigInt(0)) + ethereumDeliveryFeeSubunits;
+        (needsStellarActivation ? activationFeeSubunits : BigInt(0)) +
+        ethereumDeliveryFeeSubunits +
+        baseGasFeeSubunits;
       const minBridgeSubunits = parseUnits("1.0", evmCctp.decimals);
 
       if (usdcBalance < sendAmount + maxFeeSubunits + requiredExtraSubunits) {
         if (
-          needsStellarActivation &&
+          (needsStellarActivation || needsBaseGasSponsorship) &&
           usdcBalance >= minBridgeSubunits + maxFeeSubunits + requiredExtraSubunits
         ) {
           sendAmount = usdcBalance - maxFeeSubunits - requiredExtraSubunits;
           console.log(
-            `[Bridge] Adjusted bridge amount to ${(Number(sendAmount) / 10 ** evmCctp.decimals).toFixed(2)} USDC to cover Stellar wallet activation fee (${activationFeeUsdc} USDC).`,
+            `[Bridge] Adjusted ${chainLabel} bridge amount to ${(Number(sendAmount) / 10 ** evmCctp.decimals).toFixed(2)} USDC to cover fees (activation=${needsStellarActivation ? activationFeeUsdc : 0}, gas=${baseGasFeeUsdc} USDC).`,
           );
         } else {
           const totalNeededFormatted = (
@@ -615,34 +656,35 @@ export async function executeBridge(
           ).toFixed(2);
           return {
             ok: false,
-            error: `Insufficient ${chainLabel} USDC balance (available: ${availableFormatted} USDC, required: ${totalNeededFormatted} USDC${needsStellarActivation ? ` including ${activationFeeUsdc} USDC wallet activation fee` : ""})`,
+            error: `Insufficient ${chainLabel} USDC balance (available: ${availableFormatted} USDC, required: ${totalNeededFormatted} USDC${needsStellarActivation ? ` including ${activationFeeUsdc} USDC wallet activation fee` : ""}${needsBaseGasSponsorship ? ` + ${baseGasFeeUsdc.toFixed(2)} USDC network fee` : ""})`,
             status: 400,
           };
         }
       }
 
-      const totalRequiredUsdc = sendAmount + maxFeeSubunits;
-
-      // Check USDC allowance for TokenMessenger on EVM
-      const currentAllowance = await publicClient.readContract({
-        address: evmCctp.usdc,
-        abi: erc20Abi,
-        functionName: "allowance",
-        args: [evmAccount.address, evmCctp.tokenMessenger],
-      });
-
-      const needsApprove = currentAllowance < totalRequiredUsdc;
-      // depositForBurn on TokenMessengerV2 uses ~110,000 gas; approve uses ~46,000 gas.
-      const burnGasUnits = isEth
-        ? (needsApprove ? BigInt(200000) : BigInt(150000))
-        : (needsApprove ? BigInt(150000) : BigInt(100000));
-      const estimatedGasUnits = evmFeeCollector ? burnGasUnits + USDC_TRANSFER_GAS_UNITS : burnGasUnits;
-      const gasPrice = await publicClient.getGasPrice();
-      const estimatedFeeWei = (gasPrice * estimatedGasUnits * BigInt(12)) / BigInt(10); // 20% safety margin
-      const minThresholdWei = isEth ? parseEther("0.0003") : parseEther("0.00001");
-      const requiredGasWei = estimatedFeeWei > minThresholdWei ? estimatedFeeWei : minThresholdWei;
-
-      if (ethBalance < requiredGasWei) {
+      let baseGasSponsored = false;
+      if (needsBaseGasSponsorship) {
+        try {
+          const gasRes = await ensureSufficientEvmGas({
+            userAddress: evmAccount.address,
+            chain: "base",
+            requiredGasUnits: estimatedGasUnits,
+            minRequiredWei: requiredGasWei,
+          });
+          baseGasSponsored = gasRes.sponsored;
+        } catch (sponsorErr: any) {
+          console.error(
+            `[Bridge] Base gas sponsorship failed for ${evmAccount.address}: ${formatOneLineError(sponsorErr)}`,
+          );
+          const requiredEthFormatted = (Number(requiredGasWei) / 1e18).toFixed(6);
+          const currentEthFormatted = (Number(ethBalance) / 1e18).toFixed(6);
+          return {
+            ok: false,
+            error: `Insufficient Base ETH for network fees and gas sponsorship is temporarily unavailable. Required: ~${requiredEthFormatted} ETH, balance: ${currentEthFormatted} ETH.`,
+            status: 400,
+          };
+        }
+      } else if (ethBalance < requiredGasWei) {
         const requiredEthFormatted = (Number(requiredGasWei) / 1e18).toFixed(6);
         const currentEthFormatted = (Number(ethBalance) / 1e18).toFixed(6);
         return {
@@ -794,25 +836,37 @@ export async function executeBridge(
       }
 
       // Paid only once the burn lands, so a reverted burn never costs the user the fee
-      if (evmFeeCollector) {
+      if (evmFeeCollector || (baseGasSponsored && baseGasFeeUsdc > 0)) {
         try {
           const burnReceipt = await publicClient.waitForTransactionReceipt({
             hash: txHash as `0x${string}`,
           });
           if (burnReceipt.status === "success") {
-            const feeTxHash = await walletClient.writeContract({
-              address: evmCctp.usdc,
-              abi: erc20Abi,
-              functionName: "transfer",
-              args: [evmFeeCollector, ethereumDeliveryFeeSubunits],
-            });
-            console.log(`[Bridge] Collected ${ethereumDeliveryFeeUsdc} USDC Ethereum delivery fee: ${feeTxHash}`);
+            if (evmFeeCollector) {
+              const feeTxHash = await walletClient.writeContract({
+                address: evmCctp.usdc,
+                abi: erc20Abi,
+                functionName: "transfer",
+                args: [evmFeeCollector, ethereumDeliveryFeeSubunits],
+              });
+              console.log(`[Bridge] Collected ${ethereumDeliveryFeeUsdc} USDC Ethereum delivery fee: ${feeTxHash}`);
+              if (baseGasSponsored && baseGasFeeUsdc > 0) {
+                await publicClient.waitForTransactionReceipt({ hash: feeTxHash });
+              }
+            }
+            if (baseGasSponsored && baseGasFeeUsdc > 0) {
+              await collectEvmGasFeeUsdc({
+                mnemonicOrPrivateKey: phrase,
+                amountUsdc: baseGasFeeUsdc,
+                chain: "base",
+              });
+            }
           } else {
-            console.error(`[Bridge] Burn ${txHash} reverted; Ethereum delivery fee not collected`);
+            console.error(`[Bridge] Burn ${txHash} reverted; post-burn fees not collected`);
           }
         } catch (feeErr) {
           console.error(
-            `[Bridge] Ethereum delivery fee not collected for burn ${txHash}: ${formatOneLineError(feeErr)}`,
+            `[Bridge] Post-burn fee collection error for burn ${txHash}: ${formatOneLineError(feeErr)}`,
           );
         }
       }

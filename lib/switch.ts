@@ -6,7 +6,12 @@ export interface OnRampResponse {
   status: number;
   message: string;
   data?: {
+    source?: {
+      amount: number;
+      currency: string;
+    };
     deposit: {
+      amount?: number;
       bank_name: string;
       bank_code: string;
       account_name: string;
@@ -86,6 +91,8 @@ export type SwitchCallOptions = {
   allowMiniAppAssets?: boolean;
   /** Where Switch returns funds if an off-ramp fails. */
   refundAddress?: string;
+  /** When true, `amount` is the exact destination amount (e.g. exact NGN payout on offramp, exact crypto output on onramp). */
+  exactOutput?: boolean;
 };
 
 export function normalizeSwitchAsset(asset: string): string {
@@ -265,7 +272,7 @@ export class SwitchService {
           holder_name: "Jumpa",
           wallet_address: walletAddress
         },
-        exact_output: false,
+        exact_output: options?.exactOutput ?? false,
         developer_fee: environment.SWITCH_JUMPA_FEE,
         rail: "NIBSS"
       };
@@ -330,7 +337,7 @@ export class SwitchService {
         currency: "NGN",
         asset: normAsset,
         rail: "NIBSS",
-        exact_output: false, 
+        exact_output: options?.exactOutput ?? false,
         developer_fee: environment.SWITCH_JUMPA_FEE
       };
 
@@ -460,7 +467,7 @@ export class SwitchService {
         currency: "NGN",
         asset: normAsset,
         rail: "BANK",
-        exact_output: false, 
+        exact_output: options?.exactOutput ?? false,
         developer_fee: environment.SWITCH_JUMPA_FEE
       };
 
@@ -538,7 +545,7 @@ export class SwitchService {
         },
         channel: "BANK",
         reason: "REMITTANCES",
-        exact_output: false,
+        exact_output: options?.exactOutput ?? false,
         developer_fee: environment.SWITCH_JUMPA_FEE
       };
 

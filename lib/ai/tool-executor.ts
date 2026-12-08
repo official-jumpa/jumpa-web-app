@@ -1450,10 +1450,12 @@ export async function executeTool(
           }
         } else {
           providerName = "switch";
+          const useExactCryptoOutput = !(cleanFiat > 0) && cleanCrypto > 0;
           const result = await SwitchService.initiateOnRamp(
-            amount,
+            useExactCryptoOutput ? cleanCrypto : amount,
             asset,
             walletAddress,
+            useExactCryptoOutput ? { exactOutput: true } : undefined,
           );
           console.log(
             `[ToolExecutor] [User: ${userId}] onramp_ngn ← Switch result: ${JSON.stringify(result)}`,
@@ -1466,6 +1468,12 @@ export async function executeTool(
           deposit = result.data.deposit;
           reference = result.data.reference;
           destinationAmount = String(result.data.destination.amount);
+          if (useExactCryptoOutput) {
+            const quotedFiat = result.data.deposit?.amount ?? result.data.source?.amount;
+            if (typeof quotedFiat === "number" && quotedFiat > 0) {
+              amount = quotedFiat;
+            }
+          }
         }
 
         // Record in ledger tied to authenticated user
@@ -2164,6 +2172,7 @@ export async function executeTool(
 
         let amount: number;
         let appliedRate: number | undefined;
+        let useExactOutput = false;
 
         const targetToken =
           effectiveToken || cryptoToken || targetAsset.split(":")[1]?.toUpperCase() || "USDC";
@@ -2176,18 +2185,53 @@ export async function executeTool(
           amount = cleanCrypto;
         } else if (cleanFiat > 0) {
           if (isStellar) {
-            const quote = await getCentiivQuote({ fromAsset: "USDC", toAsset: "NGN", amount: 1 });
-            appliedRate = Number(quote.rate);
-            amount = parseFloat((cleanFiat / appliedRate).toFixed(4));
-          } else {
-            const rateRes = await SwitchService.getOfframpRate(targetAsset);
-            if (!rateRes.success || !rateRes.rate) {
-              throw new Error(
-                rateRes.message || "Failed to fetch live offramp rate for conversion",
-              );
+            const seedQuote = await getCentiivQuote({ fromAsset: "USDC", toAsset: "NGN", amount: 1 });
+            appliedRate = Number(seedQuote.rate);
+            // Seed from net receivable per 1 USDC (includes Centiiv's deducted aggregator fee)
+            // so the recipient's bank payout actually reaches cleanFiat instead of landing ~1% short.
+            const netPerUsdc = Number(seedQuote.estimatedReceivableAmount) || appliedRate;
+            amount = Math.ceil((cleanFiat / netPerUsdc) * 10000) / 10000;
+
+            for (let attempt = 0; attempt < 2; attempt++) {
+              const checkQuote = await getCentiivQuote({
+                fromAsset: "USDC",
+                toAsset: "NGN",
+                amount,
+              });
+              const recv = Number(checkQuote.estimatedReceivableAmount || "0");
+              if (!(recv > 0)) break;
+              appliedRate = Number(checkQuote.rate) || appliedRate;
+              if (recv >= cleanFiat) break;
+              amount = Math.ceil(((amount * cleanFiat) / recv) * 10000) / 10000;
             }
-            appliedRate = rateRes.rate;
-            amount = parseFloat((cleanFiat / appliedRate).toFixed(2));
+          } else {
+            // Query Switch with exact_output=true so the recipient gets the exact requested NGN
+            // and we know the exact crypto deposit (including fees) for balance & allowance checks.
+            const quoteRes = await SwitchService.getOfframpQuote(
+              cleanFiat,
+              targetAsset,
+              { exactOutput: true },
+            );
+            if (
+              quoteRes.success &&
+              quoteRes.data?.source?.amount &&
+              quoteRes.data.source.amount > 0
+            ) {
+              amount = quoteRes.data.source.amount;
+              appliedRate = quoteRes.data.rate;
+              useExactOutput = true;
+            } else {
+              const rateRes = await SwitchService.getOfframpRate(targetAsset);
+              if (!rateRes.success || !rateRes.rate) {
+                throw new Error(
+                  quoteRes.message ||
+                    rateRes.message ||
+                    "Failed to fetch live offramp rate for conversion",
+                );
+              }
+              appliedRate = rateRes.rate;
+              amount = parseFloat((cleanFiat / appliedRate).toFixed(4));
+            }
           }
           if (amount <= 0) {
             throw new Error("Calculated crypto amount is too small. Please enter a higher amount.");
@@ -2291,6 +2335,7 @@ export async function executeTool(
               };
             }
             amount = allowance.max;
+            useExactOutput = false;
             feeNote = ` The **${allowance.fee} ${targetToken}** network fee was taken off their full balance, so **${amount} ${targetToken}** is being cashed out. Tell them this.`;
           }
         }
@@ -2324,20 +2369,27 @@ export async function executeTool(
           };
           const quoteRes = await getCentiivQuote({ fromAsset: "USDC", toAsset: "NGN", amount });
           const rawQuoteRate = appliedRate || Number(quoteRes.rate);
-          destinationAmount = cleanFiat > 0 ? cleanFiat : (quoteRes.estimatedReceivableAmount ? Number(quoteRes.estimatedReceivableAmount) : parseFloat((amount * rawQuoteRate).toFixed(2)));
+          const quotedReceivable = quoteRes.estimatedReceivableAmount
+            ? Number(quoteRes.estimatedReceivableAmount)
+            : parseFloat((amount * rawQuoteRate).toFixed(2));
+          destinationAmount =
+            cleanFiat > 0 && Math.abs(quotedReceivable - cleanFiat) <= 1
+              ? cleanFiat
+              : parseFloat(quotedReceivable.toFixed(2));
         } else {
           providerName = "switch";
           if (!switchBank) {
             throw new Error(`Bank "${paystackBank.name}" could not be matched with our settlement partner. Please check bank name.`);
           }
           const result = await SwitchService.initiateOfframp(
-            amount,
+            useExactOutput ? cleanFiat : amount,
             targetAsset,
             {
               holder_name: verifiedHolderName,
               account_number: cleanAccount,
               bank_code: switchBank.code,
             },
+            useExactOutput ? { exactOutput: true } : undefined,
           );
 
           console.log(

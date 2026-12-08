@@ -379,11 +379,13 @@ export async function buildSoroswapTransaction(
       StellarSdk.nativeToScVal(deadline, { type: "u64" }),
     );
 
+    const memoText = `Jumpa: Swap ${assetIn}->${assetOut}`.slice(0, 28);
     const baseTx = new StellarSdk.TransactionBuilder(account, {
       fee: "100000",
       networkPassphrase: passphrase,
     })
       .addOperation(swapOp)
+      .addMemo(StellarSdk.Memo.text(memoText))
       .setTimeout(60)
       .build();
 

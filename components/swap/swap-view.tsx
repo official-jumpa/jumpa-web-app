@@ -170,7 +170,7 @@ export function SwapView({
   const estimatedFee = quote?.serviceFee
     ? quote.estimatedFee
     : "0.00 (Sponsored)";
-  const platformFee = quote?.serviceFee ?? "$0.05";
+  const platformFee = quote?.serviceFee ?? "$0.10";
   const quoteSlippage = quote?.slippage ?? `${slippage}%`;
 
   // ── Balance lookup ──

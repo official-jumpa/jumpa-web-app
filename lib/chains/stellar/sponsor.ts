@@ -47,10 +47,10 @@ export function getStellarFeeCollectorPubkey(): string | null {
 }
 
 /**
- * Returns the configured USD/token fee amount for gas abstraction (default 0.05).
+ * Returns the configured USD/token fee amount for gas abstraction (default 0.1).
  */
 export function getStellarFeeAmount(): number {
-  return environment.FEE_USD_AMOUNT_STELLAR ?? 0.05;
+  return environment.FEE_USD_AMOUNT_STELLAR ?? 0.1;
 }
 
 /** Maximum fee (in stroops) we're willing to sponsor per transaction — 1 XLM. */
@@ -67,6 +67,7 @@ const MAX_SPONSOR_FEE_STROOPS = 10_000_000;
 export function wrapWithFeeBump(
   signedTx: StellarSdk.Transaction,
   network: "mainnet" | "testnet" = "mainnet",
+  options?: { minFeeStroops?: number },
 ): { tx: StellarSdk.FeeBumpTransaction | StellarSdk.Transaction; sponsored: boolean } {
   const sponsorKey = getSponsorKeypair();
   if (!sponsorKey) {
@@ -87,8 +88,9 @@ export function wrapWithFeeBump(
       : StellarSdk.Networks.TESTNET;
 
   try {
-    // Fee bump fee must be >= inner fee. Use 2× base fee or inner fee, whichever is larger.
-    const bumpFee = Math.max(innerFee, (Number(StellarSdk.BASE_FEE) || 100) * 2).toString();
+    // Fee bump fee must be >= inner fee. Use requested floor (or 2× base fee) or inner fee, whichever is larger.
+    const minFee = options?.minFeeStroops ?? (Number(StellarSdk.BASE_FEE) || 100) * 2;
+    const bumpFee = Math.max(innerFee, minFee).toString();
 
     const feeBumpTx = StellarSdk.TransactionBuilder.buildFeeBumpTransaction(
       sponsorKey,
@@ -181,9 +183,13 @@ export async function sponsoredSubmit(
   | { status: "confirmed"; response: any; sponsored: boolean }
   | { status: "pending"; txHash: string; sponsored: boolean }
 > {
-  // Build a fee bump with a higher fee to avoid surge-pricing delays
-  const higherFeeTx = rebuildWithHigherFee(signedTx, network);
-  const { tx, sponsored } = wrapWithFeeBump(higherFeeTx, network);
+  // Wrap in a fee bump with a higher outer fee floor to avoid surge-pricing delays
+  // without mutating the signed inner transaction.
+  const minFeeStroops = Math.max(
+    (Number(StellarSdk.BASE_FEE) || 100) * OFFRAMP_FEE_MULTIPLIER,
+    1000,
+  );
+  const { tx, sponsored } = wrapWithFeeBump(signedTx, network, { minFeeStroops });
   const server = getHorizonServer(network);
   const hash = Buffer.from(tx.hash()).toString("hex");
 
@@ -232,37 +238,6 @@ export async function sponsoredSubmit(
   }
 }
 
-/**
- * Rebuilds a signed transaction with a higher fee to improve ledger inclusion
- * during surge pricing. Uses full XDR round-trip to clone the transaction envelope
- * then overwrites only the fee before re-signing.
- */
-function rebuildWithHigherFee(
-  tx: StellarSdk.Transaction,
-  _network: "mainnet" | "testnet",
-): StellarSdk.Transaction {
-  try {
-    const higherFee = Math.max(
-      Number(StellarSdk.BASE_FEE) * OFFRAMP_FEE_MULTIPLIER,
-      1000,
-    );
-
-    // Clone via XDR so we get a proper Transaction (not OperationRecord types)
-    const xdr = tx.toEnvelope().toXDR("base64");
-    const cloned = StellarSdk.TransactionBuilder.fromXDR(
-      xdr,
-      _network === "mainnet" ? StellarSdk.Networks.PUBLIC : StellarSdk.Networks.TESTNET,
-    ) as StellarSdk.Transaction;
-
-    // Overwrite the fee on the inner envelope
-    (cloned as any).tx._attributes.fee = higherFee;
-
-    return cloned;
-  } catch {
-    console.warn("[Stellar Sponsor] rebuildWithHigherFee failed — using original fee");
-    return tx;
-  }
-}
 
 
 export interface ActivationResult {

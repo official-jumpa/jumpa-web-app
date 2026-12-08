@@ -14,7 +14,11 @@ import {
   getHorizonServer,
   ensureStellarTrustline,
 } from "@/lib/chains/stellar";
-import { sponsoredSubmit } from "@/lib/chains/stellar/sponsor";
+import {
+  sponsoredSubmit,
+  collectStellarGasFeeUsdc,
+  getStellarFeeAmount,
+} from "@/lib/chains/stellar/sponsor";
 import { buildSwapTransaction } from "@/lib/dex";
 import { resolveStellarAsset } from "@/lib/dex/soroswap/client";
 import { getExplorerTxUrl } from "@/lib/blockchain";
@@ -240,20 +244,21 @@ export async function executeStellarSwap(
     explorerUrl = getExplorerTxUrl("stellar", txHash, network === "testnet");
     console.log(`SUCCESS — txHash: ${txHash}${feeSponsored ? " (fee sponsored)" : ""}${txStatus === "pending" ? " [PENDING]" : ""}`);
 
-    // Collect Jumpa platform sponsorship fee if user has USDC (either as input or received output)
-    try {
-      if (fromToken.toUpperCase() === "USDC" || toToken.toUpperCase() === "USDC") {
-        const { collectStellarGasFeeUsdc, getStellarFeeAmount } = await import(
-          "@/lib/chains/stellar/sponsor"
-        );
-        await collectStellarGasFeeUsdc({
-          userKeypair: sourceKeypair,
-          amountUsdc: getStellarFeeAmount(),
-          network: network as "mainnet" | "testnet",
-        });
+    // Collect Jumpa platform sponsorship fee only after the swap is confirmed on-chain;
+    // submitting a fee tx while the swap is PENDING reuses the same account sequence number
+    // and invalidates the in-flight swap.
+    if (txStatus === "confirmed") {
+      try {
+        if (fromToken.toUpperCase() === "USDC" || toToken.toUpperCase() === "USDC") {
+          await collectStellarGasFeeUsdc({
+            userKeypair: sourceKeypair,
+            amountUsdc: getStellarFeeAmount(),
+            network: network as "mainnet" | "testnet",
+          });
+        }
+      } catch (feeErr) {
+        console.warn("[executeStellarSwap] Platform fee collection note:", feeErr);
       }
-    } catch (feeErr) {
-      console.warn("[executeStellarSwap] Platform fee collection note:", feeErr);
     }
   } catch (signErr: any) {
     const errorMsg = horizonErrorMessage(signErr);
@@ -307,7 +312,7 @@ export async function executeStellarSwap(
     txHash,
     explorerUrl,
     feePaid: feeSponsored
-      ? "$0.05 (Sponsored)"
+      ? `$${getStellarFeeAmount().toFixed(2)} (Sponsored)`
       : horizonRes?.fee_charged
         ? `${(Number(horizonRes.fee_charged) / 10_000_000).toFixed(5)} XLM`
         : "0.00001 XLM",

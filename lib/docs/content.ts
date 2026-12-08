@@ -434,7 +434,7 @@ export const DOCS_PAGES: Record<string, DocPage> = {
       {
         id: "fees",
         title: "Network Fees",
-        content: `Every Stellar transaction pays a small network fee in XLM. On swaps, Jumpa pays it for you by wrapping your signed transaction in a fee bump from its own fee account. On Stellar Expert you'll see that account, [GAB72B74…KRSQF4IB](https://stellar.expert/explorer/public/account/GAB72B74GG24KKJMASIYPFFDCHPZ7GJK4TZBTG7HFPN4K5GUKRSQF4IB), as the fee payer. For savings deposits, Jumpa sends your wallet a little XLM first if you're short.\n\nSwaps into or out of USDC carry a flat service fee of $0.05 in USDC. A manual savings top-up pays the same fee only when Jumpa had to send you XLM for it.`,
+        content: `Every Stellar transaction pays a small network fee in XLM. On swaps, Jumpa pays it for you by wrapping your signed transaction in a fee bump from its own fee account. On Stellar Expert you'll see that account, [GAB72B74…KRSQF4IB](https://stellar.expert/explorer/public/account/GAB72B74GG24KKJMASIYPFFDCHPZ7GJK4TZBTG7HFPN4K5GUKRSQF4IB), as the fee payer. For savings deposits, Jumpa sends your wallet a little XLM first if you're short.\n\nSwaps into or out of USDC carry a flat service fee of $0.10 in USDC. A manual savings top-up pays the same fee only when Jumpa had to send you XLM for it.`,
       },
       {
         id: "keys",

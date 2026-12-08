@@ -140,7 +140,7 @@ export const environment = {
   FEE_WALLET_STELLAR: process.env.FEE_WALLET_STELLAR || "",
   FEE_USD_AMOUNT_STELLAR: process.env.FEE_USD_AMOUNT_STELLAR
     ? Number(process.env.FEE_USD_AMOUNT_STELLAR)
-    : 0.05,
+    : 0.1,
 
   // Stellar SEP-10 / SEP-24 Anchors & Client Domain
   STELLAR_CLIENT_DOMAIN:

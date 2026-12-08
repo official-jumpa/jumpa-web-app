@@ -223,18 +223,23 @@ export async function POST(req: NextRequest) {
         req,
       }).catch((e) => console.error(`[Swap] Log error: ${formatOneLineError(e)}`));
 
+      const isPending = result.txStatus === "pending";
+
       createNotification({
         userId,
         tab: "transactions",
         type: "SWAP_COMPLETED",
-        title: "Swap Completed",
-        body: `Swapped ${fromAmount} ${fromToken} to ${toAmount} ${toToken}`,
+        title: isPending ? "Swap Submitted" : "Swap Completed",
+        body: isPending
+          ? `Swap of ${fromAmount} ${fromToken} to ${toAmount} ${toToken} is pending confirmation`
+          : `Swapped ${fromAmount} ${fromToken} to ${toAmount} ${toToken}`,
         metadata: {
           fromToken,
           toToken,
           fromAmount,
           toAmount,
           txHash: result.txHash,
+          status: result.txStatus,
         },
         link: "/transactions",
       }).catch((e) => console.error(`[Swap] error: ${formatOneLineError(e)}`));
@@ -251,6 +256,7 @@ export async function POST(req: NextRequest) {
           txHash: result.txHash,
           explorerUrl: result.explorerUrl,
           feeSponsored: true,
+          status: result.txStatus,
         },
       });
     } catch (err: any) {

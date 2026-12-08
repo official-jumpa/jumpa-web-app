@@ -172,7 +172,7 @@ async function findLandedTx(
  * Returns the Horizon response plus whether the fee was sponsored.
  *
  * When the submit errors without a verdict (5xx, 408, dropped connection or timeout),
- * the tx may still have landed, so Horizon is checked by hash: a landed tx returns
+ * the tx may still have landed, so Horizon is checked by the signed tx's hash: a landed tx returns
  * "confirmed", a failed one throws, and one not seen yet returns { status: "pending", txHash }.
  */
 export async function sponsoredSubmit(
@@ -191,7 +191,8 @@ export async function sponsoredSubmit(
   );
   const { tx, sponsored } = wrapWithFeeBump(signedTx, network, { minFeeStroops });
   const server = getHorizonServer(network);
-  const hash = Buffer.from(tx.hash()).toString("hex");
+  // The user-signed tx's hash: Horizon finds it by this even when another account's fee bump lands it.
+  const hash = Buffer.from(signedTx.hash()).toString("hex");
 
   // Fast-path: submit asynchronously to Horizon mempool without waiting 7s for ledger inclusion
   if (options?.async) {
@@ -211,30 +212,26 @@ export async function sponsoredSubmit(
   } catch (err: any) {
     if (!mayHaveLanded(err)) throw err;
 
-    const finalHash =
-      err?.response?.data?.extras?.hash ??
-      err?.extras?.hash ??
-      hash;
     const reason = err?.message || String(err);
 
-    const landed = await findLandedTx(server, finalHash);
+    const landed = await findLandedTx(server, hash);
     if (landed?.successful === true) {
       console.warn(
-        `[Stellar Sponsor] Submit of tx ${finalHash} errored (${reason}) but it landed on-chain.`,
+        `[Stellar Sponsor] Submit of tx ${hash} errored (${reason}) but it landed on-chain.`,
       );
       return { status: "confirmed", response: landed, sponsored };
     }
     if (landed) {
       console.warn(
-        `[Stellar Sponsor] Submit of tx ${finalHash} errored (${reason}); it landed and failed on-chain.`,
+        `[Stellar Sponsor] Submit of tx ${hash} errored (${reason}); it landed and failed on-chain.`,
       );
       throw new Error("Transaction failed on the Stellar network");
     }
 
     console.warn(
-      `[Stellar Sponsor] Submit of tx ${finalHash} errored (${reason}) and it isn't on-chain yet. Returning PENDING — transaction may still land.`,
+      `[Stellar Sponsor] Submit of tx ${hash} errored (${reason}) and it isn't on-chain yet. Returning PENDING — transaction may still land.`,
     );
-    return { status: "pending", txHash: finalHash, sponsored };
+    return { status: "pending", txHash: hash, sponsored };
   }
 }
 

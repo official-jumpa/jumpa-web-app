@@ -72,12 +72,45 @@ export async function atomicDebitNgnBalance(params: {
 }
 
 /**
+ * Fields common to Aella transfer API responses (`POST /transfers`, `GET /transfers/:id`,
+ * `GET /transfers/verify`) and webhooks (`transfer.*`, `inwards.*`).
+ * See https://docs.aella.app/payout and https://docs.aella.app/webhooks
+ */
+export interface AellaTransferRecord {
+  id?: string | null;
+  sessionId?: string | null;
+  status?: string;
+  reference?: string | null;
+  externalReference?: string | null;
+  [key: string]: unknown;
+}
+
+/**
+ * Extracts Aella's transfer UUID (`data.id`) and NIBSS session ID (`data.sessionId`).
+ */
+export function extractAellaIds(data?: AellaTransferRecord | null): {
+  providerTxId?: string;
+  sessionId?: string;
+} {
+  if (!data) return {};
+  const providerTxId =
+    typeof data.id === "string" && data.id.trim() ? data.id.trim() : undefined;
+  const sessionId =
+    typeof data.sessionId === "string" && data.sessionId.trim()
+      ? data.sessionId.trim()
+      : undefined;
+  return { providerTxId, sessionId };
+}
+
+/**
  * Atomically credits Naira to a user's active Aella account.
  */
 export async function atomicCreditNgnBalance(params: {
   userId: string;
   amount: number;
   reference?: string;
+  providerTxId?: string;
+  sessionId?: string;
   memo?: string;
   eventId?: string;
   feePaid?: number;
@@ -115,6 +148,7 @@ export async function atomicCreditNgnBalance(params: {
     const newBalance = updatedAccount?.balance ?? params.amount;
 
     if (params.reference) {
+      const now = new Date();
       await Transaction.create(
         [
           {
@@ -141,11 +175,23 @@ export async function atomicCreditNgnBalance(params: {
               senderAccountNumber: params.senderAccountNumber,
               senderBank: params.senderBank,
             },
+            ...(params.providerTxId || params.sessionId
+              ? {
+                  bankVerification: {
+                    provider: "aella",
+                    status: "CONFIRMED",
+                    sessionId: params.sessionId ?? null,
+                    lastCheckedAt: now,
+                    verifiedSettledAt: now,
+                  },
+                }
+              : {}),
             memo:
               params.memo ||
               `Naira Deposit (₦${params.amount.toLocaleString()})`,
             txHash: dedupKey,
-            executedAt: new Date(),
+            providerTxId: params.providerTxId ?? null,
+            executedAt: now,
           },
         ],
         { session: params.session || session },
@@ -503,7 +549,13 @@ export async function aellaBankTransfer(params: {
   narration?: string;
   reference?: string;
   walletId?: string;
-}): Promise<{ reference: string; status: string; raw: any }> {
+}): Promise<{
+  reference: string;
+  providerTxId?: string;
+  sessionId?: string;
+  status: string;
+  raw: any;
+}> {
   const payload = {
     bankCode: params.bankCode,
     accountNumber: params.accountNumber,
@@ -517,15 +569,19 @@ export async function aellaBankTransfer(params: {
   const res = await aellaRequest<{
     success: boolean;
     message: string;
-    data: any;
+    data: AellaTransferRecord;
     status: number;
   }>("/transfers", {
     method: "POST",
     body: JSON.stringify(payload),
   });
 
+  const { providerTxId, sessionId } = extractAellaIds(res.data);
+
   return {
     reference: payload.reference,
+    providerTxId,
+    sessionId,
     status: res.data?.status || "PENDING",
     raw: res.data,
   };
@@ -534,6 +590,7 @@ export async function aellaBankTransfer(params: {
 export interface AellaTransferStatusResult {
   ok: boolean;
   status: "SUCCESSFUL" | "FAILED" | "PENDING" | "NOT_FOUND";
+  providerTxId?: string;
   sessionId?: string;
   failureReason?: string;
   amount?: string;
@@ -580,12 +637,14 @@ export async function queryAellaTransferStatus(
 
     const data = res.data;
     const rawStatus = String(data?.status || res.message || "").toLowerCase();
+    const { providerTxId, sessionId } = extractAellaIds(data);
 
     if (rawStatus === "success" || rawStatus === "successful") {
       return {
         ok: true,
         status: "SUCCESSFUL",
-        sessionId: data?.sessionId || cleanRef,
+        providerTxId,
+        sessionId,
         amount: data?.amount !== undefined ? String(data.amount) : undefined,
         recipientName: data?.receiverName,
         recipientBank: data?.receiverBank,
@@ -602,6 +661,8 @@ export async function queryAellaTransferStatus(
       return {
         ok: true,
         status: "FAILED",
+        providerTxId,
+        sessionId,
         failureReason: data?.failureReason || data?.message || "Transfer declined by destination bank",
         raw: data,
       };
@@ -610,6 +671,8 @@ export async function queryAellaTransferStatus(
     return {
       ok: true,
       status: "PENDING",
+      providerTxId,
+      sessionId,
       raw: data,
     };
   } catch (err: any) {
@@ -753,12 +816,28 @@ export async function withdrawAellaNgnFiat(params: WithdrawAellaNgnFiatParams): 
       reference,
     });
 
-    // Update transaction with upstream reference
+    // Update transaction with upstream provider IDs and status
+    const now = new Date();
+    const normalizedStatus = String(aellaResult.status || "").toUpperCase();
+    const isImmediateSuccess = normalizedStatus === "SUCCESS" || normalizedStatus === "SUCCESSFUL";
+    const transferUpdate: Record<string, any> = {
+      status: isImmediateSuccess ? "CONFIRMED" : "PENDING",
+      "bankVerification.provider": "aella",
+      "bankVerification.status": aellaResult.status,
+      "bankVerification.lastCheckedAt": now,
+    };
+    if (aellaResult.providerTxId) {
+      transferUpdate.providerTxId = aellaResult.providerTxId;
+    }
+    if (aellaResult.sessionId) {
+      transferUpdate["bankVerification.sessionId"] = aellaResult.sessionId;
+    }
+    if (isImmediateSuccess) {
+      transferUpdate["bankVerification.verifiedSettledAt"] = now;
+    }
+
     await Transaction.findByIdAndUpdate(transaction._id, {
-      $set: {
-        status: aellaResult.status === "SUCCESS" ? "CONFIRMED" : "PENDING",
-        "metadata.aellaStatus": aellaResult.status,
-      },
+      $set: transferUpdate,
     });
 
     logUserActivity({
@@ -800,11 +879,18 @@ export async function withdrawAellaNgnFiat(params: WithdrawAellaNgnFiatParams): 
     );
 
     if (!unconfirmed) {
+      const errIds = extractAellaIds(error?.data?.data ?? error?.data);
+      const failUpdate: Record<string, any> = {
+        status: "FAILED",
+        errorMessage: error?.message || "Bank payout failure",
+        "bankVerification.provider": "aella",
+        "bankVerification.status": "FAILED",
+        "bankVerification.lastCheckedAt": new Date(),
+      };
+      if (errIds.providerTxId) failUpdate.providerTxId = errIds.providerTxId;
+      if (errIds.sessionId) failUpdate["bankVerification.sessionId"] = errIds.sessionId;
       await Transaction.findByIdAndUpdate(transaction._id, {
-        $set: {
-          status: "FAILED",
-          errorMessage: error?.message || "Bank payout failure",
-        },
+        $set: failUpdate,
       });
     }
 

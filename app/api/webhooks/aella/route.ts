@@ -4,6 +4,7 @@ import { NgnAccount } from "@/models/NgnAccount";
 import { Transaction } from "@/models/Transaction";
 import {
   atomicCreditNgnBalance,
+  extractAellaIds,
   verifyAellaWebhookSignature,
 } from "@/lib/functions/aellaFunctions";
 import { calculateNgnDepositFee } from "@/lib/ngn-account";
@@ -82,6 +83,7 @@ export async function POST(req: NextRequest) {
         data.transaction_reference ||
         ""
       );
+      const aellaIds = extractAellaIds(data);
       const senderName = data.senderName || data.sender_name || data.originatorAccountName || "Bank Transfer";
       const senderBank = data.senderBank || data.sender_bank || data.originatorBankName || "Commercial Bank";
       const senderAccountNumber = data.senderAccountNumber || data.sender_account_number || "";
@@ -127,6 +129,8 @@ export async function POST(req: NextRequest) {
         grossAmount: amountReceived,
         feePaid: feeCharged,
         reference,
+        providerTxId: aellaIds.providerTxId || reference,
+        sessionId: aellaIds.sessionId,
         memo,
         eventId: reference,
         senderName,
@@ -171,14 +175,17 @@ export async function POST(req: NextRequest) {
         data.transaction_reference ||
         ""
       );
+      const aellaIds = extractAellaIds(data);
 
-      if (reference) {
-        const tx = await Transaction.findOne({
-          $or: [
-            { txHash: reference },
-            { "bankDetails.reference": reference },
-          ],
-        });
+      if (reference || aellaIds.providerTxId) {
+        const lookupClauses: Record<string, any>[] = [];
+        if (reference) {
+          lookupClauses.push({ txHash: reference }, { "bankDetails.reference": reference });
+        }
+        if (aellaIds.providerTxId) {
+          lookupClauses.push({ providerTxId: aellaIds.providerTxId });
+        }
+        const tx = await Transaction.findOne({ $or: lookupClauses });
         if (tx) {
           const isSuccess = event.includes("completed") || event.includes("success");
           const wasAlreadyConfirmed = tx.status === "CONFIRMED";
@@ -187,15 +194,29 @@ export async function POST(req: NextRequest) {
             data.message ||
             data.errorMessage ||
             "Transfer declined by destination bank";
+          const now = new Date();
+
+          const updateFields: Record<string, any> = {
+            status: isSuccess ? "CONFIRMED" : "FAILED",
+            executedAt: isSuccess ? now : tx.executedAt,
+            // null clears an old error; Mongoose drops undefined from updates.
+            errorMessage: isSuccess ? null : failureReason,
+            "bankVerification.provider": "aella",
+            "bankVerification.status": isSuccess ? "CONFIRMED" : "FAILED",
+            "bankVerification.lastCheckedAt": now,
+          };
+          if (aellaIds.providerTxId) {
+            updateFields.providerTxId = aellaIds.providerTxId;
+          }
+          if (aellaIds.sessionId) {
+            updateFields["bankVerification.sessionId"] = aellaIds.sessionId;
+          }
+          if (isSuccess) {
+            updateFields["bankVerification.verifiedSettledAt"] = now;
+          }
 
           await Transaction.findByIdAndUpdate(tx._id, {
-            $set: {
-              status: isSuccess ? "CONFIRMED" : "FAILED",
-              "metadata.aellaWebhookEvent": event,
-              executedAt: isSuccess ? new Date() : tx.executedAt,
-              // null clears an old error; Mongoose drops undefined from updates.
-              errorMessage: isSuccess ? null : failureReason,
-            },
+            $set: updateFields,
           });
           invalidateBalanceCache(tx.userId);
 

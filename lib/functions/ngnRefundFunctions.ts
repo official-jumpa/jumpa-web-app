@@ -68,23 +68,27 @@ function extractStatus(record: any): string | null {
 /** Aella's answer for one payout. */
 async function aellaVerdict(
   reference: string,
-): Promise<{ verdict: PayoutVerdict; status: string | null }> {
+): Promise<{
+  verdict: PayoutVerdict;
+  status: string | null;
+  providerTxId?: string;
+  sessionId?: string;
+}> {
   const original = await lookupAella(reference);
   const status = extractStatus(original);
+  const ids = {
+    providerTxId: original?.providerTxId,
+    sessionId: original?.sessionId,
+  };
   if (original && isFailedStatus(status)) {
-    return { verdict: "failed", status };
+    return { verdict: "failed", status, ...ids };
   }
   if (!original) return { verdict: "not_found", status: null };
   return {
     verdict: status && SENT_STATUSES.has(status) ? "sent" : "pending",
     status,
+    ...ids,
   };
-}
-
-/** True when Aella shows the payout failed or reversed. */
-async function aellaReportsFailure(reference: string): Promise<boolean> {
-  const { verdict } = await aellaVerdict(reference);
-  return verdict === "failed" || verdict === "reversed";
 }
 
 /**
@@ -143,10 +147,13 @@ export async function refundFailedNgnWithdrawal({
   }
 
   // If not already recorded as FAILED, verify with Aella first
+  let verifiedProviderTxId: string | undefined;
+  let verifiedSessionId: string | undefined;
+
   if (tx.status !== "FAILED") {
-    let failed: boolean;
+    let check: Awaited<ReturnType<typeof aellaVerdict>>;
     try {
-      failed = await aellaReportsFailure(reference);
+      check = await aellaVerdict(reference);
     } catch (err) {
       console.error(
         `[NGN Refund] Aella lookup failed for ${reference}:`,
@@ -157,12 +164,15 @@ export async function refundFailedNgnWithdrawal({
         502,
       );
     }
+    const failed = check.verdict === "failed" || check.verdict === "reversed";
     if (!failed) {
       throw new RefundError(
         "Aella does not show this transfer as failed or reversed",
         409,
       );
     }
+    verifiedProviderTxId = check.providerTxId;
+    verifiedSessionId = check.sessionId;
   }
 
   const account = await NgnAccount.findOne({
@@ -172,19 +182,28 @@ export async function refundFailedNgnWithdrawal({
   if (!account) throw new RefundError("User has no naira account", 404);
 
   // The claim is the lock: once `refundedAt` is set, no other caller can match it.
+  const claimSet: Record<string, any> = {
+    status: "FAILED",
+    errorMessage:
+      reason ||
+      tx.errorMessage ||
+      "The bank could not complete this transfer",
+    refundedAt: new Date(),
+    refundedBy,
+  };
+  if (verifiedProviderTxId && !tx.providerTxId) {
+    claimSet.providerTxId = verifiedProviderTxId;
+  }
+  if (verifiedSessionId && !tx.bankVerification?.sessionId) {
+    claimSet["bankVerification.provider"] = "aella";
+    claimSet["bankVerification.sessionId"] = verifiedSessionId;
+    claimSet["bankVerification.status"] = "FAILED";
+    claimSet["bankVerification.lastCheckedAt"] = new Date();
+  }
+
   const claimed = await Transaction.findOneAndUpdate(
     { _id: transactionId, status: { $in: REFUNDABLE }, refundedAt: null },
-    {
-      $set: {
-        status: "FAILED",
-        errorMessage:
-          reason ||
-          tx.errorMessage ||
-          "The bank could not complete this transfer",
-        refundedAt: new Date(),
-        refundedBy,
-      },
-    },
+    { $set: claimSet },
   );
   if (!claimed) throw new RefundError("Already refunded", 409);
 

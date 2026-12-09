@@ -124,6 +124,8 @@ export interface ITransaction {
 
   // On-Chain Execution & Accounting
   txHash?: string;
+  /** Transaction ID assigned by an external 3rd-party provider (e.g. Aella, Switch, Centiiv). */
+  providerTxId?: string | null;
   explorerUrl?: string;
   feePaid?: string;
   errorMessage?: string;
@@ -279,6 +281,7 @@ const TransactionSchema = new Schema<ITransaction>(
     },
 
     txHash: { type: String, default: null },
+    providerTxId: { type: String, default: null },
     explorerUrl: { type: String, default: null },
     feePaid: { type: String, default: null },
     errorMessage: { type: String, default: null },
@@ -311,6 +314,10 @@ TransactionSchema.index({ userId: 1, type: 1, status: 1 });
 TransactionSchema.index(
   { txHash: 1 },
   { unique: true, partialFilterExpression: { txHash: { $type: "string" } } },
+);
+TransactionSchema.index(
+  { providerTxId: 1 },
+  { sparse: true },
 );
 TransactionSchema.index(
   { "rampDetails.sep24TransactionId": 1 },

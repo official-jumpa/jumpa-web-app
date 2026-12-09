@@ -249,8 +249,13 @@ async function _applySyncResult(
   txHash?: string,
   explorerUrl?: string,
   errorMessage?: string,
+  extraFields?: Record<string, any>,
 ) {
-  const updateData: Record<string, any> = { status: newStatus, updatedAt: new Date() };
+  const updateData: Record<string, any> = {
+    ...(extraFields || {}),
+    status: newStatus,
+    updatedAt: new Date(),
+  };
   if (txHash) updateData.txHash = txHash;
   if (explorerUrl) updateData.explorerUrl = explorerUrl;
   if (errorMessage) updateData.errorMessage = errorMessage;
@@ -540,10 +545,20 @@ export async function syncPendingAellaTransaction(tx: any): Promise<any> {
       "@/lib/functions/aellaFunctions"
     );
     const res = await queryAellaTransferStatus(reference);
+    const now = new Date();
+    const aellaFields: Record<string, any> = {
+      "bankVerification.provider": "aella",
+      "bankVerification.status": res.status,
+      "bankVerification.lastCheckedAt": now,
+    };
+    if (res.providerTxId) aellaFields.providerTxId = res.providerTxId;
+    if (res.sessionId) {
+      aellaFields["bankVerification.sessionId"] = res.sessionId;
+    }
 
     if (res.status === "SUCCESSFUL") {
-      const sessionId = res.sessionId || reference;
-      return await _applySyncResult(tx, "CONFIRMED", sessionId);
+      aellaFields["bankVerification.verifiedSettledAt"] = now;
+      return await _applySyncResult(tx, "CONFIRMED", undefined, undefined, undefined, aellaFields);
     }
 
     if (res.status === "FAILED") {
@@ -560,7 +575,13 @@ export async function syncPendingAellaTransaction(tx: any): Promise<any> {
         undefined,
         undefined,
         failureReason,
+        aellaFields,
       );
+    }
+
+    // Even while PENDING, backfill Aella's providerTxId/sessionId if we just learned them.
+    if (res.status === "PENDING" && (res.providerTxId || res.sessionId)) {
+      await Transaction.updateOne({ _id: tx._id }, { $set: aellaFields }).catch(() => {});
     }
   } catch (err: any) {
     console.warn(

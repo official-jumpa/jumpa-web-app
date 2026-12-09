@@ -1,7 +1,7 @@
 import * as StellarSdk from "@stellar/stellar-sdk";
 import { environment } from "@/lib/environment";
 import { CONTRACT_ADDRESSES } from "@/lib/blockchain";
-import { getHorizonServer } from "./client";
+import { getHorizonServer, getSorobanRpcServer } from "./client";
 import type { StellarDerivedKeys } from "./keypair";
 
 export type StellarKeyInput = StellarSdk.Keypair | StellarDerivedKeys | string;
@@ -167,11 +167,128 @@ async function findLandedTx(
   return null;
 }
 
+const SOROBAN_OP_TYPES = new Set([
+  "invokeHostFunction",
+  "extendFootprintTtl",
+  "restoreFootprint",
+]);
+
+function isSorobanTransaction(tx: StellarSdk.Transaction): boolean {
+  return tx.operations.some((op) => SOROBAN_OP_TYPES.has(op.type));
+}
+
 /**
- * Convenience: wraps a signed tx in a fee bump, then submits to Horizon.
- * Returns the Horizon response plus whether the fee was sponsored.
+ * Submits a Soroban transaction (or fee-bumped Soroban transaction) via Soroban RPC
+ * (`sendTransaction` + polling `getTransaction`), avoiding Horizon's synchronous 502s.
+ */
+async function submitViaSorobanRpc(
+  tx: StellarSdk.FeeBumpTransaction | StellarSdk.Transaction,
+  innerTx: StellarSdk.Transaction,
+  network: "mainnet" | "testnet",
+  sponsored: boolean,
+  asyncMode?: boolean,
+): Promise<
+  | { status: "confirmed"; response: any; sponsored: boolean }
+  | { status: "pending"; txHash: string; sponsored: boolean }
+> {
+  const rpc = getSorobanRpcServer(network);
+  const sendRes = await rpc.sendTransaction(tx);
+
+  if (sendRes.status === "ERROR") {
+    const errCode =
+      (sendRes as any).errorResult?.result?.()?.switch?.()?.name ||
+      JSON.stringify(sendRes.errorResult || sendRes);
+    throw new Error(`Soroban transaction rejected: ${errCode}`);
+  }
+
+  if (sendRes.status === "TRY_AGAIN_LATER") {
+    throw new Error(
+      "The Stellar network is busy right now. Please try again in a moment.",
+    );
+  }
+
+  const outerHash = sendRes.hash;
+  const innerHash = Buffer.from(innerTx.hash()).toString("hex");
+  const hashesToPoll =
+    innerHash && innerHash !== outerHash ? [outerHash, innerHash] : [outerHash];
+
+  if (asyncMode) {
+    console.log(
+      `[Stellar Sponsor] Soroban RPC async broadcast accepted tx ${innerHash} (outer ${outerHash}): ${sendRes.status}`,
+    );
+    return { status: "pending", txHash: innerHash, sponsored };
+  }
+
+  const { GetTransactionStatus } = StellarSdk.rpc.Api;
+  const maxTime = Number(innerTx.timeBounds?.maxTime ?? 0);
+  const pollDeadline = Date.now() + 30_000;
+
+  while (Date.now() < pollDeadline) {
+    await new Promise((r) => setTimeout(r, 1_500));
+
+    const results = await Promise.all(
+      hashesToPoll.map(async (h) => {
+        try {
+          return { hash: h, res: await rpc.getTransaction(h) };
+        } catch (pollErr: any) {
+          console.warn(
+            `[Stellar Sponsor] Soroban RPC getTransaction(${h}) error:`,
+            pollErr?.message || pollErr,
+          );
+          return null;
+        }
+      }),
+    );
+
+    let latestCloseTime = 0;
+    for (const entry of results) {
+      if (!entry) continue;
+      const { hash: matchedHash, res: txRes } = entry;
+
+      if (txRes.status === GetTransactionStatus.SUCCESS) {
+        return {
+          status: "confirmed",
+          response: { hash: matchedHash, ledger: txRes.ledger, successful: true },
+          sponsored,
+        };
+      }
+
+      if (txRes.status === GetTransactionStatus.FAILED) {
+        throw new Error("Transaction failed on the Stellar Soroban network");
+      }
+
+      const closeTime = Number(txRes.latestLedgerCloseTime || 0);
+      if (closeTime > latestCloseTime) latestCloseTime = closeTime;
+    }
+
+    if (maxTime > 0 && latestCloseTime > maxTime) {
+      throw new Error(
+        "Transaction expired before reaching the Stellar ledger. Please try again.",
+      );
+    }
+  }
+
+  // Final fallback: check Horizon by innerHash in case Soroban RPC lagged behind
+  const horizonLanded = await findLandedTx(getHorizonServer(network), innerHash);
+  if (horizonLanded?.successful === true) {
+    return { status: "confirmed", response: horizonLanded, sponsored };
+  }
+  if (horizonLanded) {
+    throw new Error("Transaction failed on the Stellar network");
+  }
+
+  console.warn(
+    `[Stellar Sponsor] Soroban RPC tx ${innerHash} (outer ${outerHash}) still pending after polling window.`,
+  );
+  return { status: "pending", txHash: innerHash, sponsored };
+}
+
+/**
+ * Convenience: wraps a signed tx in a fee bump, then submits to Soroban RPC (for Soroban
+ * contract transactions) or Horizon (for classic transactions).
+ * Returns the submission response plus whether the fee was sponsored.
  *
- * When the submit errors without a verdict (5xx, 408, dropped connection or timeout),
+ * When a Horizon submit errors without a verdict (5xx, 408, dropped connection or timeout),
  * the tx may still have landed, so Horizon is checked by the signed tx's hash: a landed tx returns
  * "confirmed", a failed one throws, and one not seen yet returns { status: "pending", txHash }.
  */
@@ -190,6 +307,13 @@ export async function sponsoredSubmit(
     1000,
   );
   const { tx, sponsored } = wrapWithFeeBump(signedTx, network, { minFeeStroops });
+
+  // Soroban transactions (e.g. Soroswap swaps) should go through Soroban RPC directly
+  // to avoid Horizon's synchronous 502 Bad Gateway on heavy fee-bumped contract envelopes.
+  if (isSorobanTransaction(signedTx)) {
+    return submitViaSorobanRpc(tx, signedTx, network, sponsored, options?.async);
+  }
+
   const server = getHorizonServer(network);
   // The user-signed tx's hash: Horizon finds it by this even when another account's fee bump lands it.
   const hash = Buffer.from(signedTx.hash()).toString("hex");

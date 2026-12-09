@@ -66,7 +66,11 @@ async function fetchSoroswapOnChainQuote(
   contractOut: string,
   amountUnits: string,
   network: "testnet" | "mainnet",
-): Promise<{ amountOutUnits: string; estimatedFee: string } | null> {
+): Promise<{
+  amountOutUnits: string;
+  estimatedFee: string;
+  priceImpact: string;
+} | null> {
   try {
     const routerAddress =
       (CONTRACT_ADDRESSES.soroswap as any)[network]?.ROUTER;
@@ -75,45 +79,86 @@ async function fetchSoroswapOnChainQuote(
     const rpc = getSorobanRpcServer(network);
     const contract = new StellarSdk.Contract(routerAddress);
     const dummyKey = StellarSdk.Keypair.random();
+    const networkPassphrase =
+      network === "mainnet"
+        ? StellarSdk.Networks.PUBLIC
+        : StellarSdk.Networks.TESTNET;
 
     const pathVec = StellarSdk.xdr.ScVal.scvVec([
       new StellarSdk.Address(contractIn).toScVal(),
       new StellarSdk.Address(contractOut).toScVal(),
     ]);
 
-    const tx = new StellarSdk.TransactionBuilder(
-      new StellarSdk.Account(dummyKey.publicKey(), "0"),
-      {
-        fee: StellarSdk.BASE_FEE,
-        networkPassphrase:
-          network === "mainnet"
-            ? StellarSdk.Networks.PUBLIC
-            : StellarSdk.Networks.TESTNET,
-      },
-    )
-      .addOperation(
-        contract.call(
-          "router_get_amounts_out",
-          StellarSdk.nativeToScVal(BigInt(amountUnits), { type: "i128" }),
-          pathVec,
-        ),
+    const simulateAmountsOut = (units: string) => {
+      const tx = new StellarSdk.TransactionBuilder(
+        new StellarSdk.Account(dummyKey.publicKey(), "0"),
+        { fee: StellarSdk.BASE_FEE, networkPassphrase },
       )
-      .setTimeout(30)
-      .build();
+        .addOperation(
+          contract.call(
+            "router_get_amounts_out",
+            StellarSdk.nativeToScVal(BigInt(units), { type: "i128" }),
+            pathVec,
+          ),
+        )
+        .setTimeout(30)
+        .build();
+      return rpc.simulateTransaction(tx);
+    };
 
-    const sim = await rpc.simulateTransaction(tx);
+    const amountInNum = Number(amountUnits);
+    const probeUnits =
+      Number.isFinite(amountInNum) && amountInNum > 10_000
+        ? Math.max(10_000, Math.min(1_000_000, Math.floor(amountInNum / 100)))
+        : null;
+
+    const [sim, probeSim] = await Promise.all([
+      simulateAmountsOut(amountUnits),
+      probeUnits
+        ? simulateAmountsOut(probeUnits.toString()).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
     if (StellarSdk.rpc.Api.isSimulationSuccess(sim) && sim.result?.retval) {
       const amounts = StellarSdk.scValToNative(sim.result.retval);
       if (Array.isArray(amounts) && amounts.length >= 2) {
+        const amountOutUnits = amounts[amounts.length - 1].toString();
+
         // Calculate real on-chain fee from Soroban RPC simulation
         const minResourceFee = BigInt(sim.minResourceFee || "14000");
         const inclusionFee = BigInt(StellarSdk.BASE_FEE || "100");
         const totalFeeStroops = minResourceFee + inclusionFee;
         const estimatedFee = `${(Number(totalFeeStroops) / 10_000_000).toFixed(5)} XLM`;
 
+        // Calculate real price impact by comparing effective rate vs. tiny spot probe
+        let priceImpact = "< 0.05%";
+        if (
+          probeUnits &&
+          probeSim &&
+          StellarSdk.rpc.Api.isSimulationSuccess(probeSim) &&
+          probeSim.result?.retval
+        ) {
+          const probeAmounts = StellarSdk.scValToNative(probeSim.result.retval);
+          if (Array.isArray(probeAmounts) && probeAmounts.length >= 2) {
+            const probeOut = Number(probeAmounts[probeAmounts.length - 1]);
+            const actualOut = Number(amountOutUnits);
+            if (probeOut > 0 && actualOut > 0 && amountInNum > 0) {
+              const spotRate = probeOut / probeUnits;
+              const effectiveRate = actualOut / amountInNum;
+              const impactPct = Math.max(
+                0,
+                ((spotRate - effectiveRate) / spotRate) * 100,
+              );
+              priceImpact =
+                impactPct < 0.05 ? "< 0.05%" : `${impactPct.toFixed(2)}%`;
+            }
+          }
+        }
+
         return {
-          amountOutUnits: amounts[amounts.length - 1].toString(),
+          amountOutUnits,
           estimatedFee,
+          priceImpact,
         };
       }
     }
@@ -220,7 +265,7 @@ export async function fetchSoroswapQuote(
       amountIn: params.amount,
       amountOut: Number.parseFloat(rawOutFormatted).toFixed(4),
       rate: rateStr,
-      priceImpact: "< 0.05%",
+      priceImpact: onChainQuote.priceImpact,
       minimumReceived: minReceivedStr,
       slippage: `${slippage}%`,
       estimatedFee: "0.00 (Sponsored)",
@@ -408,6 +453,15 @@ export async function buildSoroswapTransaction(
       ) {
         throw new Error(
           `Missing trustline for ${assetOut}. Please establish a trustline before swapping.`,
+        );
+      }
+      if (
+        simStr.includes("Error(Contract, #507)") ||
+        simStr.includes("Contract, #507") ||
+        simStr.includes('"contract":507')
+      ) {
+        throw new Error(
+          "Price moved beyond slippage tolerance. Please refresh the quote or increase slippage and try again.",
         );
       }
       if (simStr.includes("expired") || simStr.includes("deadline")) {

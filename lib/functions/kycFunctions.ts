@@ -1,5 +1,4 @@
 import { connectDB } from "@/lib/db";
-import { environment } from "@/lib/environment";
 import { createNotification } from "@/lib/functions/notificationFunctions";
 import { recordUserActivity } from "@/lib/functions/userFunctions";
 import {
@@ -351,9 +350,7 @@ export async function completeKycVerification(
 }
 
 /**
- * Stages a KYC submission in `pending` for the configured cooldown window
- * (`KYC_COOLDOWN_MS`, default 1 hour). Any immediate provider verdict is held
- * in `pendingOutcome` and never exposed until `resolveAt` is reached.
+ * Stages an async KYC submission in `pending` (e.g. when the provider returns 202 processing).
  */
 export async function stageKycVerification(
   userId: string,
@@ -362,17 +359,11 @@ export async function stageKycVerification(
     pendingOutcome?: IKycPendingOutcome | null;
     rawResponse?: Record<string, unknown> | null;
     now?: Date;
-    cooldownMs?: number;
   },
 ): Promise<IKYCSchema | null> {
   await connectDB();
 
   const submittedAt = params.now ?? new Date();
-  const cooldownMs = Math.max(
-    0,
-    params.cooldownMs ?? environment.KYC_COOLDOWN_MS,
-  );
-  const resolveAt = new Date(submittedAt.getTime() + cooldownMs);
 
   const update: Record<string, unknown> = {
     status: "pending",
@@ -380,7 +371,7 @@ export async function stageKycVerification(
     stage: "verifying",
     "stepsCompleted.verification": false,
     submittedAt,
-    resolveAt,
+    resolveAt: submittedAt,
     pendingOutcome: params.pendingOutcome ?? null,
     rejectionReason: null,
   };
@@ -617,69 +608,6 @@ export async function finalizePendingKyc(
   }
 
   return record;
-}
-
-/**
- * Cron sweep: finalizes every pending KYC record whose `resolveAt` cooldown has elapsed.
- */
-export async function sweepPendingKycVerifications(
-  now = new Date(),
-): Promise<{
-  checked: number;
-  approved: number;
-  failed: number;
-  stillPending: number;
-  stillPendingReasons: Record<string, number>;
-  errors: number;
-}> {
-  await connectDB();
-  const summary = {
-    checked: 0,
-    approved: 0,
-    failed: 0,
-    stillPending: 0,
-    stillPendingReasons: {} as Record<string, number>,
-    errors: 0,
-  };
-
-  const dueRecords = await KYCSchema.find(
-    {
-      status: "pending",
-      $or: [{ resolveAt: null }, { resolveAt: { $lte: now } }],
-    },
-    "userId",
-  )
-    .limit(200)
-    .lean<Pick<IKYCSchema, "userId">[]>();
-
-  for (const row of dueRecords) {
-    summary.checked += 1;
-    let pendingReason = "unknown";
-    try {
-      const updated = await finalizePendingKyc(row.userId, {
-        now,
-        onStillPending: (reason) => {
-          pendingReason = reason;
-        },
-      });
-      if (updated?.status === "approved" || updated?.isCompleted) {
-        summary.approved += 1;
-      } else if (updated?.status === "failed" || updated?.status === "rejected") {
-        summary.failed += 1;
-      } else {
-        summary.stillPending += 1;
-        summary.stillPendingReasons[pendingReason] =
-          (summary.stillPendingReasons[pendingReason] ?? 0) + 1;
-      }
-    } catch (err) {
-      summary.errors += 1;
-      console.error(
-        `[KYC Sweep] Failed to finalize ${row.userId}: ${formatOneLineError(err)}`,
-      );
-    }
-  }
-
-  return summary;
 }
 
 /**

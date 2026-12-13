@@ -289,8 +289,6 @@ export async function POST(req: NextRequest) {
         statusStr === "in_review" ||
         response.status === 202);
 
-    const useCooldown = environment.KYC_COOLDOWN_MS > 0;
-
     if (isApproved) {
       const verifiedDetails = parseMyazaBiodata(data);
       const ageCheck = checkMinimumKycAge(verifiedDetails.dateOfBirth);
@@ -328,47 +326,6 @@ export async function POST(req: NextRequest) {
             error: KYC_UNDERAGE_REJECTION_REASON,
           },
           { status: 400 },
-        );
-      }
-
-      if (useCooldown) {
-        const staged = await stageKycVerification(userId, {
-          verificationId,
-          pendingOutcome: {
-            status: "approved",
-            details: verifiedDetails,
-            rawResponse: data,
-            decidedAt: new Date(),
-          },
-          rawResponse: data,
-        });
-
-        logUserActivity({
-          userId,
-          action: "KYC_SUBMITTED",
-          details: {
-            verificationId,
-            provider: "myaza",
-            idType,
-            status: "pending",
-            stagedOutcome: "approved",
-            resolveAt: staged?.resolveAt,
-          },
-          req,
-        }).catch(() => {});
-
-        return NextResponse.json(
-          {
-            success: true,
-            status: "pending",
-            verificationId,
-            resolveAt: staged?.resolveAt
-              ? new Date(staged.resolveAt).toISOString()
-              : null,
-            message:
-              "Your verification has been submitted and is under review.",
-          },
-          { status: 200 },
         );
       }
 
@@ -441,47 +398,6 @@ export async function POST(req: NextRequest) {
     console.error(
       `[Myaza] Upstream failure | Status: ${response.status} | Payload: ${formatOneLineError(data)}`,
     );
-
-    if (useCooldown) {
-      const staged = await stageKycVerification(userId, {
-        verificationId,
-        pendingOutcome: {
-          status: "failed",
-          rejectionReason: userFacingError,
-          rawResponse: data,
-          decidedAt: new Date(),
-        },
-        rawResponse: data,
-      });
-
-      logUserActivity({
-        userId,
-        action: "KYC_SUBMITTED",
-        details: {
-          verificationId,
-          provider: "myaza",
-          idType,
-          status: "pending",
-          stagedOutcome: "failed",
-          rejectionReason: userFacingError,
-          resolveAt: staged?.resolveAt,
-        },
-        req,
-      }).catch(() => {});
-
-      return NextResponse.json(
-        {
-          success: true,
-          status: "pending",
-          verificationId,
-          resolveAt: staged?.resolveAt
-            ? new Date(staged.resolveAt).toISOString()
-            : null,
-          message: "Your verification has been submitted and is under review.",
-        },
-        { status: 200 },
-      );
-    }
 
     await completeKycVerification(userId, {
       verificationId,

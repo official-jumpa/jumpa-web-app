@@ -86,9 +86,6 @@ export async function proxy(request: NextRequest) {
 
   // Only guard against completely unauthenticated users
   if (!isAuthenticated && isProtectedRoute) {
-    console.log(
-      `[Proxy] [${requestId}] Redirecting unauthenticated user from ${pathname} to /onboarding (IP: ${clientIp})`,
-    );
     return withSecurityHeaders(
       NextResponse.redirect(new URL(ONBOARDING_HREF, request.url)),
     );

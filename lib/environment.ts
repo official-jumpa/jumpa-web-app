@@ -277,10 +277,6 @@ export const environment = {
   KYC_GEMINI_MIN_FACE_MATCH: process.env.KYC_GEMINI_MIN_FACE_MATCH
     ? Number(process.env.KYC_GEMINI_MIN_FACE_MATCH)
     : 80,
-  /** Cooldown before pending KYC resolves to approved/failed (ms; default 0 = immediate). */
-  KYC_COOLDOWN_MS: process.env.KYC_COOLDOWN_MS
-    ? Number(process.env.KYC_COOLDOWN_MS)
-    : 0,
 
   // AELLA MFB (Banking & Wallets)
   AELLA_API_KEY: process.env.AELLA_API_KEY || "",

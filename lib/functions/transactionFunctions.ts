@@ -1257,7 +1257,7 @@ export function formatTransactionDetail(tx: any) {
     !tx.txHash.endsWith("-rollback") &&
     tx.txHash !== tx.rampDetails?.reference &&
     !UUID_RE.test(tx.txHash) &&
-    !(tx.type === "ONRAMP" && status === "pending");
+    !(tx.type === "ONRAMP" && base.status === "pending");
 
   const explorerUrl =
     isOnChain && isRealTxHash

@@ -59,19 +59,6 @@ const nextConfig: NextConfig = {
       { source: "/profile/kyc", destination: "/kyc", permanent: false },
     ];
   },
-  async rewrites() {
-    return {
-      beforeFiles: [],
-      afterFiles: [],
-      // TODO: remove once Vercy's cache is purged; pages it cached from older builds link CSS files a later deploy deleted.
-      fallback: [
-        {
-          source: "/_next/static/chunks/:file.css",
-          destination: "/cache-fallback/styles.css",
-        },
-      ],
-    };
-  },
   async headers() {
     return [
       ...PRERENDERED_PAGES.map((source) => ({

@@ -1,7 +1,6 @@
 /** Copy and structured content for the public landing page (`app/page.tsx`). */
 
 import { legalHref } from "@/lib/legal";
-import { ONBOARDING_HREF } from "@/lib/onboarding-href";
 import {
   formatRewardNaira,
   QUALIFYING_AMOUNT_LABEL,
@@ -24,7 +23,7 @@ export const NAV_LINKS = [
 /** The design gives no destination for either CTA; both enter the app's own flow. */
 export const CTA = {
   join: { label: "Join Beta", href: "/sign-up" },
-  start: { label: "Use Jumpa now", href: ONBOARDING_HREF },
+  start: { label: "Use Jumpa now", href: "/onboarding" },
 } as const;
 
 export const HERO = {

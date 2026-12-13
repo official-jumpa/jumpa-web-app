@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ONBOARDING_HREF } from "@/lib/onboarding-href";
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -87,7 +86,7 @@ export async function proxy(request: NextRequest) {
   // Only guard against completely unauthenticated users
   if (!isAuthenticated && isProtectedRoute) {
     return withSecurityHeaders(
-      NextResponse.redirect(new URL(ONBOARDING_HREF, request.url)),
+      NextResponse.redirect(new URL("/onboarding", request.url)),
     );
   }
 

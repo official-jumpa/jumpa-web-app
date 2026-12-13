@@ -20,7 +20,9 @@ import { TransferSuccess } from "@/components/transfer/transfer-success";
 import { FileDownloadIcon } from "@/components/ui/icons/file-download";
 import { ResultSheet } from "@/components/ui/result-sheet";
 import { useNgnAccount } from "@/hooks/use-ngn-account";
+import { rememberRecentBillNumber } from "@/hooks/use-recent-bill-numbers";
 import { DEFAULT_NETWORK, getNetwork } from "@/lib/bills";
+import { normalizeNigerianPhone } from "@/lib/validations/bills.validation";
 import {
   friendlyBillError,
   readBillResponse,
@@ -35,7 +37,7 @@ type Sheet = "review" | "pin" | null;
 
 /** Airtime top-up: number, amount and wallet on one screen, then review, PIN, receipt. */
 export function AirtimeView() {
-  const { hasNgnAccount, ngnBalance } = useNgnAccount();
+  const { hasNgnAccount, ngnBalance, rawBalance, isReady } = useNgnAccount();
   const [stage, setStage] = useState<Stage>("form");
   const [sheet, setSheet] = useState<Sheet>(null);
   const [pinError, setPinError] = useState(false);
@@ -146,6 +148,12 @@ export function AirtimeView() {
         return;
       }
 
+      rememberRecentBillNumber(
+        "AIRTIME",
+        normalizeNigerianPhone(phone),
+        networkId,
+      );
+
       setReceipt({
         reference: String(data?.reference ?? ""),
         title: "Airtime recharge",
@@ -207,12 +215,20 @@ export function AirtimeView() {
   const clear = (field: BillField) =>
     setErrors((current) => ({ ...current, [field]: undefined }));
 
-  const checkAmount = () => airtimeAmountError(amount);
+  const checkAmount = () => {
+    const baseError = airtimeAmountError(amount);
+    if (baseError) return baseError;
+    if (hasNgnAccount && isReady && Number(amount) > rawBalance) {
+      return `Insufficient Naira balance (${ngnBalance ?? "₦0.00"} available).`;
+    }
+    return undefined;
+  };
 
   return (
     <>
       <BillForm
         title="Buy Airtime"
+        billKind="AIRTIME"
         phone={phone}
         network={networkId}
         errors={errors}

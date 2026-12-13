@@ -39,6 +39,7 @@ export function DataPlanPicker({
       </div>
 
       <div className="mt-6.25 flex flex-col gap-2">
+        <FieldError>{error}</FieldError>
         <DataPlanList
           phone={phone}
           period={period}
@@ -47,7 +48,6 @@ export function DataPlanPicker({
           onNetworkDetected={onNetworkDetected}
           plansUrl={plansUrl}
         />
-        <FieldError>{error}</FieldError>
       </div>
     </>
   );

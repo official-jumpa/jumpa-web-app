@@ -12,6 +12,7 @@ import {
   revealFirstError,
 } from "@/lib/validation";
 import { isValidNigerianPhone } from "@/lib/validations/bills.validation";
+import type { BillKind } from "@/models/BillPayment";
 
 export type BillField = "phone" | "network" | "account" | "amount" | "plan";
 
@@ -51,6 +52,7 @@ export function BillForm({
   onNetworkChange,
   onProceed,
   children,
+  billKind,
   back = "/home",
   onBack,
 }: {
@@ -65,6 +67,8 @@ export function BillForm({
   /** True when the form is complete; false keeps the screen and reveals the first flagged field. */
   onProceed: () => boolean;
   children: ReactNode;
+  /** Enables the recent-numbers dropdown scoped to `AIRTIME` or `DATA`. */
+  billKind?: BillKind;
   back?: string;
   onBack?: () => void;
 }) {
@@ -91,6 +95,7 @@ export function BillForm({
             phone={phone}
             network={network}
             error={errors.phone ?? errors.network}
+            billKind={billKind}
             onPhoneChange={onPhoneChange}
             onNetworkChange={onNetworkChange}
           />

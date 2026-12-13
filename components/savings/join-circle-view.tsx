@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect, useState } from "react";
-import { TransferHeader } from "@/components/transfer/transfer-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { TransferSuccess } from "@/components/transfer/transfer-success";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
@@ -174,7 +174,7 @@ export function JoinCircleView({
       onSubmit={submit}
       className="flex min-h-dvh flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)]"
     >
-      <TransferHeader back="/savings" onBack={onBack} title="Join circle" />
+      <ScreenHeader back="/savings" onBack={onBack} title="Join circle" round />
 
       <div className="mt-6 flex flex-col gap-6">
         <div className="flex flex-col gap-3">

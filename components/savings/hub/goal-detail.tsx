@@ -6,7 +6,7 @@ import {
 } from "@/components/savings/plan-actions";
 import { WithdrawWarningSheet } from "@/components/savings/withdraw-warning-sheet";
 import { DetailList, DetailRow } from "@/components/transfer/detail-list";
-import { TransferHeader } from "@/components/transfer/transfer-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { ArrowUpFromArcIcon } from "@/components/ui/icons/arrow-up-from-arc";
 import { CheckIcon } from "@/components/ui/icons/check";
 import { PlusIcon } from "@/components/ui/icons/plus";
@@ -75,10 +75,11 @@ export function GoalDetail({
 
   return (
     <div className="flex min-h-dvh flex-col gap-6 px-4.5 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-[calc(env(safe-area-inset-bottom)+2rem)]">
-      <TransferHeader
+      <ScreenHeader
         back="/home"
         onBack={onBack}
         title={HUB_KINDS[goal.kind].title}
+        round
         action={
           // A plan given up early has nothing to celebrate.
           closed?.forfeited ? null : (

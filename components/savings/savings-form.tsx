@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from "react";
-import { TransferHeader } from "@/components/transfer/transfer-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { Button, type ButtonVariant } from "@/components/ui/button";
 
 /** Header, fields and a bottom-anchored CTA — the shell both create flows use. */
@@ -38,7 +38,7 @@ export function SavingsForm({
       }}
       className="flex min-h-dvh flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)]"
     >
-      <TransferHeader back={back} onBack={onBack} title={title} />
+      <ScreenHeader back={back} onBack={onBack} title={title} round />
 
       {/* `mt-auto` on the CTA is slack, not a gap — a form taller than the
           viewport has none, which jams the button against the last field. The

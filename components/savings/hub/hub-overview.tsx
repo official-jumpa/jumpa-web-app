@@ -1,5 +1,5 @@
 import { SavingsTypes } from "@/components/savings/savings-types";
-import { TransferHeader } from "@/components/transfer/transfer-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { PlusIcon } from "@/components/ui/icons/plus";
 import { SegmentedToggle } from "@/components/ui/segmented-toggle";
 import type { SavingsKind } from "@/lib/savings";
@@ -101,9 +101,10 @@ export function HubOverview({
 
   return (
     <div className="flex min-h-dvh flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+0.875rem)] pb-[calc(env(safe-area-inset-bottom)+2rem)]">
-      <TransferHeader
+      <ScreenHeader
         back="/home"
         title="Savings"
+        round
         action={
           <span className="flex items-center gap-2">
             <StreakButton streak={streak} onClick={onStory} />

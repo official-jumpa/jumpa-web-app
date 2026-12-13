@@ -1,6 +1,6 @@
 import { connectDB } from "@/lib/db";
 import { environment } from "@/lib/environment";
-import { BillPayment } from "@/models/BillPayment";
+import { BillPayment, type BillKind } from "@/models/BillPayment";
 import { Transaction } from "@/models/Transaction";
 import { normalizeNigerianPhone } from "@/lib/validations/bills.validation";
 import {
@@ -699,4 +699,74 @@ export async function purchaseData(params: {
     success: true,
     reference: refId,
   };
+}
+
+export interface RecentBillRecipient {
+  phone: string;
+  network: string;
+  lastUsedAt: string;
+}
+
+/**
+ * Returns the user's most recent unique phone numbers for a given bill kind
+ * (`AIRTIME` or `DATA`), ordered by most recently used.
+ */
+export async function getRecentBillRecipients(
+  userId: string,
+  kind: BillKind,
+  limit = 5,
+): Promise<RecentBillRecipient[]> {
+  await connectDB();
+
+  const safeLimit = Math.min(20, Math.max(1, Math.floor(limit)));
+
+  const rows = await BillPayment.aggregate<{
+    _id: string;
+    network?: string;
+    lastUsedAt?: Date;
+  }>([
+    {
+      $match: {
+        userId,
+        kind,
+        status: "SUCCESS",
+      },
+    },
+    { $sort: { createdAt: -1 } },
+    {
+      $group: {
+        _id: "$phone",
+        network: { $first: "$network" },
+        lastUsedAt: { $first: "$createdAt" },
+      },
+    },
+    { $sort: { lastUsedAt: -1 } },
+    { $limit: safeLimit },
+  ]);
+
+  const seen = new Set<string>();
+  const recipients: RecentBillRecipient[] = [];
+
+  for (const row of rows) {
+    if (!row._id) continue;
+    const phone = normalizeNigerianPhone(row._id);
+    if (!phone || seen.has(phone)) continue;
+    seen.add(phone);
+
+    const network = (
+      row.network ||
+      detectCarrierFromPhone(phone) ||
+      "mtn"
+    ).toLowerCase();
+
+    recipients.push({
+      phone,
+      network,
+      lastUsedAt: row.lastUsedAt
+        ? new Date(row.lastUsedAt).toISOString()
+        : new Date().toISOString(),
+    });
+  }
+
+  return recipients;
 }

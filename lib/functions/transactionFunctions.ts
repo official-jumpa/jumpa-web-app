@@ -954,6 +954,21 @@ function cleanReference(ref?: string): string {
   return stripped;
 }
 
+const INTERNAL_SENDER_SENTINELS = new Set([
+  "SWITCH_NGN_BANK",
+  "CENTIIV_NGN_BANK",
+  "NGN_BANK_TRANSFER",
+  "unknown",
+]);
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isInternalSenderSentinel(value?: string | null): boolean {
+  if (!value) return true;
+  return INTERNAL_SENDER_SENTINELS.has(value);
+}
+
 function buildRampOrBankRows(tx: any): Array<[string, unknown, string?, string?]> {
   const isWithdraw =
     tx.type === "WITHDRAW" ||
@@ -1017,13 +1032,13 @@ function buildRampOrBankRows(tx: any): Array<[string, unknown, string?, string?]
       // Receiver's view: show who sent the money
       if (bank.senderName) {
         rows.push(["Sender", bank.senderName]);
-      } else if (tx.fromAddress && tx.fromAddress !== "NGN_BANK_TRANSFER") {
+      } else if (tx.fromAddress && !isInternalSenderSentinel(tx.fromAddress)) {
         rows.push(["Sender", tx.fromAddress]);
       }
       if (bank.senderBank) rows.push(["Sender Bank", bank.senderBank]);
       if (bank.senderAccountNumber) rows.push(["Sender Account", bank.senderAccountNumber, bank.senderAccountNumber]);
     }
-  } else if (tx.fromAddress && tx.fromAddress !== "NGN_BANK_TRANSFER" && tx.fromAddress !== "unknown") {
+  } else if (tx.fromAddress && !isInternalSenderSentinel(tx.fromAddress)) {
     rows.push(["Sender", shortenKey(tx.fromAddress), tx.fromAddress]);
   }
 
@@ -1070,7 +1085,10 @@ function detailRows(tx: any, status: string, descriptor: TxTypeDescriptor): Tran
     Boolean(tx.txHash) &&
     !tx.txHash.startsWith("bll_") &&
     !tx.txHash.endsWith("-refund") &&
-    !tx.txHash.endsWith("-rollback");
+    !tx.txHash.endsWith("-rollback") &&
+    tx.txHash !== tx.rampDetails?.reference &&
+    !UUID_RE.test(tx.txHash) &&
+    !(tx.type === "ONRAMP" && status === "pending");
 
   if (isOnChain) {
     const chainLabel = tx.chain ? tx.chain.charAt(0).toUpperCase() + tx.chain.slice(1) : "";
@@ -1236,7 +1254,10 @@ export function formatTransactionDetail(tx: any) {
     Boolean(tx.txHash) &&
     !tx.txHash.startsWith("bll_") &&
     !tx.txHash.endsWith("-refund") &&
-    !tx.txHash.endsWith("-rollback");
+    !tx.txHash.endsWith("-rollback") &&
+    tx.txHash !== tx.rampDetails?.reference &&
+    !UUID_RE.test(tx.txHash) &&
+    !(tx.type === "ONRAMP" && status === "pending");
 
   const explorerUrl =
     isOnChain && isRealTxHash

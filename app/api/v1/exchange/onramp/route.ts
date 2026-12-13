@@ -1,17 +1,32 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireActiveUser } from "@/lib/functions/permissionFunctions";
-import { SwitchService } from "@/lib/switch";
-import { createTransactionRecord } from "@/lib/functions/transactionFunctions";
-import { switchOnrampSchema } from "@/lib/validations/switch.validation";
-import { formatZodError } from "@/lib/validations/validation-helper";
-import { logUserActivity } from "@/lib/functions/userFunctions";
+import { connectDB } from "@/lib/db";
+import { environment } from "@/lib/environment";
+import { verifyWalletPin } from "@/lib/execution/verify-pin";
+import {
+  PayoutUnconfirmedError,
+  withdrawAellaNgnFiat,
+} from "@/lib/functions/aellaFunctions";
 import { createNotification } from "@/lib/functions/notificationFunctions";
 import { getOnrampMinNaira } from "@/lib/functions/onrampFunctions";
+import { requireActiveUser } from "@/lib/functions/permissionFunctions";
+import { createTransactionRecord } from "@/lib/functions/transactionFunctions";
+import { isLimitError } from "@/lib/functions/transactionLimitFunctions";
+import { logUserActivity } from "@/lib/functions/userFunctions";
+import { findWalletForUser } from "@/lib/functions/walletFunctions";
 import { onrampMinMessage } from "@/lib/naira-deposit";
+import {
+  calculateNgnWithdrawalFee,
+  NGN_WITHDRAWALS_PAUSED_MESSAGE,
+} from "@/lib/ngn-account";
+import { SwitchService } from "@/lib/switch";
 import {
   formatOneLineError,
   isTimeoutError,
 } from "@/lib/utils/api-best-practices";
+import { switchOnrampSchema } from "@/lib/validations/switch.validation";
+import { formatZodError } from "@/lib/validations/validation-helper";
+import { invalidateBalanceCache } from "@/lib/wallet-balances";
+import { NgnAccount } from "@/models/NgnAccount";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +53,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { fiatAmount, cryptoToken, asset, walletAddress } = validation.data;
+    const { fiatAmount, cryptoToken, asset, walletAddress, payFrom, pin } =
+      validation.data;
 
     // Skipped when there's no live rate; Switch still prices the order itself.
     const minFiatAmount = await getOnrampMinNaira(asset);
@@ -47,6 +63,82 @@ export async function POST(req: NextRequest) {
         { success: false, error: onrampMinMessage(minFiatAmount), minFiatAmount },
         { status: 400 },
       );
+    }
+
+    // When paying directly from the user's Aella Naira account, validate pause state,
+    // PIN, and balance BEFORE initiating the Switch checkout order.
+    let walletAddressToInvalidate: string | undefined;
+    let aellaSender:
+      | { bankName?: string | null; accountNumber?: string | null }
+      | undefined;
+    if (payFrom === "aella") {
+      if (environment.NGN_WITHDRAWALS_PAUSED) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: "WITHDRAWALS_PAUSED",
+            error: NGN_WITHDRAWALS_PAUSED_MESSAGE,
+          },
+          { status: 423 },
+        );
+      }
+
+      if (!pin) {
+        return NextResponse.json(
+          { success: false, error: "Wallet PIN is required." },
+          { status: 400 },
+        );
+      }
+
+      const wallet = await findWalletForUser(userId);
+      if (!wallet) {
+        return NextResponse.json(
+          { success: false, error: "User wallet not found." },
+          { status: 404 },
+        );
+      }
+      walletAddressToInvalidate = wallet.address;
+
+      const pinCheck = await verifyWalletPin(wallet, pin, { userId });
+      if (!pinCheck.ok) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: "INVALID_PIN",
+            error: pinCheck.error || "Incorrect PIN",
+          },
+          { status: pinCheck.status || 400 },
+        );
+      }
+
+      await connectDB();
+      const fee = calculateNgnWithdrawalFee(fiatAmount);
+      const totalRequired = fiatAmount + fee;
+      const ngnAccount = await NgnAccount.findOne({
+        userId,
+        status: "active",
+        provider: "aella",
+      }).lean<{
+        balance?: number;
+        bankName?: string | null;
+        accountNumber?: string | null;
+      }>();
+
+      if (!ngnAccount || Number(ngnAccount.balance ?? 0) < totalRequired) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: "INSUFFICIENT_NGN_BALANCE",
+            error: `Insufficient Naira balance. You need ₦${totalRequired.toLocaleString("en-NG")} (includes ₦${fee.toLocaleString("en-NG")} transfer fee).`,
+          },
+          { status: 400 },
+        );
+      }
+
+      aellaSender = {
+        bankName: ngnAccount.bankName,
+        accountNumber: ngnAccount.accountNumber,
+      };
     }
 
     const result = await SwitchService.initiateOnRamp(
@@ -85,6 +177,15 @@ export async function POST(req: NextRequest) {
         amount: String(destination.amount),
         token: tokenName,
         txHash: reference,
+        ...(aellaSender
+          ? {
+              bankDetails: {
+                senderName: "Jumpa Naira Account",
+                senderBank: aellaSender.bankName ?? undefined,
+                senderAccountNumber: aellaSender.accountNumber ?? undefined,
+              },
+            }
+          : {}),
         rampDetails: {
           provider: "switch",
           fiatCurrency: "NGN",
@@ -135,9 +236,66 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    let aellaPayout:
+      | { reference: string; fee: number; totalDebited: number }
+      | undefined;
+
+    if (payFrom === "aella") {
+      try {
+        const payout = await withdrawAellaNgnFiat({
+          userId,
+          amount: fiatAmount,
+          accountNumber: deposit.account_number,
+          bankName: deposit.bank_name,
+          bankCode: deposit.bank_code,
+          accountName: deposit.account_name,
+          narration: `Jumpa ${tokenName} conversion ${reference}`,
+        });
+        aellaPayout = {
+          reference: payout.reference,
+          fee: payout.fee,
+          totalDebited: payout.totalDebited,
+        };
+        invalidateBalanceCache(userId);
+        if (walletAddressToInvalidate) {
+          invalidateBalanceCache(walletAddressToInvalidate);
+        }
+      } catch (payoutErr: any) {
+        if (payoutErr instanceof PayoutUnconfirmedError) {
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                "Your Naira transfer is taking longer than usual and is still processing. Check your transactions before trying again.",
+            },
+            { status: 424 },
+          );
+        }
+        if (isLimitError(payoutErr)) {
+          return NextResponse.json(
+            { success: false, error: payoutErr.message },
+            { status: 400 },
+          );
+        }
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              payoutErr instanceof Error && payoutErr.message.length < 140
+                ? payoutErr.message
+                : "Could not complete transfer from your Naira account. Please try again.",
+          },
+          { status: 400 },
+        );
+      }
+    }
+
     return NextResponse.json({
       success: true,
       reference,
+      paidFromAella: payFrom === "aella",
+      fee: aellaPayout?.fee ?? 0,
+      totalDebited: aellaPayout?.totalDebited ?? fiatAmount,
       bankName: deposit.bank_name,
       bankCode: deposit.bank_code,
       accountName: deposit.account_name,

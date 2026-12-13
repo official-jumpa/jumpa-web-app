@@ -16,12 +16,14 @@ import { TransferSuccess } from "@/components/transfer/transfer-success";
 import { FileDownloadIcon } from "@/components/ui/icons/file-download";
 import { ResultSheet } from "@/components/ui/result-sheet";
 import { useNgnAccount } from "@/hooks/use-ngn-account";
+import { rememberRecentBillNumber } from "@/hooks/use-recent-bill-numbers";
 import {
   type DataPlan,
   DEFAULT_NETWORK,
   getNetwork,
   getPeriodLabel,
 } from "@/lib/bills";
+import { normalizeNigerianPhone } from "@/lib/validations/bills.validation";
 import {
   friendlyBillError,
   readBillResponse,
@@ -35,7 +37,7 @@ type Sheet = "review" | "pin" | null;
 
 /** Data bundles: number, period and plan on one screen, then review, PIN, receipt. */
 export function MobileDataView() {
-  const { hasNgnAccount } = useNgnAccount();
+  const { hasNgnAccount, ngnBalance, rawBalance, isReady } = useNgnAccount();
   const [stage, setStage] = useState<Stage>("form");
   const [sheet, setSheet] = useState<Sheet>(null);
   const [pinError, setPinError] = useState(false);
@@ -139,6 +141,12 @@ export function MobileDataView() {
         return;
       }
 
+      rememberRecentBillNumber(
+        "DATA",
+        normalizeNigerianPhone(phone),
+        networkId,
+      );
+
       setReceipt({
         reference: String(data?.reference ?? ""),
         title: "Data purchase",
@@ -202,14 +210,27 @@ export function MobileDataView() {
   const clear = (field: BillField) =>
     setErrors((current) => ({ ...current, [field]: undefined }));
 
+  const checkPlan = () => {
+    if (!plan) return "Select a data plan to continue.";
+    const priceNum =
+      plan.numericPrice ||
+      parseFloat(plan.price.replace(/[^0-9.]/g, "")) ||
+      0;
+    if (hasNgnAccount && isReady && priceNum > rawBalance) {
+      return `Insufficient Naira balance (${ngnBalance ?? "₦0.00"} available).`;
+    }
+    return undefined;
+  };
+
   return (
     <>
       <BillForm
         title="Mobile Data"
+        billKind="DATA"
         phone={phone}
         network={networkId}
         errors={errors}
-        complete={Boolean(plan)}
+        complete={!checkPlan()}
         onPhoneChange={(next) => {
           clear("phone");
           setPhone(next);
@@ -222,7 +243,7 @@ export function MobileDataView() {
         onProceed={() => {
           const found = {
             ...checkRecipient(phone, networkId, hasNgnAccount),
-            plan: plan ? undefined : "Select a data plan to continue.",
+            plan: checkPlan(),
           };
           setErrors(found);
           if (Object.values(found).some(Boolean)) return false;

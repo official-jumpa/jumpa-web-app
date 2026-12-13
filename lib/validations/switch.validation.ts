@@ -48,6 +48,8 @@ export const switchOnrampSchema = z.object({
     })
     .trim()
     .min(1, "walletAddress is required"),
+  payFrom: z.enum(["aella", "external"]).optional().default("external"),
+  pin: z.string().trim().optional(),
 });
 
 export type SwitchOnrampInput = z.infer<typeof switchOnrampSchema>;

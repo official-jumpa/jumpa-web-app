@@ -4,7 +4,15 @@ import { useState } from "react";
 import { RampNotes } from "@/components/chat/ramp-parts";
 import { BankTicket } from "@/components/receive/bank-ticket";
 import { DepositStatus } from "@/components/receive/deposit-status";
+import {
+  type NairaAccountSummary,
+  NairaBankDetailsCard,
+} from "@/components/receive/naira-bank-details-card";
+import { DetailList, DetailRow } from "@/components/transfer/detail-list";
 import { assetOptions, QuoteLeg } from "@/components/transfer/quote-leg";
+import { ReviewSheet } from "@/components/transfer/review-sheet";
+import { TransferPinSheet } from "@/components/transfer/transfer-pin-sheet";
+import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
 import { ScreenHeader } from "@/components/ui/screen-header";
@@ -12,6 +20,7 @@ import { Select, type SelectOption } from "@/components/ui/select";
 import { useDepositState } from "@/hooks/use-deposit-state";
 import { useOnrampQuote } from "@/hooks/use-onramp-quote";
 import { CHAINS } from "@/lib/blockchain";
+import { invalidateClientBalances } from "@/lib/client-events";
 import { cn } from "@/lib/cn";
 import { FLAGS } from "@/lib/flags";
 import {
@@ -24,9 +33,11 @@ import {
   type OnrampOrder,
   onrampMinMessage,
 } from "@/lib/naira-deposit";
+import { calculateNgnWithdrawalFee } from "@/lib/ngn-account";
 import { formatAmount, sanitiseAmount } from "@/lib/transfer";
 
 type Stage = "form" | "pay" | "status";
+type Sheet = "review" | "pin" | "fund" | null;
 
 /** The user's receiving address on each chain, as `/api/v1/wallet` names them. */
 export type WalletAddresses = Partial<
@@ -76,36 +87,65 @@ const AMOUNT_TEXT =
   "w-full min-w-0 bg-transparent text-base leading-4 font-medium text-jumpa-black";
 
 /**
- * Deposit Naira: type the naira, see the tokens it buys, then pay into the
- * one-off account the provider issues. One route, three stages.
+ * Convert Naira to Crypto:
+ * - Default (when user has an active NGN account & withdrawals aren't paused):
+ *   debits the user's Aella Naira balance (fiatAmount + Aella fee) after Review + PIN,
+ *   so the user never sees a one-off Switch checkout account.
+ * - If balance is insufficient: offers a sheet with the user's own permanent Naira
+ *   bank details to fund from any bank, plus an optional direct external-bank fallback.
+ * - If NGN_WITHDRAWALS_PAUSED is on (or no Aella account): falls back to the external
+ *   bank Switch checkout flow automatically.
  */
 export function NairaDepositView({
   initialToken,
   addresses,
   balances,
   nairaBalance,
+  nairaAccount,
+  withdrawalsPaused = false,
 }: {
   initialToken: NairaToken;
   addresses: WalletAddresses;
   /** Plain token amounts the user already holds, for the receive leg. */
   balances: Record<NairaToken, string>;
-  /** The user's naira account balance, when they have one. */
+  /** Legacy numeric balance prop (superseded by `nairaAccount.balance` when provided). */
   nairaBalance?: number;
+  /** The user's Aella Naira virtual account details + balance. */
+  nairaAccount?: NairaAccountSummary | null;
+  /** When true, bypasses Aella payout and falls back to external-bank Switch checkout. */
+  withdrawalsPaused?: boolean;
 }) {
   const [stage, setStage] = useState<Stage>("form");
+  const [sheet, setSheet] = useState<Sheet>(null);
   const [token, setToken] = useState<NairaToken>(initialToken);
   const [chain, setChain] = useState(ONRAMP_CHAINS[initialToken][0]);
   const [amount, setAmount] = useState("");
   const [order, setOrder] = useState<OnrampOrder | null>(null);
   const [placing, setPlacing] = useState(false);
+  const [pinError, setPinError] = useState(false);
   const [error, setError] = useState<string>();
 
+  const hasAellaAccount = Boolean(
+    nairaAccount?.hasAccount && nairaAccount.accountNumber,
+  );
+  const availableNaira = nairaAccount?.hasAccount
+    ? nairaAccount.balance
+    : (nairaBalance ?? 0);
+  const useAellaMode = hasAellaAccount && !withdrawalsPaused;
+
   const naira = Number(amount) || 0;
+  const roundedNaira = Math.round(naira);
+  const aellaFee =
+    useAellaMode && roundedNaira > 0
+      ? calculateNgnWithdrawalFee(roundedNaira)
+      : 0;
+  const totalDebit = roundedNaira + aellaFee;
+  const insufficientNaira =
+    useAellaMode && roundedNaira > 0 && totalDebit > availableNaira;
+
   const asset = `${chain}:${token.toLowerCase()}`;
-  // Amount and asset are frozen once an order exists, so the quote holds without refetching.
   const quote = useOnrampQuote(naira, asset);
   const locked = stage !== "form";
-  // Asked from the moment the order exists, so a transfer that lands moves the screen on its own.
   const deposit = useDepositState(order?.reference);
 
   const changeToken = (next: string) => {
@@ -116,7 +156,8 @@ export function NairaDepositView({
     }
   };
 
-  const placeOrder = async () => {
+  /** External bank flow (used when withdrawals are paused, no NGN account, or user taps external fallback). */
+  const placeExternalOrder = async () => {
     const walletAddress = addressOn(chain, addresses);
     if (!walletAddress) {
       setError(
@@ -131,11 +172,11 @@ export function NairaDepositView({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          // Whole naira, as the chat sends: the account expects that exact figure.
-          fiatAmount: Math.round(naira),
+          fiatAmount: roundedNaira,
           cryptoToken: token,
           asset,
           walletAddress,
+          payFrom: "external",
         }),
       });
       const data = await res.json();
@@ -143,7 +184,6 @@ export function NairaDepositView({
         throw new Error(data.error || "Couldn't start the deposit. Try again.");
       }
       setOrder(data);
-      // The field now reads the exact figure to transfer.
       setAmount(String(data.fiatAmount));
       setStage("pay");
     } catch (err) {
@@ -151,6 +191,72 @@ export function NairaDepositView({
         err instanceof Error
           ? err.message
           : "Couldn't start the deposit. Try again.",
+      );
+    } finally {
+      setPlacing(false);
+    }
+  };
+
+  /** Direct Aella wallet payment after PIN confirmation. */
+  const handlePinComplete = async (pin: string) => {
+    if (placing) return;
+    const walletAddress = addressOn(chain, addresses);
+    if (!walletAddress) {
+      setSheet(null);
+      setError(
+        "We couldn't find your wallet on this network. Pick another one.",
+      );
+      return;
+    }
+
+    setPlacing(true);
+    setPinError(false);
+    setError(undefined);
+    try {
+      const res = await fetch("/api/v1/exchange/onramp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fiatAmount: roundedNaira,
+          cryptoToken: token,
+          asset,
+          walletAddress,
+          payFrom: "aella",
+          pin,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      const wrongPin =
+        data?.code === "INVALID_PIN" ||
+        (res.status === 400 &&
+          String(data?.error || "")
+            .toLowerCase()
+            .includes("pin") &&
+          !String(data?.error || "")
+            .toLowerCase()
+            .includes("too many"));
+
+      if (!res.ok || !data.success) {
+        if (wrongPin) {
+          setPinError(true);
+          return;
+        }
+        setSheet(null);
+        setError(data.error || "Conversion failed. Please try again.");
+        return;
+      }
+
+      invalidateClientBalances();
+      setOrder(data);
+      setAmount(String(data.fiatAmount));
+      setSheet(null);
+      setStage("status");
+    } catch (err) {
+      setSheet(null);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Conversion failed. Please try again.",
       );
     } finally {
       setPlacing(false);
@@ -168,7 +274,11 @@ export function NairaDepositView({
         order={order}
         token={token}
         state={deposit}
-        onBack={deposit === "awaiting" ? () => setStage("pay") : undefined}
+        onBack={
+          deposit === "awaiting" && stage === "pay"
+            ? () => setStage("pay")
+            : undefined
+        }
         onRetry={restart}
       />
     );
@@ -178,23 +288,23 @@ export function NairaDepositView({
     locked && order ? Number(order.cryptoAmount) : quote.received;
   const minFiat = quote.minFiat;
   const belowMin =
-    minFiat !== undefined &&
-    Math.round(naira) > 0 &&
-    Math.round(naira) < minFiat;
+    minFiat !== undefined && roundedNaira > 0 && roundedNaira < minFiat;
   const formError =
     quote.error ?? (belowMin ? onrampMinMessage(minFiat) : undefined);
-  const canContinue =
-    Math.round(naira) > 0 &&
+
+  const canContinueExternal =
+    roundedNaira > 0 &&
     !quote.loading &&
     !formError &&
     quote.received !== undefined;
+  const canContinueAella = canContinueExternal && !insufficientNaira;
 
   return (
     <div className="flex min-h-dvh flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
       <ScreenHeader
-        back="/receive?rail=fiat"
+        back="/receive?rail=crypto"
         onBack={locked ? restart : undefined}
-        title="Deposit Naira"
+        title="Convert Naira to Crypto"
         round
       />
 
@@ -218,13 +328,14 @@ export function NairaDepositView({
             label="You send"
             symbol="NGN"
             balance={
-              nairaBalance === undefined ? undefined : String(nairaBalance)
+              hasAellaAccount || nairaBalance !== undefined
+                ? String(availableNaira)
+                : undefined
             }
             options={NAIRA_OPTION}
             onSymbolChange={() => {}}
             locked
           >
-            {/* Read-only once the order is placed, so the figure never swaps element. */}
             <input
               value={formatAmount(amount)}
               readOnly={locked}
@@ -272,7 +383,14 @@ export function NairaDepositView({
             </b>
           </span>
           <span>
-            Fee <b className="font-bold text-jumpa-black">Included</b>
+            Fee{" "}
+            <b className="font-bold text-jumpa-black">
+              {useAellaMode
+                ? aellaFee > 0
+                  ? formatNaira(aellaFee)
+                  : "₦25+"
+                : "Included"}
+            </b>
           </span>
         </p>
       </div>
@@ -280,6 +398,37 @@ export function NairaDepositView({
       {formError && !locked ? (
         <div className="mt-3">
           <FieldError>{formError}</FieldError>
+        </div>
+      ) : null}
+
+      {/* Insufficient Aella balance notice with 1-tap Fund Naira Account sheet + external fallback */}
+      {!locked && !formError && insufficientNaira ? (
+        <div className="mt-3 flex flex-col gap-2.5 rounded-panel border border-jumpa-danger/25 bg-jumpa-danger/8 p-3.5 text-xs">
+          <p className="font-medium text-jumpa-danger">
+            Insufficient Naira balance. You need{" "}
+            <b>{formatNaira(totalDebit)}</b> (includes{" "}
+            {formatNaira(aellaFee)} transfer fee), but have{" "}
+            <b>{formatNaira(availableNaira)}</b>.
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSheet("fund")}
+              className="tap inline-flex h-9 items-center justify-center rounded-pill bg-jumpa-primary-600 px-4 text-xs font-semibold text-jumpa-white active:scale-95"
+            >
+              Fund Naira Account
+            </button>
+            {canContinueExternal ? (
+              <button
+                type="button"
+                disabled={placing}
+                onClick={placeExternalOrder}
+                className="tap inline-flex h-9 items-center justify-center rounded-pill px-3 text-xs font-medium text-jumpa-ink underline underline-offset-2 active:scale-95"
+              >
+                Pay from another bank
+              </button>
+            ) : null}
+          </div>
         </div>
       ) : null}
 
@@ -300,12 +449,24 @@ export function NairaDepositView({
           >
             I&rsquo;ve sent the money
           </Button>
+        ) : useAellaMode ? (
+          <Button
+            variant="gradient"
+            size="lg"
+            disabled={!canContinueAella || placing}
+            onClick={() => {
+              setError(undefined);
+              setSheet("review");
+            }}
+          >
+            Next
+          </Button>
         ) : (
           <Button
             variant="gradient"
             size="lg"
-            disabled={!canContinue || placing}
-            onClick={placeOrder}
+            disabled={!canContinueExternal || placing}
+            onClick={placeExternalOrder}
           >
             {placing ? "Getting account…" : "Next"}
           </Button>
@@ -314,6 +475,69 @@ export function NairaDepositView({
           Your balance will be updated within 1–5 mins
         </p>
       </div>
+
+      {/* Review sheet for direct Aella payment */}
+      {sheet === "review" ? (
+        <ReviewSheet
+          headline={
+            received !== undefined
+              ? `${formatStable(received)} ${token}`
+              : `0.00 ${token}`
+          }
+          headlineNote={`Total debit ${formatNaira(totalDebit)} from your Naira wallet`}
+          onConfirm={() => setSheet("pin")}
+          onClose={() => setSheet(null)}
+        >
+          <DetailList>
+            <DetailRow label="Paying from" value="Jumpa Naira Account" />
+            <DetailRow label="Amount" value={formatNaira(roundedNaira)} />
+            <DetailRow label="Transfer fee" value={formatNaira(aellaFee)} />
+            <DetailRow label="Total debit" value={formatNaira(totalDebit)} />
+            <DetailRow label="Network" value={CHAINS[chain]?.name ?? chain} />
+            <DetailRow
+              label="You receive"
+              value={
+                received !== undefined
+                  ? `${formatStable(received)} ${token}`
+                  : "—"
+              }
+              rule={false}
+            />
+          </DetailList>
+        </ReviewSheet>
+      ) : null}
+
+      {/* PIN sheet for direct Aella payment */}
+      {sheet === "pin" ? (
+        <TransferPinSheet
+          error={pinError}
+          pending={placing}
+          pendingLabel="Processing conversion…"
+          onComplete={handlePinComplete}
+          onClose={() => {
+            if (!placing) setSheet(null);
+          }}
+        />
+      ) : null}
+
+      {/* Funding sheet showing user's own permanent Naira bank details */}
+      {sheet === "fund" ? (
+        <BottomSheet onClose={() => setSheet(null)}>
+          <div className="flex flex-col gap-4 pb-2">
+            <h2 className="text-base font-semibold text-jumpa-black">
+              Fund your Naira account
+            </h2>
+            <NairaBankDetailsCard account={nairaAccount} />
+            <Button
+              variant="softPrimary"
+              size="lg"
+              onClick={() => setSheet(null)}
+            >
+              Done
+            </Button>
+          </div>
+        </BottomSheet>
+      ) : null}
     </div>
   );
 }

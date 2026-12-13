@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { ReceiptSheet } from "@/components/transactions/receipt-sheet";
-import { TransferHeader } from "@/components/transfer/transfer-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { Button } from "@/components/ui/button";
 import { ShareArrowIcon } from "@/components/ui/icons/share-arrow";
 import { ShieldCheckIcon } from "@/components/ui/icons/shield-check";
@@ -141,8 +141,9 @@ export function TransferSuccess({
     <div className="flex min-h-dvh flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
       {/* `replace`, never a history step: stepping back from a receipt would
           re-enter the form that was just submitted. */}
-      <TransferHeader
+      <ScreenHeader
         back={back}
+        round
         onBack={
           onBack ??
           (() => {

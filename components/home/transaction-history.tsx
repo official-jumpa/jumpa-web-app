@@ -8,7 +8,28 @@ import {
 import type { Transaction } from "@/lib/wallet";
 import { HomeSection } from "./home-section";
 
-/** Recent activity. Displays transactions or empty state for new wallets. */
+/** Placeholder rows cut to the history row: disc, two lines, amount. */
+function RowsSkeleton() {
+  return (
+    <div aria-hidden="true" className="flex animate-pulse flex-col gap-2.5">
+      {[0, 1, 2].map((row) => (
+        <Fragment key={row}>
+          {row > 0 ? <TransactionRule /> : null}
+          <div className="flex h-10.5 items-center gap-3">
+            <span className="size-8 shrink-0 rounded-full bg-jumpa-neutral-200" />
+            <span className="flex flex-1 flex-col gap-1.5">
+              <span className="h-2.5 w-28 rounded-pill bg-jumpa-neutral-200" />
+              <span className="h-2 w-40 rounded-pill bg-jumpa-neutral-200" />
+            </span>
+            <span className="h-2.5 w-14 rounded-pill bg-jumpa-neutral-200" />
+          </div>
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+
+/** Recent activity in the history screen's own rows, or the empty state for new wallets. */
 export function TransactionHistory({
   transactions,
   loading = false,
@@ -26,20 +47,16 @@ export function TransactionHistory({
         </Link>
       }
     >
-      {/* px-5, not the design's 24 — its own row is 13px wider than that padding allows. */}
-      <div className="flex flex-col gap-4 rounded-surface border border-jumpa-neutral-60 bg-jumpa-neutral-50 px-5 py-5">
+      <div className="flex flex-col gap-2.5 rounded-surface border border-jumpa-neutral-60 bg-jumpa-neutral-50 px-4 py-4">
         {loading ? (
-          <div className="flex flex-col gap-3 animate-pulse py-2">
-            <div className="h-10 w-full rounded-md bg-jumpa-neutral-200/50" />
-            <div className="h-10 w-full rounded-md bg-jumpa-neutral-200/50" />
-          </div>
+          <RowsSkeleton />
         ) : transactions.length === 0 ? (
           <TransactionEmpty />
         ) : (
           transactions.map((transaction, index) => (
             <Fragment key={transaction.id || (transaction as any)._id || index}>
               {index > 0 ? <TransactionRule /> : null}
-              <TransactionRow transaction={transaction} />
+              <TransactionRow transaction={transaction} variant="history" />
             </Fragment>
           ))
         )}

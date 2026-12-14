@@ -85,7 +85,7 @@ export function NairaBankDetailsCard({
             Naira Account
           </span>
         </span>
-        <span className="rounded-pill bg-jumpa-white px-2.5 py-1 text-[11px] font-semibold text-jumpa-ink ring-1 ring-jumpa-neutral-90">
+        <span className="rounded-pill bg-jumpa-white px-2.5 py-1 text-u-2.75 font-semibold text-jumpa-ink ring-1 ring-jumpa-neutral-90">
           Balance · {formatNaira(account.balance)}
         </span>
       </div>
@@ -94,10 +94,10 @@ export function NairaBankDetailsCard({
       <div className="divide-y divide-jumpa-neutral-90 rounded-panel bg-jumpa-white ring-1 ring-jumpa-neutral-90">
         <div className="flex items-center justify-between gap-3 px-4 py-3.5">
           <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="text-[11px] font-medium text-jumpa-ink-muted">
+            <span className="text-u-2.75 font-medium text-jumpa-ink-muted">
               Account number
             </span>
-            <span className="font-mono text-lg font-bold tracking-wider text-jumpa-black tabular-nums">
+            <span className="text-xl leading-6 font-semibold tracking-jumpa-snug text-jumpa-black tabular-nums">
               {account.accountNumber}
             </span>
           </div>
@@ -140,7 +140,7 @@ export function NairaBankDetailsCard({
         </div>
       </div>
 
-      <p className="text-[11px] leading-4 text-jumpa-ink-muted">
+      <p className="text-u-2.75 leading-4 text-jumpa-ink-muted">
         Transfer from any Nigerian bank to fund your Naira balance instantly.
       </p>
     </div>

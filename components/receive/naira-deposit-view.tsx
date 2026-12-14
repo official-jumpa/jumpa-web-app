@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { RampNotes } from "@/components/chat/ramp-parts";
 import { BankTicket } from "@/components/receive/bank-ticket";
@@ -15,6 +16,7 @@ import { TransferPinSheet } from "@/components/transfer/transfer-pin-sheet";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
+import { Notice, NoticeAction } from "@/components/ui/notice";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { useDepositState } from "@/hooks/use-deposit-state";
@@ -84,7 +86,7 @@ function addressOn(
 }
 
 const AMOUNT_TEXT =
-  "w-full min-w-0 bg-transparent text-base leading-4 font-medium text-jumpa-black";
+  "w-full min-w-0 bg-transparent text-base leading-4 font-medium";
 
 /**
  * Convert Naira to Crypto:
@@ -115,6 +117,7 @@ export function NairaDepositView({
   /** When true, bypasses Aella payout and falls back to external-bank Switch checkout. */
   withdrawalsPaused?: boolean;
 }) {
+  const router = useRouter();
   const [stage, setStage] = useState<Stage>("form");
   const [sheet, setSheet] = useState<Sheet>(null);
   const [token, setToken] = useState<NairaToken>(initialToken);
@@ -142,6 +145,7 @@ export function NairaDepositView({
   const totalDebit = roundedNaira + aellaFee;
   const insufficientNaira =
     useAellaMode && roundedNaira > 0 && totalDebit > availableNaira;
+  const shortfall = totalDebit - availableNaira;
 
   const asset = `${chain}:${token.toLowerCase()}`;
   const quote = useOnrampQuote(naira, asset);
@@ -268,6 +272,12 @@ export function NairaDepositView({
     setStage("form");
   };
 
+  /** Re-reads the Naira balance on the way out, so a transfer that landed lifts the block. */
+  const closeFundSheet = () => {
+    setSheet(null);
+    router.refresh();
+  };
+
   if (order && (stage === "status" || deposit !== "awaiting")) {
     return (
       <DepositStatus
@@ -348,6 +358,9 @@ export function NairaDepositView({
               placeholder="0"
               className={cn(
                 AMOUNT_TEXT,
+                insufficientNaira && !locked
+                  ? "text-jumpa-danger-400"
+                  : "text-jumpa-black",
                 "caret-jumpa-primary-600 outline-none",
               )}
             />
@@ -364,7 +377,7 @@ export function NairaDepositView({
             <span
               className={cn(
                 AMOUNT_TEXT,
-                "transition-opacity duration-300",
+                "text-jumpa-black transition-opacity duration-300",
                 quote.loading && !locked && "opacity-40",
               )}
             >
@@ -401,34 +414,32 @@ export function NairaDepositView({
         </div>
       ) : null}
 
-      {/* Insufficient Aella balance notice with 1-tap Fund Naira Account sheet + external fallback */}
+      {/* Short on Naira: fund the account, or pay this one order from another bank. */}
       {!locked && !formError && insufficientNaira ? (
-        <div className="mt-3 flex flex-col gap-2.5 rounded-panel border border-jumpa-danger/25 bg-jumpa-danger/8 p-3.5 text-xs">
-          <p className="font-medium text-jumpa-danger">
-            Insufficient Naira balance. You need{" "}
-            <b>{formatNaira(totalDebit)}</b> (includes{" "}
-            {formatNaira(aellaFee)} transfer fee), but have{" "}
+        <div className="mt-3">
+          <Notice
+            title={`You're ${formatNaira(shortfall)} short`}
+            actions={
+              <>
+                <NoticeAction onClick={() => setSheet("fund")}>
+                  Fund Naira account
+                </NoticeAction>
+                {canContinueExternal ? (
+                  <NoticeAction
+                    variant="quiet"
+                    disabled={placing}
+                    onClick={placeExternalOrder}
+                  >
+                    {placing ? "Getting account…" : "Pay from another bank"}
+                  </NoticeAction>
+                ) : null}
+              </>
+            }
+          >
+            This needs <b>{formatNaira(totalDebit)}</b> with the{" "}
+            {formatNaira(aellaFee)} fee, and your Naira balance is{" "}
             <b>{formatNaira(availableNaira)}</b>.
-          </p>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setSheet("fund")}
-              className="tap inline-flex h-9 items-center justify-center rounded-pill bg-jumpa-primary-600 px-4 text-xs font-semibold text-jumpa-white active:scale-95"
-            >
-              Fund Naira Account
-            </button>
-            {canContinueExternal ? (
-              <button
-                type="button"
-                disabled={placing}
-                onClick={placeExternalOrder}
-                className="tap inline-flex h-9 items-center justify-center rounded-pill px-3 text-xs font-medium text-jumpa-ink underline underline-offset-2 active:scale-95"
-              >
-                Pay from another bank
-              </button>
-            ) : null}
-          </div>
+          </Notice>
         </div>
       ) : null}
 
@@ -520,19 +531,26 @@ export function NairaDepositView({
         />
       ) : null}
 
-      {/* Funding sheet showing user's own permanent Naira bank details */}
+      {/* The user's own Naira account, to top up from any bank. */}
       {sheet === "fund" ? (
-        <BottomSheet onClose={() => setSheet(null)}>
+        <BottomSheet onClose={closeFundSheet}>
           <div className="flex flex-col gap-4 pb-2">
-            <h2 className="text-base font-semibold text-jumpa-black">
-              Fund your Naira account
-            </h2>
+            <div className="flex flex-col gap-1.5 text-center">
+              <h2 className="pt-1 text-base leading-5 font-semibold text-jumpa-black">
+                Fund your Naira account
+              </h2>
+              {insufficientNaira ? (
+                <p className="text-xs leading-4.5 text-jumpa-ink-muted">
+                  Send at least{" "}
+                  <b className="font-semibold text-jumpa-ink">
+                    {formatNaira(shortfall)}
+                  </b>{" "}
+                  to cover this conversion.
+                </p>
+              ) : null}
+            </div>
             <NairaBankDetailsCard account={nairaAccount} />
-            <Button
-              variant="softPrimary"
-              size="lg"
-              onClick={() => setSheet(null)}
-            >
+            <Button variant="softPrimary" size="lg" onClick={closeFundSheet}>
               Done
             </Button>
           </div>

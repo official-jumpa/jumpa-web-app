@@ -260,6 +260,7 @@ export function MobileDataView() {
             setPlan(next);
           }}
           onNetworkDetected={setNetworkId}
+          layout="grid"
         />
       </BillForm>
 

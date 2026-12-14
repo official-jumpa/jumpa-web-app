@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import type { NairaAccountSummary } from "@/components/receive/naira-bank-details-card";
 import { DetailList, DetailRow } from "@/components/transfer/detail-list";
@@ -10,6 +9,7 @@ import { TransferPinSheet } from "@/components/transfer/transfer-pin-sheet";
 import { TransferSuccess } from "@/components/transfer/transfer-success";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
+import { Notice, NoticeAction } from "@/components/ui/notice";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { useOfframpQuote } from "@/hooks/use-offramp-quote";
@@ -360,14 +360,18 @@ export function CryptoToNairaView({
           </span>
         </p>
       ) : (
-        <div className="mt-3 flex items-center justify-between gap-3 rounded-tile border border-jumpa-danger/30 bg-jumpa-danger/10 px-3.5 py-2.5 text-xs font-medium text-jumpa-danger">
-          <span>Create a Naira account first.</span>
-          <Link
-            href="/ngn-account"
-            className="shrink-0 font-semibold underline underline-offset-2"
+        <div className="mt-3">
+          <Notice
+            tone="info"
+            title="Create a Naira account first"
+            actions={
+              <NoticeAction href="/ngn-account">
+                Create Naira account
+              </NoticeAction>
+            }
           >
-            Create Account
-          </Link>
+            The Naira you convert is paid into your own Jumpa Naira account.
+          </Notice>
         </div>
       )}
 

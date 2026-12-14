@@ -10,10 +10,11 @@ import { getNetwork, MOBILE_NETWORKS, type MobileNetwork } from "@/lib/bills";
 const DISC = {
   lg: { box: "size-11", mark: "size-6" },
   sm: { box: "size-7", mark: "size-4" },
+  xs: { box: "size-6", mark: "size-3.5" },
 } as const;
 
 /** Carrier brand disc; MTN and Glo carry their own in the art. */
-function Disc({
+export function CarrierDisc({
   network,
   size,
 }: {
@@ -114,7 +115,7 @@ export function NetworkPicker({
         onClick={() => setOpen((current) => !current)}
         className="tap flex items-center gap-1.75 active:scale-95"
       >
-        <Disc network={carrier} size="lg" />
+        <CarrierDisc network={carrier} size="lg" />
         <TriangleDownIcon
           className={cn(
             "size-2.25 text-jumpa-neutral-270 transition-transform duration-200",
@@ -151,7 +152,7 @@ export function NetworkPicker({
                   : "hover:bg-jumpa-neutral-50 focus-visible:bg-jumpa-neutral-50",
               )}
             >
-              <Disc network={entry} size="sm" />
+              <CarrierDisc network={entry} size="sm" />
               <span className="flex-1">{entry.label}</span>
               {active ? (
                 <CheckIcon className="size-4 text-jumpa-primary-600" />

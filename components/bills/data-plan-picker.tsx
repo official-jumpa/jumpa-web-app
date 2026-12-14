@@ -2,7 +2,10 @@
 
 import { useState } from "react";
 import { BillChip } from "@/components/bills/bill-chip";
-import { DataPlanList } from "@/components/bills/data-plan-list";
+import {
+  type DataPlanLayout,
+  DataPlanList,
+} from "@/components/bills/data-plan-list";
 import { FieldError } from "@/components/ui/field-error";
 import { DATA_PERIODS, type DataPlan, type DataPlanPeriod } from "@/lib/bills";
 
@@ -14,6 +17,7 @@ export function DataPlanPicker({
   onSelect,
   onNetworkDetected,
   plansUrl,
+  layout,
 }: {
   phone: string;
   selected: DataPlan | null;
@@ -21,6 +25,7 @@ export function DataPlanPicker({
   onSelect: (plan: DataPlan) => void;
   onNetworkDetected: (network: string) => void;
   plansUrl?: string;
+  layout?: DataPlanLayout;
 }) {
   const [period, setPeriod] = useState<DataPlanPeriod>("monthly");
 
@@ -47,6 +52,7 @@ export function DataPlanPicker({
           onSelect={onSelect}
           onNetworkDetected={onNetworkDetected}
           plansUrl={plansUrl}
+          layout={layout}
         />
       </div>
     </>

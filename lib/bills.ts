@@ -260,12 +260,18 @@ const VALIDITY_UNIT: Record<string, string> = {
   month: "month",
 };
 
+/** "MTN 1.5GB Monthly (30 days)" → "30 days"; undefined when the text names no duration. */
+export function planDuration(validity: string): string | undefined {
+  const match = validity.match(VALIDITY);
+  if (!match) return undefined;
+  const count = Number(match[1]);
+  return `${count} ${VALIDITY_UNIT[match[2].toLowerCase()]}${count === 1 ? "" : "s"}`;
+}
+
 /** "MTN 1.5GB Monthly (30 days)" → "Valid for 30 days"; anything without a duration reads as given. */
 export function planValidityLabel(validity: string): string {
-  const match = validity.match(VALIDITY);
-  if (!match) return validity;
-  const count = Number(match[1]);
-  return `Valid for ${count} ${VALIDITY_UNIT[match[2].toLowerCase()]}${count === 1 ? "" : "s"}`;
+  const duration = planDuration(validity);
+  return duration ? `Valid for ${duration}` : validity;
 }
 
 /** A phone number is only worth acting on once it is this long. */

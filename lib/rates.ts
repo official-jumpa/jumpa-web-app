@@ -86,7 +86,8 @@ declare global {
   var _liveRatesRefreshingPromise: Promise<LiveRatesResult> | undefined;
 }
 
-const CACHE_TTL_MS = 60 * 60 * 1000; // 1-hour in-memory cache
+/** How long one compiled set of rates is served; the Currency Rates countdown runs to it. */
+export const RATES_TTL_MS = 60 * 60 * 1000;
 
 export const BASELINE_RATES: LiveRatesResult = {
   tokens: [
@@ -333,7 +334,7 @@ export async function getLiveRates(options?: { forceLive?: boolean }): Promise<L
   }
 
   // 1. If fresh cache exists (< 1 hour), return immediately (0ms)
-  if (cached && now - cached.timestamp < CACHE_TTL_MS) {
+  if (cached && now - cached.timestamp < RATES_TTL_MS) {
     return cached.data;
   }
 

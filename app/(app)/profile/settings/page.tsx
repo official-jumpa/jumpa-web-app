@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { CurrencyRates } from "@/components/settings/currency-rates";
 import { NotificationSettings } from "@/components/settings/notification-settings";
 import { PinFlow } from "@/components/settings/pin-flow/pin-flow";
 import {
@@ -76,7 +75,8 @@ export default async function SettingsPage({
     }
     return <NotificationSettings initialPreferences={initialPreferences} />;
   }
-  if (section === "rates") return <CurrencyRates />;
+  // Currency Rates is a Home shortcut too now; old links land on its own route.
+  if (section === "rates") redirect("/rates");
   if (section === "private-key" || section === "seed-phrase") {
     return <ExportSecret kind={section} />;
   }

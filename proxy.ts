@@ -74,6 +74,7 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/invest") ||
     pathname.startsWith("/assets") ||
     pathname.startsWith("/more") ||
+    pathname.startsWith("/rates") ||
     pathname.startsWith("/accounts") ||
     pathname.startsWith("/airtime") ||
     pathname.startsWith("/data") ||
@@ -132,6 +133,7 @@ export const config = {
     "/invest(.*)",
     "/assets(.*)",
     "/more(.*)",
+    "/rates(.*)",
     "/accounts(.*)",
     "/airtime(.*)",
     "/data(.*)",

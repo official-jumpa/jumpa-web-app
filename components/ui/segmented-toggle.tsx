@@ -77,6 +77,21 @@ const TRACK: Variant = {
   offText: "text-jumpa-neutral-500",
 };
 
+/** Screen tabs — a purple thumb on a grey track, so the open tab reads at a glance. */
+const TABS: Variant = {
+  display: "flex",
+  grid: "grid",
+  frame:
+    "gap-1 rounded-pill bg-jumpa-neutral-50 p-1 ring-1 ring-jumpa-neutral-60 ring-inset",
+  gap: 1,
+  pad: 1,
+  option:
+    "flex h-10 flex-1 items-center justify-center gap-1.5 rounded-pill text-sm leading-4 font-semibold",
+  thumb: "bg-jumpa-primary-600 shadow-jumpa-sm",
+  onText: "text-jumpa-white",
+  offText: "text-jumpa-primary-950",
+};
+
 /** Frosted switch on the purple savings card — a white thumb inside a hairline rim. */
 const GLASS: Variant = {
   display: "inline-flex",
@@ -125,6 +140,7 @@ const VARIANTS = {
   split: SPLIT,
   inverse: INVERSE,
   track: TRACK,
+  tabs: TABS,
   glass: GLASS,
   soft: SOFT,
   well: WELL,

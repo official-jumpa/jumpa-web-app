@@ -24,7 +24,7 @@ export function SettingsIndex() {
         <SettingSection label="Profile Information">
           <SettingCard>
             <SettingLink
-              href={settingsHref("rates")}
+              href="/rates"
               icon={BadgeDollarIcon}
               label="Currency Rates"
             />

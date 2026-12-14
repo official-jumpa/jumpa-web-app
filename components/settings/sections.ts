@@ -7,6 +7,7 @@ export const SETTINGS_SECTIONS = {
   security: { title: "Security" },
   notifications: { title: "Notifications" },
   statements: { title: "Statement and report" },
+  // Moved to `/rates`; the key stays so an old link redirects instead of 404ing.
   rates: { title: "Currency Rates" },
   // Reached from Security, so that is where their back goes.
   "login-pin": { title: "Change Login PIN", parent: "security" },

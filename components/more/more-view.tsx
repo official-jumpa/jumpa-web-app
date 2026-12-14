@@ -16,7 +16,10 @@ const GROUPS: { title: string; actions: AppActionId[] }[] = [
     title: "Save & grow",
     actions: ["savings", "invest", "lending", "referral"],
   },
-  { title: "Pay & track", actions: ["airtime", "data", "bill", "history"] },
+  {
+    title: "Pay & track",
+    actions: ["airtime", "data", "bill", "history", "rates"],
+  },
   {
     title: "Accounts & help",
     actions: ["accounts", "wallets", "cards", "support"],

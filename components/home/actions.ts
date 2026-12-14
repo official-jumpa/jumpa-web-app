@@ -4,6 +4,7 @@ import { ArrowDownRightAltIcon } from "@/components/ui/icons/arrow-down-right-al
 import { ArrowSortIcon } from "@/components/ui/icons/arrow-sort";
 import { ArrowTrendUpIcon } from "@/components/ui/icons/arrow-trend-up";
 import { ArrowsExchangeIcon } from "@/components/ui/icons/arrows-exchange";
+import { BadgeDollarIcon } from "@/components/ui/icons/badge-dollar";
 import { BankIcon } from "@/components/ui/icons/bank";
 import { CreditCardNavIcon } from "@/components/ui/icons/credit-card-nav";
 import { EllipsisCircleIcon } from "@/components/ui/icons/ellipsis-circle";
@@ -93,6 +94,12 @@ const ACTIONS = {
     iconSize: "w-5.5",
     to: { href: "/more" },
     soon: true,
+  },
+  rates: {
+    label: "Rates",
+    Icon: BadgeDollarIcon,
+    iconSize: "size-6",
+    to: { href: "/rates" },
   },
   lending: {
     label: "Lending",

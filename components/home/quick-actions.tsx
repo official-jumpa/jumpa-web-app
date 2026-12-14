@@ -10,7 +10,7 @@ const HOME_ACTIONS: AppActionId[] = [
   "airtime",
   "referral",
   "bill",
-  "lending",
+  "rates",
   "more",
 ];
 

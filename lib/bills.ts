@@ -246,6 +246,12 @@ export function formatPlanValidity(productName?: string, validity?: string): str
   return `${pName} (${val})`;
 }
 
+/** "₦1,000" for whole naira, "₦862.40" once there are kobo: never a lone decimal. */
+export function formatPlanPrice(naira: number): string {
+  const kobo = Number.isInteger(naira) ? 0 : 2;
+  return `₦${naira.toLocaleString("en-NG", { minimumFractionDigits: kobo, maximumFractionDigits: 2 })}`;
+}
+
 /** "1.5GB" → "1.5 GB", as the plan cards print it. */
 export function formatPlanSize(size: string): string {
   return size.replace(/^([\d.]+)(TB|GB|MB)$/, "$1 $2");

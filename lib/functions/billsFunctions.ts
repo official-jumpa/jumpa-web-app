@@ -7,6 +7,7 @@ import {
   detectCarrierFromPhone,
   detectCarrierFromProductType,
   formatDataVolume,
+  formatPlanPrice,
   formatPlanValidity,
   type DataPlan,
   type DataPlanPeriod,
@@ -160,7 +161,7 @@ export async function getCarrierDataPlans(phone: string): Promise<{
           size: formatDataVolume(p.volume, p.product_name),
           period,
           validity: formatPlanValidity(p.product_name, p.validity),
-          price: `₦${rawPrice.toLocaleString()}`,
+          price: formatPlanPrice(rawPrice),
           productName: p.product_name,
           numericPrice: rawPrice,
         };

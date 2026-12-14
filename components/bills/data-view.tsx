@@ -260,6 +260,11 @@ export function MobileDataView() {
             setPlan(next);
           }}
           onNetworkDetected={setNetworkId}
+          // A pick belongs to the tab it was made on; Proceed never buys one that is off screen.
+          onPeriodChange={() => {
+            clear("plan");
+            setPlan(null);
+          }}
           layout="grid"
         />
       </BillForm>

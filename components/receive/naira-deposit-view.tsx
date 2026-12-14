@@ -462,7 +462,7 @@ export function NairaDepositView({
           </Button>
         ) : useAellaMode ? (
           <Button
-            variant="gradient"
+            variant={canContinueAella && !placing ? "gradient" : "softBrand"}
             size="lg"
             disabled={!canContinueAella || placing}
             onClick={() => {
@@ -474,7 +474,7 @@ export function NairaDepositView({
           </Button>
         ) : (
           <Button
-            variant="gradient"
+            variant={canContinueExternal && !placing ? "gradient" : "softBrand"}
             size="lg"
             disabled={!canContinueExternal || placing}
             onClick={placeExternalOrder}

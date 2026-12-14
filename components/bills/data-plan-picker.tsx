@@ -16,6 +16,7 @@ export function DataPlanPicker({
   error,
   onSelect,
   onNetworkDetected,
+  onPeriodChange,
   plansUrl,
   layout,
 }: {
@@ -24,10 +25,18 @@ export function DataPlanPicker({
   error?: string;
   onSelect: (plan: DataPlan) => void;
   onNetworkDetected: (network: string) => void;
+  /** Fires when another period is opened, so the last one's pick and message can go. */
+  onPeriodChange?: () => void;
   plansUrl?: string;
   layout?: DataPlanLayout;
 }) {
   const [period, setPeriod] = useState<DataPlanPeriod>("monthly");
+
+  const openPeriod = (next: DataPlanPeriod) => {
+    if (next === period) return;
+    setPeriod(next);
+    onPeriodChange?.();
+  };
 
   return (
     <>
@@ -36,7 +45,7 @@ export function DataPlanPicker({
           <BillChip
             key={entry.value}
             active={entry.value === period}
-            onClick={() => setPeriod(entry.value)}
+            onClick={() => openPeriod(entry.value)}
           >
             {entry.label}
           </BillChip>

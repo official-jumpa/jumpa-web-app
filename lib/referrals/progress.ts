@@ -71,17 +71,24 @@ type KnownFacts = {
   qualifyingTxId?: string | null;
 };
 
-const SWEEP_BATCH_SIZE = 200;
+const SWEEP_FETCH_BATCH_SIZE = 5000;
+const SWEEP_KYC_CHUNK_SIZE = 1500;
+const SWEEP_TX_CHUNK_SIZE = 1000;
+const SWEEP_CONCURRENCY = 4;
 
 /** Every status but active; older user rows have no status and count as active. */
+const NOT_ACTIVE_STATUSES: ReadonlySet<string> = new Set([
+  "pending",
+  "banned",
+  "suspended",
+  "deleted",
+]);
 const NOT_ACTIVE: { $in: Exclude<IUser["status"], "active">[] } = {
   $in: ["pending", "banned", "suspended", "deleted"],
 };
 
 /** Re-checks one user's own referral (and any kyc_verified referrals they referred) without blocking the caller. */
-export function checkReferralSoon(
-  userId: string | null | undefined,
-): void {
+export function checkReferralSoon(userId: string | null | undefined): void {
   if (!userId || !getCampaignWindow().start) return;
   evaluateReferral(userId).catch((err) =>
     console.warn(
@@ -101,9 +108,10 @@ async function evaluateReferrerPendingReferrals(
   deps: ReferralDeps = defaultReferralDeps,
 ): Promise<void> {
   await deps.connect();
-  const waiting = await Referral.find(
-    { referrerId, status: "kyc_verified" },
-  ).lean<IReferral[]>();
+  const waiting = await Referral.find({
+    referrerId,
+    status: "kyc_verified",
+  }).lean<IReferral[]>();
   for (const ref of waiting) {
     await advanceReferral(ref, deps);
   }
@@ -253,12 +261,19 @@ export function namesMatch(tokensA: string[], tokensB: string[]): boolean {
   return smaller.every((t) => larger.has(t));
 }
 
-function dobQueryVariants(raw: string, normalized: string): (string | RegExp)[] {
+function dobQueryVariants(
+  raw: string,
+  normalized: string,
+): (string | RegExp)[] {
   const variants: (string | RegExp)[] = [raw.trim(), normalized];
   const m = normalized.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (m) {
     const [, y, mo, d] = m;
-    variants.push(`${d}-${mo}-${y}`, `${d}/${mo}/${y}`, new RegExp(`^${y}-${mo}-${d}`));
+    variants.push(
+      `${d}-${mo}-${y}`,
+      `${d}/${mo}/${y}`,
+      new RegExp(`^${y}-${mo}-${d}`),
+    );
   }
   return variants;
 }
@@ -653,7 +668,35 @@ export type SweepSummary = {
   failed: number;
 };
 
-/** Walks every unrewarded referral from the campaign in batches. Safe to run concurrently. */
+function chunkArray<T>(items: T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size));
+  }
+  return chunks;
+}
+
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  async function worker() {
+    while (next < items.length) {
+      const idx = next++;
+      results[idx] = await fn(items[idx]);
+    }
+  }
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, items.length) }, () => worker()),
+  );
+  return results;
+}
+
+/** Walks every unrewarded referral from the campaign. Safe to run concurrently. */
 export async function sweepReferrals(
   deps: ReferralDeps = defaultReferralDeps,
 ): Promise<SweepSummary> {
@@ -672,90 +715,197 @@ export async function sweepReferrals(
   if (!window.start || !isInCampaign(window, deps.now())) return summary;
   await deps.connect();
 
-  // A row whose status changes mid-walk can come round twice; granting is idempotent.
-  const cursor = Referral.find({
-    status: { $in: ["joined", "kyc_verified"] },
-    createdAt: {
-      $gte: window.start,
-      ...(window.end ? { $lt: window.end } : {}),
+  // Fetch only the fields needed to evaluate/advance referrals in large batches.
+  const referrals = await Referral.find(
+    {
+      status: { $in: ["joined", "kyc_verified"] },
+      createdAt: {
+        $gte: window.start,
+        ...(window.end ? { $lt: window.end } : {}),
+      },
     },
-  })
-    .sort({ createdAt: 1 })
-    .lean<IReferral[]>()
-    .cursor({ batchSize: SWEEP_BATCH_SIZE });
+    "_id referrerId referredUserId status createdAt",
+  )
+    .batchSize(SWEEP_FETCH_BATCH_SIZE)
+    .lean<IReferral[]>();
 
-  let batch: IReferral[] = [];
-  for await (const referral of cursor) {
-    batch.push(referral as IReferral);
-    if (batch.length === SWEEP_BATCH_SIZE) {
-      await sweepBatch(batch, deps, summary);
-      batch = [];
+  if (referrals.length === 0) return summary;
+
+  // Deterministic oldest-first order (cheap in memory; avoids DB merge-sort).
+  referrals.sort(
+    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+  );
+
+  const joinedIds = [
+    ...new Set(
+      referrals
+        .filter((r) => r.status === "joined")
+        .map((r) => r.referredUserId),
+    ),
+  ];
+  const kycVerifiedIds = [
+    ...new Set(
+      referrals
+        .filter((r) => r.status === "kyc_verified")
+        .map((r) => r.referredUserId),
+    ),
+  ];
+
+  // Track A (joined KYC) and Track B (already-kyc_verified qualifying txs) run in parallel.
+  const [newlyVerifiedSet, qualifying] = await Promise.all([
+    (async () => {
+      const chunks = chunkArray(joinedIds, SWEEP_KYC_CHUNK_SIZE);
+      const lists = await mapWithConcurrency(
+        chunks,
+        SWEEP_CONCURRENCY,
+        (chunk) =>
+          KYCSchema.find(
+            { userId: { $in: chunk }, ...KYC_VERIFIED_FILTER },
+            { userId: 1, _id: 0 },
+          ).lean<{ userId: string }[]>(),
+      );
+      const set = new Set<string>();
+      for (const list of lists) {
+        for (const doc of list) set.add(doc.userId);
+      }
+      return set;
+    })(),
+    (async () => {
+      if (!deps.requireTrade || kycVerifiedIds.length === 0) {
+        return new Map<string, string>();
+      }
+      const chunks = chunkArray(kycVerifiedIds, SWEEP_TX_CHUNK_SIZE);
+      const maps = await mapWithConcurrency(
+        chunks,
+        SWEEP_CONCURRENCY,
+        (chunk) => findQualifyingTransactions(chunk),
+      );
+      const merged = new Map<string, string>();
+      for (const m of maps) {
+        for (const [k, v] of m) merged.set(k, v);
+      }
+      return merged;
+    })(),
+  ]);
+
+  // Promote newly KYC-verified `joined` referrals in bulk and check their qualifying txs.
+  const newlyVerifiedRefIds = referrals
+    .filter(
+      (r) => r.status === "joined" && newlyVerifiedSet.has(r.referredUserId),
+    )
+    .map((r) => r._id);
+
+  if (newlyVerifiedRefIds.length > 0) {
+    const promotedAt = deps.now();
+    const [, newlyVerifiedQualifying] = await Promise.all([
+      mapWithConcurrency(
+        chunkArray(newlyVerifiedRefIds, SWEEP_KYC_CHUNK_SIZE),
+        SWEEP_CONCURRENCY,
+        (chunk) =>
+          Referral.updateMany(
+            { _id: { $in: chunk }, status: "joined" },
+            { $set: { status: "kyc_verified", kycVerifiedAt: promotedAt } },
+          ),
+      ),
+      deps.requireTrade
+        ? (async () => {
+            const chunks = chunkArray(
+              [...newlyVerifiedSet],
+              SWEEP_TX_CHUNK_SIZE,
+            );
+            const maps = await mapWithConcurrency(
+              chunks,
+              SWEEP_CONCURRENCY,
+              (chunk) => findQualifyingTransactions(chunk),
+            );
+            const merged = new Map<string, string>();
+            for (const m of maps) {
+              for (const [k, v] of m) merged.set(k, v);
+            }
+            return merged;
+          })()
+        : Promise.resolve(new Map<string, string>()),
+    ]);
+    for (const [k, v] of newlyVerifiedQualifying) qualifying.set(k, v);
+  }
+
+  // Filter out referrals still waiting on KYC or a qualifying transaction before querying User/referrer KYC.
+  const eligible: IReferral[] = [];
+  for (const referral of referrals) {
+    if (
+      referral.status === "joined" &&
+      !newlyVerifiedSet.has(referral.referredUserId)
+    ) {
+      summary.checked += 1;
+      summary.awaitingKyc += 1;
+      continue;
+    }
+    if (deps.requireTrade && !qualifying.has(referral.referredUserId)) {
+      summary.checked += 1;
+      summary.awaitingTransaction += 1;
+      continue;
+    }
+    eligible.push(
+      referral.status === "joined"
+        ? { ...referral, status: "kyc_verified" }
+        : referral,
+    );
+  }
+
+  if (eligible.length === 0) return summary;
+
+  // Fetch User (status + phoneNumberVerified in one query) and referrer KYC only for eligible referrals.
+  const eligibleReferredIds = [
+    ...new Set(eligible.map((r) => r.referredUserId)),
+  ];
+  const eligibleReferrerIds = [...new Set(eligible.map((r) => r.referrerId))];
+  const eligibleAllUserIds = [
+    ...new Set([...eligibleReferredIds, ...eligibleReferrerIds]),
+  ];
+
+  const [userLists, referrerKycLists] = await Promise.all([
+    mapWithConcurrency(
+      chunkArray(eligibleAllUserIds, SWEEP_KYC_CHUNK_SIZE),
+      SWEEP_CONCURRENCY,
+      (chunk) =>
+        User.find(
+          { _id: { $in: chunk } },
+          { _id: 1, status: 1, phoneNumberVerified: 1 },
+        ).lean<Pick<IUser, "_id" | "status" | "phoneNumberVerified">[]>(),
+    ),
+    mapWithConcurrency(
+      chunkArray(eligibleReferrerIds, SWEEP_KYC_CHUNK_SIZE),
+      SWEEP_CONCURRENCY,
+      (chunk) =>
+        KYCSchema.find(
+          { userId: { $in: chunk }, ...KYC_VERIFIED_FILTER },
+          { userId: 1, _id: 0 },
+        ).lean<{ userId: string }[]>(),
+    ),
+  ]);
+
+  const blockedUsers = new Set<string>();
+  const phoneVerified = new Set<string>();
+  for (const list of userLists) {
+    for (const u of list) {
+      if (u.status && NOT_ACTIVE_STATUSES.has(u.status)) {
+        blockedUsers.add(u._id);
+      }
+      if (u.phoneNumberVerified === true) {
+        phoneVerified.add(u._id);
+      }
     }
   }
-  if (batch.length > 0) await sweepBatch(batch, deps, summary);
-  return summary;
-}
+  const referrerVerified = new Set<string>();
+  for (const list of referrerKycLists) {
+    for (const doc of list) referrerVerified.add(doc.userId);
+  }
 
-/** Prefetches KYC, blocked user status, and qualifying deposits or trades per batch. */
-async function sweepBatch(
-  batch: IReferral[],
-  deps: ReferralDeps,
-  summary: SweepSummary,
-): Promise<void> {
-  const joinedIds = batch
-    .filter((r) => r.status === "joined")
-    .map((r) => r.referredUserId);
-  const referredIds = [...new Set(batch.map((r) => r.referredUserId))];
-  const referrerIds = [...new Set(batch.map((r) => r.referrerId))];
-  const allUserIds = [...new Set([...referrerIds, ...referredIds])];
-
-  const [verifiedList, phoneVerifiedList, referrerVerifiedList, blockedList] =
-    await Promise.all([
-      joinedIds.length > 0
-        ? KYCSchema.distinct("userId", {
-            userId: { $in: joinedIds },
-            ...KYC_VERIFIED_FILTER,
-          })
-        : Promise.resolve<string[]>([]),
-      referredIds.length > 0
-        ? User.distinct("_id", {
-            _id: { $in: referredIds },
-            phoneNumberVerified: true,
-          })
-        : Promise.resolve<string[]>([]),
-      referrerIds.length > 0
-        ? KYCSchema.distinct("userId", {
-            userId: { $in: referrerIds },
-            ...KYC_VERIFIED_FILTER,
-          })
-        : Promise.resolve<string[]>([]),
-      allUserIds.length > 0
-        ? User.distinct("_id", {
-            _id: { $in: allUserIds },
-            status: NOT_ACTIVE,
-          })
-        : Promise.resolve<string[]>([]),
-    ]);
-
-  const verified = new Set<string>(verifiedList);
-  const phoneVerified = new Set<string>(phoneVerifiedList);
-  const referrerVerified = new Set<string>(referrerVerifiedList);
-  const blockedUsers = new Set<string>(blockedList);
-
-  const candidates = batch.filter(
-    (r) => r.status === "kyc_verified" || verified.has(r.referredUserId),
-  );
-  const qualifying = deps.requireTrade
-    ? await findQualifyingTransactions(candidates.map((r) => r.referredUserId))
-    : new Map<string, string>();
-
-  for (const referral of batch) {
+  for (const referral of eligible) {
     summary.checked += 1;
     try {
       const outcome = await advanceReferral(referral, deps, {
-        kycVerified:
-          referral.status === "kyc_verified" ||
-          verified.has(referral.referredUserId),
+        kycVerified: true,
         phoneVerified: phoneVerified.has(referral.referredUserId),
         referrerKycVerified: referrerVerified.has(referral.referrerId),
         accountSuspended:
@@ -780,4 +930,6 @@ async function sweepBatch(
       );
     }
   }
+
+  return summary;
 }

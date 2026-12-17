@@ -34,14 +34,14 @@ export default async function SignUpPhonePage({
   return (
     <AuthScreen
       header={<AuthHeader backHref={backHref} />}
-      className="[--auth-pb:52px]"
+      className="[--auth-gap:24px] [--auth-pb:52px]"
     >
-      <div className="flex w-full flex-col gap-6">
+      <div className="flex w-full flex-col gap-8">
         <AuthHeading
           title="Verify your mobile number"
-          titleClassName="max-w-92"
+          titleClassName="max-w-85.5"
         >
-          <p className="mt-4">A 6-digit verification code will be sent to the phone number you provided</p>
+          Enter your phone number to receive a verification code.
         </AuthHeading>
 
         <PhoneForm nextHref={SIGN_UP_FLOW.verifyPhone} />

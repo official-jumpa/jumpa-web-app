@@ -1,12 +1,17 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useState } from "react";
+import { InfoNote } from "@/components/auth/info-note";
+import { PhoneNumberField } from "@/components/auth/phone-number-field";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
-import { PhoneIcon } from "@/components/ui/icons/phone";
-import { TextField } from "@/components/ui/text-field";
-import { InfoNote } from "@/components/auth/info-note";
+import { useSignUpCountry } from "@/hooks/use-sign-up-country";
+import {
+  type PhoneCountry,
+  toE164,
+  withOwnDialCode,
+} from "@/lib/phone-countries";
 import {
   hasLivePhoneCode,
   recordPhoneCodeSent,
@@ -14,31 +19,23 @@ import {
   SIGN_UP_KEYS,
   writeSignUpValue,
 } from "@/lib/sign-up";
-import {
-  isValidNigerianPhone,
-  normalizeNigerianPhone,
-} from "@/lib/validations/bills.validation";
+import { isValidNigerianPhone } from "@/lib/validations/bills.validation";
 
-/** Phone number entry. Sends SMS OTP via or allows skipping for international users. */
+/** Phone number entry. Texts a code to Nigerian numbers; any other is saved unverified. */
 export function PhoneForm({ nextHref }: { nextHref: string }) {
   const router = useRouter();
+  const { country: signUpCountry } = useSignUpCountry();
+  const [picked, setPicked] = useState<PhoneCountry | null>(null);
+  const country = picked ?? signUpCountry;
   const [phone, setPhone] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [skipping, setSkipping] = useState(false);
 
-  const cleaned = phone.trim().replace(/[^\d+]/g, "");
-
-  const isInternational = useMemo(() => {
-    if (!cleaned) return false;
-    if (cleaned.startsWith("+") && !cleaned.startsWith("+234")) return true;
-    if (cleaned.startsWith("00")) return true;
-    // Numbers not starting with 0 or +234
-    if (!cleaned.startsWith("+234") && !cleaned.startsWith("0") && cleaned.length >= 7) {
-      return true;
-    }
-    return false;
-  }, [cleaned]);
+  const ownCode = withOwnDialCode(phone) !== null;
+  // TODO(backend): drop this split for Ghana once our SMS provider covers +233.
+  const isInternational =
+    phone.trim() !== "" && (ownCode || country.code !== "NG");
 
   const handleSkip = async (phoneToSave?: string) => {
     if (submitting || skipping) return;
@@ -56,6 +53,7 @@ export function PhoneForm({ nextHref }: { nextHref: string }) {
       if (!res.ok || !data.success) {
         setError(data.error || "Failed to skip phone verification");
         setSkipping(false);
+        setSubmitting(false);
         return;
       }
 
@@ -95,6 +93,7 @@ export function PhoneForm({ nextHref }: { nextHref: string }) {
       console.error("[PhoneForm] Error skipping verification:", err);
       setError(err?.message || "Failed to proceed. Please try again.");
       setSkipping(false);
+      setSubmitting(false);
     }
   };
 
@@ -102,34 +101,34 @@ export function PhoneForm({ nextHref }: { nextHref: string }) {
     event.preventDefault();
     if (submitting || skipping) return;
 
-    const rawPhone = phone.trim();
-    if (!rawPhone) {
+    if (!phone.trim()) {
       setError("Please enter your phone number");
       return;
     }
 
+    const canonicalPhone = toE164(phone, country);
+
     // If international number, save unverified and proceed directly to password setup
     if (isInternational) {
-      if (cleaned.length < 7 || cleaned.length > 16) {
-        setError("Please enter a valid international phone number");
+      if (!canonicalPhone) {
+        setError(
+          ownCode
+            ? "Please enter a valid international phone number"
+            : `Please enter a valid phone number for ${country.name}`,
+        );
         return;
       }
       setSubmitting(true);
-      await handleSkip(cleaned.startsWith("+") ? cleaned : `+${cleaned}`);
+      await handleSkip(canonicalPhone);
       return;
     }
 
-    // Nigerian phone validation
-    if (!isValidNigerianPhone(cleaned)) {
+    if (!canonicalPhone || !isValidNigerianPhone(canonicalPhone)) {
       setError(
-        "Please enter a valid Nigerian mobile phone number (e.g. 08123456789) or international format (+2348123456789)",
+        `Please enter a valid Nigerian mobile number, like ${country.example}`,
       );
       return;
     }
-
-    // Standardize to canonical E.164 (+234...) format
-    const local11 = normalizeNigerianPhone(cleaned);
-    const canonicalPhone = `+234${local11.slice(1)}`;
 
     const targetNextHref = (() => {
       if (typeof window === "undefined") return nextHref;
@@ -179,34 +178,35 @@ export function PhoneForm({ nextHref }: { nextHref: string }) {
     }
   };
 
+  const saving = submitting && isInternational;
+
   return (
-    <form onSubmit={handleSubmit} className="flex w-full flex-col gap-6">
+    <form onSubmit={handleSubmit} className="flex w-full flex-col gap-12.75">
       <div className="flex flex-col gap-2">
-        <TextField
-          label="Enter your Phone Number"
-          type="tel"
-          name="phone"
-          inputMode="tel"
-          autoComplete="tel"
-          placeholder="08134623456 or +234..."
+        <PhoneNumberField
+          country={country}
           value={phone}
           disabled={submitting || skipping}
-          onChange={(event) => {
-            setPhone(event.target.value);
-            if (error) setError(null);
+          onCountryChange={(next) => {
+            setPicked(next);
+            setError(null);
           }}
-          icon={<PhoneIcon />}
+          onChange={(next) => {
+            setPhone(next);
+            setError(null);
+          }}
         />
         <FieldError>{error ?? undefined}</FieldError>
 
         {isInternational && !error ? (
           <InfoNote tone="brand" className="mt-1">
-            SMS verification is supported for Nigerian numbers (+234) only. You can save your number and continue without verification
+            SMS verification is supported for Nigerian numbers (+234) only. You
+            can save your number and continue without verification
           </InfoNote>
         ) : null}
       </div>
 
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-6">
         <Button
           type="submit"
           variant="gradient"
@@ -214,7 +214,7 @@ export function PhoneForm({ nextHref }: { nextHref: string }) {
           disabled={submitting || skipping}
         >
           {submitting
-            ? isInternational
+            ? saving
               ? "Saving..."
               : "Sending code..."
             : isInternational
@@ -226,9 +226,9 @@ export function PhoneForm({ nextHref }: { nextHref: string }) {
           type="button"
           onClick={() => handleSkip()}
           disabled={submitting || skipping}
-          className="cursor-pointer text-center text-xs font-semibold text-jumpa-neutral-500 hover:text-jumpa-neutral-800 disabled:opacity-50 transition-colors py-1"
+          className="tap self-center text-base font-medium text-jumpa-primary-950 disabled:opacity-50"
         >
-          {skipping ? "Skipping..." : "Skip for now"}
+          {skipping && !saving ? "Skipping..." : "Skip for now"}
         </button>
       </div>
     </form>

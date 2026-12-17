@@ -3,6 +3,8 @@
  * Zero external dependencies. Works on both server and client runtimes.
  */
 
+import { COUNTRY_FLAGS } from "@/lib/flags";
+
 const displayNames = new Intl.DisplayNames(["en"], { type: "region" });
 const CANONICAL_COUNTRIES = new Map<string, string>();
 
@@ -35,20 +37,6 @@ CANONICAL_COUNTRIES.set("usa", "United States");
 CANONICAL_COUNTRIES.set("uk", "United Kingdom");
 CANONICAL_COUNTRIES.set("uae", "United Arab Emirates");
 
-// Region codes that are groupings, not places someone lives.
-const NOT_COUNTRIES = new Set(["EU", "EZ", "UN", "QO"]);
-
-/** Every country a person can pick, A to Z. */
-export const COUNTRY_NAMES: readonly string[] = Array.from(
-  new Set(
-    Array.from(CANONICAL_COUNTRIES)
-      .filter(
-        ([key]) => key.length === 2 && !NOT_COUNTRIES.has(key.toUpperCase()),
-      )
-      .map(([, name]) => name),
-  ),
-).sort((a, b) => a.localeCompare(b));
-
 /**
  * Returns the canonical English country name if valid, or null if invalid.
  * Accepts full country names (case-insensitive) or 2-letter ISO codes.
@@ -58,6 +46,17 @@ export function getCanonicalCountryName(input?: string | null): string | null {
   if (!input) return null;
   const clean = input.trim().toLowerCase();
   return CANONICAL_COUNTRIES.get(clean) || null;
+}
+
+/** ISO code of a country (name or code) we hold a flag for, else null. */
+export function getCountryFlagCode(input?: string | null): string | null {
+  const name = getCanonicalCountryName(input);
+  if (!name) return null;
+  return (
+    Object.keys(COUNTRY_FLAGS).find(
+      (code) => getCanonicalCountryName(code) === name,
+    ) ?? null
+  );
 }
 
 /**

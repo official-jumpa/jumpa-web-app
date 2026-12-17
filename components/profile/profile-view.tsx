@@ -8,6 +8,7 @@ import { CopyButton } from "@/components/auth/copy-button";
 import { JumpaTagForm } from "@/components/auth/jumpa-tag-form";
 import { EditNicknameSheet } from "@/components/profile/edit-nickname-sheet";
 import { SettingsGearLink } from "@/components/profile/settings-gear-link";
+import { CountryFlag } from "@/components/ui/country-flag";
 import { SheetPortal } from "@/components/ui/sheet-portal";
 import {
   SettingAction,
@@ -31,7 +32,8 @@ import { TagsIcon } from "@/components/ui/icons/tags";
 import { UsersIcon } from "@/components/ui/icons/users";
 import { VerifiedFilledIcon } from "@/components/ui/icons/verified-filled";
 import { getAssetLogo } from "@/lib/assets";
-import { getCanonicalCountryName } from "@/lib/countries";
+import { getCanonicalCountryName, getCountryFlagCode } from "@/lib/countries";
+import { formatPhone } from "@/lib/phone-countries";
 import { profileHref } from "@/lib/profile";
 import { useAuthContext } from "@/components/auth/AuthGuard";
 import { useUserProfile } from "@/components/profile/user-profile-provider";
@@ -140,6 +142,8 @@ export function ProfileView({
   const currentTag = profile?.jumpaTag || user?.jumpaTag || null;
   const referralCode = (user?.referralCode || "JUMPA").toUpperCase();
   const country = getCanonicalCountryName(user?.country);
+  const flagCode = getCountryFlagCode(country);
+  const phoneNumber = user?.phoneNumber ? formatPhone(user.phoneNumber) : null;
 
   const handleSaveNickname = async (nextNickname: string) => {
     await updateProfile({ nickname: nextNickname });
@@ -169,6 +173,7 @@ export function ProfileView({
       <SettingsHeader
         back="/home"
         title="Your Profile"
+        size="lg"
         action={<SettingsGearLink />}
       />
 
@@ -238,16 +243,25 @@ export function ProfileView({
           <SettingCard className="pb-4">
             {country ? (
               <>
-                <SettingRow icon={GlobeIcon} label="Country" value={country} />
+                <SettingRow
+                  icon={GlobeIcon}
+                  label="Country"
+                  value={country}
+                  action={
+                    flagCode ? (
+                      <CountryFlag code={flagCode} className="size-4.5" />
+                    ) : null
+                  }
+                />
                 <SettingRule />
               </>
             ) : null}
-            {user?.phoneNumberVerified && user?.phoneNumber ? (
+            {user?.phoneNumberVerified && phoneNumber ? (
               <>
                 <SettingRow
                   icon={PhoneIcon}
                   label="Phone Number"
-                  value={user.phoneNumber}
+                  value={phoneNumber}
                 />
                 <SettingRule />
               </>
@@ -256,7 +270,7 @@ export function ProfileView({
                 <SettingLink
                   icon={PhoneIcon}
                   label="Verify Phone Number"
-                  value={user?.phoneNumber || "Tap to verify"}
+                  value={phoneNumber || "Tap to verify"}
                   href="/sign-up/phone?from=profile"
                 />
                 <SettingRule />
@@ -284,6 +298,7 @@ export function ProfileView({
               value={currentNickname || "Tap to set"}
               onClick={() => setEditingNickname(true)}
             />
+            <SettingRule />
           </SettingCard>
         </SettingSection>
 

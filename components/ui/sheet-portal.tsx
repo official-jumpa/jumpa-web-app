@@ -7,19 +7,32 @@ import { useScrollLock } from "@/hooks/use-scroll-lock";
 import { useSheetDrag } from "@/hooks/use-sheet-drag";
 import { cn } from "@/lib/cn";
 
-/** `account` is the delete-account sheet: ink scrim, small lavender handle, wider gutter. */
+/**
+ * `account` is the delete-account sheet: ink scrim, small lavender handle, wider gutter.
+ * `picker` is the country list: lighter scrim, 28px corners and no drawn handle; its top
+ * strip still drags.
+ */
 const LOOK = {
   default: {
     scrim: "bg-jumpa-black/60",
+    radius: "rounded-t-[32px]",
     panel: "px-4.5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]",
     strip: "-mx-4.5 px-4.5 pt-4 pb-3",
     handle: "h-1.5 w-30 bg-jumpa-neutral-75",
   },
   account: {
     scrim: "bg-jumpa-ink/55",
+    radius: "rounded-t-[32px]",
     panel: "px-5.5 pb-[calc(env(safe-area-inset-bottom)+2.5rem)]",
     strip: "-mx-5.5 px-5.5 pt-3.5 pb-3.5",
     handle: "h-1.25 w-10 bg-jumpa-lavender-200",
+  },
+  picker: {
+    scrim: "bg-jumpa-ink/45",
+    radius: "rounded-t-[28px]",
+    panel: "px-4.5 pb-[max(1.5rem,env(safe-area-inset-bottom))]",
+    strip: "-mx-4.5 h-6",
+    handle: null,
   },
 } as const;
 
@@ -79,7 +92,8 @@ export function SheetPortal({
         aria-modal="true"
         {...drag.panelProps}
         className={cn(
-          "relative max-h-[90dvh] w-full animate-sheet-up overflow-y-auto overscroll-contain rounded-t-[32px] rounded-b-none border-t border-jumpa-black/5 bg-jumpa-white pt-0 shadow-2xl",
+          "relative max-h-[90dvh] w-full animate-sheet-up overflow-y-auto overscroll-contain rounded-b-none border-t border-jumpa-black/5 bg-jumpa-white pt-0 shadow-2xl",
+          style.radius,
           style.panel,
           className,
         )}
@@ -89,12 +103,14 @@ export function SheetPortal({
             top padding, which is what holds the design's spacing exactly. */}
         <div
           {...drag.handleProps}
-          className={`sticky top-0 z-10 flex touch-none cursor-grab justify-center rounded-t-[32px] bg-jumpa-white active:cursor-grabbing ${style.strip}`}
+          className={`sticky top-0 z-10 flex touch-none cursor-grab justify-center bg-jumpa-white active:cursor-grabbing ${style.radius} ${style.strip}`}
         >
-          <span
-            aria-hidden="true"
-            className={`block rounded-pill ${style.handle}`}
-          />
+          {style.handle ? (
+            <span
+              aria-hidden="true"
+              className={`block rounded-pill ${style.handle}`}
+            />
+          ) : null}
         </div>
         {children}
       </div>

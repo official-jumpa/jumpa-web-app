@@ -9,6 +9,11 @@ type TextFieldProps = ComponentPropsWithoutRef<"input"> & {
   trailing?: ReactNode;
 };
 
+/** Caption and pill, shared with the fields that are not a plain input. */
+export const FIELD_LABEL = "text-sm leading-4 font-medium text-jumpa-black";
+export const FIELD_PILL =
+  "flex items-center gap-2 rounded-pill border border-jumpa-primary-100 bg-jumpa-primary-50 pr-[21px] pl-6 focus-within:border-jumpa-primary-300";
+
 /** Labelled pill input. */
 export function TextField({
   label,
@@ -19,17 +24,10 @@ export function TextField({
 }: TextFieldProps) {
   return (
     <label className={cn("flex flex-col gap-2", className)}>
-      <span className="text-sm leading-4 font-medium text-jumpa-black">
-        {label}
-      </span>
+      <span className={FIELD_LABEL}>{label}</span>
       {/* Explicit height: Figma strokes sit inside, CSS borders outside. A field
           with no glyph is 8px shorter, which is what the design draws. */}
-      <span
-        className={cn(
-          "flex items-center gap-2 rounded-pill border border-jumpa-primary-100 bg-jumpa-primary-50 pr-[21px] pl-6 focus-within:border-jumpa-primary-300",
-          icon ? "h-14" : "h-12",
-        )}
-      >
+      <span className={cn(FIELD_PILL, icon ? "h-14" : "h-12")}>
         {icon ? (
           <span className="shrink-0 text-jumpa-primary-950 [&>svg]:size-6">
             {icon}

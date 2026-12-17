@@ -1,0 +1,17 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Flag/GH">
+<g clip-path="url(#clip0_0_63)">
+<rect width="28" height="28" rx="14" fill="white"/>
+<rect id="Rectangle" width="28" height="9.33333" fill="#CE1126"/>
+<rect id="Rectangle_2" y="9.33333" width="28" height="9.33333" fill="#FCD116"/>
+<rect id="Rectangle_3" y="18.6667" width="28" height="9.33333" fill="#006B3F"/>
+<path id="Star" d="M14 8.96L15.1191 12.1796L18.527 12.2491L15.8108 14.3084L16.7979 17.5709L14 15.624L11.2021 17.5709L12.1892 14.3084L9.47297 12.2491L12.8809 12.1796L14 8.96Z" fill="black"/>
+</g>
+<rect x="0.5" y="0.5" width="27" height="27" rx="13.5" stroke="black" stroke-opacity="0.08"/>
+</g>
+<defs>
+<clipPath id="clip0_0_63">
+<rect width="28" height="28" rx="14" fill="white"/>
+</clipPath>
+</defs>
+</svg>

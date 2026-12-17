@@ -15,6 +15,8 @@ export const SIGN_UP_FLOW = {
 } as const;
 
 export const SIGN_UP_KEYS = {
+  /** ISO code picked on the first screen; the phone step opens on its dial code. */
+  country: "signupCountry",
   email: "onboardingEmail",
   phone: "signupPhone",
   phoneChallengeId: "signupPhoneChallengeId",

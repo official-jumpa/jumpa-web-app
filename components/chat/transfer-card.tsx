@@ -17,9 +17,11 @@ import { cn } from "@/lib/cn";
 export function TransferCard({
   card,
   onSelectOption,
+  onReply,
 }: {
   card: Transfer;
   onSelectOption?: (symbol: string) => void;
+  onReply?: (reply: string) => void;
 }) {
   const contact = card?.contact || { name: "Recipient", handle: "" };
   const options = Array.isArray(card?.options) ? card.options : [];
@@ -66,6 +68,19 @@ export function TransferCard({
           onSelect={() => handleSelect(option.symbol)}
         />
       ))}
+
+      {card?.secondaryAction && onReply ? (
+        <>
+          <CardRule />
+          <button
+            type="button"
+            onClick={() => onReply(card.secondaryAction!.reply)}
+            className="tap flex h-10 w-full items-center justify-center rounded-panel bg-jumpa-white text-xs leading-4 font-medium text-jumpa-black/80 active:scale-[0.99]"
+          >
+            {card.secondaryAction.label}
+          </button>
+        </>
+      ) : null}
     </ChatCard>
   );
 }

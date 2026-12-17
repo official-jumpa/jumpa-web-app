@@ -187,7 +187,7 @@ export function OnrampCheckoutCard({
                 value: card.accountNumber,
               },
               action: {
-                label: phase === "done" ? "View details" : "Copy",
+                label: "Copy",
                 kind: "copy",
               },
             }}

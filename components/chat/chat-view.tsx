@@ -106,9 +106,12 @@ function messagesToChatEntries(
       }
     } else if (msg.cardType === "transfer" && msg.cardData) {
       const isPending = msg.status === "pending";
+      const transferCard = isPending
+        ? (msg.cardData as any)
+        : { ...(msg.cardData as any), secondaryAction: undefined };
       items.push({
         kind: "transfer",
-        card: msg.cardData as any,
+        card: transferCard,
       });
 
       if (isPending) {
@@ -461,7 +464,15 @@ export function ChatView({
         if (data.assistantMessage) {
           setRevealId(data.assistantMessage.id ?? null);
           setMessages((prev) => {
-            const filtered = prev.filter((m) => m.id !== tempUserMsg.id);
+            const filtered = prev
+              .filter((m) => m.id !== tempUserMsg.id)
+              .map((m) =>
+                data.assistantMessage.isTransaction &&
+                m.isTransaction &&
+                m.status === "pending"
+                  ? { ...m, status: "cancelled" as const }
+                  : m,
+              );
             return [
               ...filtered,
               data.userMessage || tempUserMsg,

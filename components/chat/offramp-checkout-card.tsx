@@ -70,27 +70,29 @@ export function OfframpCheckoutCard({
             lines: [
               { label: "Bank Name", value: card.bankName },
               { label: "Account Name", value: card.accountName },
+              ...(card.asset
+                ? [
+                    {
+                      label: "Network",
+                      value: (() => {
+                        const net = card.asset.split(":")[0] ?? "";
+                        return net ? net.charAt(0).toUpperCase() + net.slice(1) : "";
+                      })(),
+                    },
+                  ]
+                : []),
             ],
             field: { caption: "ACCOUNT NUMBER", value: card.accountNumber },
-            action: settled ? undefined : { label: "Change", kind: "reply" },
+            action: settled
+              ? undefined
+              : {
+                  label: "Change",
+                  kind: "reply",
+                  reply: "Change destination bank account",
+                },
           }}
         />
       )}
-
-      {card.depositAddress ? (
-        <DetailPanel
-          details={{
-            lines: card.asset
-              ? [{ label: "Network", value: card.asset.split(":")[0] ?? "" }]
-              : [],
-            field: {
-              caption: "DEPOSIT ADDRESS",
-              value: card.depositAddress,
-            },
-            action: { label: "Copy", kind: "copy" },
-          }}
-        />
-      ) : null}
 
       {card.reference ? (
         <>

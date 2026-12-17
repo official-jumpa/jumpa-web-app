@@ -76,6 +76,8 @@ import { getLiveRates } from "@/lib/rates";
 import { getSponsorKeypair } from "@/lib/chains/stellar/sponsor";
 import { getTreasuryXlmForNewOrders } from "@/lib/chains/onramp-transfer-custom";
 import { environment } from "@/lib/environment";
+import { getActiveAellaNgnAccount } from "@/lib/functions/aellaFunctions";
+import { calculateNgnWithdrawalFee } from "@/lib/ngn-account";
 
 export type CardHint =
   | { type: "quote"; data: QuoteCardData }
@@ -1123,11 +1125,77 @@ export async function executeTool(
 
     // ── Portfolio
     case "check_portfolio": {
+      const aellaAcct = await getActiveAellaNgnAccount(userId).catch(
+        () => null,
+      );
+      const nairaLine = aellaAcct
+        ? ` Also include their **Jumpa Naira account** balance: **₦${aellaAcct.balance.toLocaleString("en-NG")}**` +
+          (aellaAcct.accountNumber
+            ? ` (Account: ${aellaAcct.accountNumber}, ${aellaAcct.bankName}).`
+            : ".")
+        : " They do not have an active Jumpa Naira account yet.";
+
       return {
         toolName: name,
         summaryForAI:
-          "Portfolio balances are available in the user context. Use the balances already provided in the system prompt to answer the user.",
+          "Portfolio crypto balances are available in the user context. List them clearly AND always include their Jumpa Naira account balance." +
+          nairaLine,
         cardHint: { type: "none" },
+        requiresConfirmation: false,
+      };
+    }
+
+    // ── Jumpa Naira Account Details & Balance
+    case "get_naira_account": {
+      const { balanceOnly = false } = toolArgs as { balanceOnly?: boolean };
+      const aellaAcct = await getActiveAellaNgnAccount(userId).catch(
+        () => null,
+      );
+      if (!aellaAcct || !aellaAcct.accountNumber) {
+        return {
+          toolName: name,
+          summaryForAI:
+            "The user does not have an active **Jumpa Naira account** yet. Tell them plainly they can activate it from the **Naira Account** screen in the app.",
+          cardHint: { type: "none" },
+          requiresConfirmation: false,
+        };
+      }
+
+      const balText = `₦${aellaAcct.balance.toLocaleString("en-NG")}`;
+
+      if (balanceOnly) {
+        return {
+          toolName: name,
+          summaryForAI: `The user's **Jumpa Naira** balance is **${balText}**. Reply with ONLY the Naira balance figure in 1 short sentence — do NOT list bank name, account name, or account number.`,
+          cardHint: { type: "none" },
+          requiresConfirmation: false,
+        };
+      }
+
+      return {
+        toolName: name,
+        summaryForAI: "",
+        cardHint: {
+          type: "accounts",
+          data: {
+            title: "Jumpa Naira account",
+            account: {
+              lines: [
+                {
+                  label: "Account Name",
+                  value: aellaAcct.accountName || "",
+                },
+                { label: "Bank Name", value: aellaAcct.bankName },
+                { label: "Balance", value: balText },
+              ],
+              field: {
+                caption: "ACCOUNT NUMBER",
+                value: aellaAcct.accountNumber,
+              },
+              action: { label: "Copy", kind: "copy" },
+            },
+          },
+        },
         requiresConfirmation: false,
       };
     }
@@ -1327,12 +1395,20 @@ export async function executeTool(
 
     // ── Onramp NGN — powered by Switch
     case "onramp_ngn": {
-      const { fiatAmount, cryptoAmount, cryptoToken, asset, walletAddress } = toolArgs as {
+      const {
+        fiatAmount,
+        cryptoAmount,
+        cryptoToken,
+        asset,
+        walletAddress,
+        paymentSource,
+      } = toolArgs as {
         fiatAmount?: string;
         cryptoAmount?: string;
         cryptoToken: string;
         asset: string;
         walletAddress: string;
+        paymentSource?: "aella" | "external";
       };
 
       console.log(
@@ -1414,6 +1490,167 @@ export async function executeTool(
           };
         }
 
+        // Prioritize the user's Jumpa Naira account unless they explicitly chose an external bank.
+        if (paymentSource !== "external" && !environment.NGN_WITHDRAWALS_PAUSED) {
+          const aellaAccount = await getActiveAellaNgnAccount(userId).catch(
+            () => null,
+          );
+          if (aellaAccount) {
+            const token = (
+              cryptoToken ||
+              asset.split(":")[1] ||
+              "USDC"
+            ).toUpperCase();
+            const chainName = asset.split(":")[0] || "base";
+            const useExactCryptoOutput = !(cleanFiat > 0) && cleanCrypto > 0;
+            let quotedCrypto =
+              cleanCrypto > 0
+                ? String(cleanCrypto)
+                : nairaPerToken
+                  ? (amount / nairaPerToken).toFixed(4)
+                  : "0";
+            let quotedFiat = amount;
+
+            if (isStellar) {
+              if (cleanFiat > 0) {
+                const q = await getCentiivQuote({
+                  fromAsset: "NGN",
+                  toAsset: "USDC",
+                  amount: cleanFiat,
+                }).catch(() => null);
+                if (q?.estimatedReceivableAmount) {
+                  quotedCrypto = Number(q.estimatedReceivableAmount).toFixed(4);
+                }
+              }
+            } else {
+              const q = await SwitchService.getQuote(
+                useExactCryptoOutput ? cleanCrypto : amount,
+                asset,
+                useExactCryptoOutput ? { exactOutput: true } : undefined,
+              ).catch(() => null);
+              if (q?.success && q.data) {
+                if (q.data.destination?.amount) {
+                  quotedCrypto = String(q.data.destination.amount);
+                }
+                if (
+                  useExactCryptoOutput &&
+                  typeof q.data.source?.amount === "number" &&
+                  q.data.source.amount > 0
+                ) {
+                  quotedFiat = Math.round(q.data.source.amount);
+                }
+              }
+            }
+
+            const aellaFee = calculateNgnWithdrawalFee(quotedFiat);
+            const totalDebit = quotedFiat + aellaFee;
+            const availableNaira = aellaAccount.balance;
+
+            if (availableNaira >= totalDebit) {
+              const chainLabel =
+                chainName.charAt(0).toUpperCase() + chainName.slice(1);
+              const externalReply =
+                cleanFiat > 0
+                  ? `Pay from another bank for ₦${quotedFiat} ${token} on ${chainName}`
+                  : `Pay from another bank for ${cleanCrypto} ${token} on ${chainName}`;
+              const transferCard = {
+                contact: {
+                  name: `Buy ${token}`,
+                  handle: `Jumpa Naira account · Fee ₦${aellaFee.toLocaleString("en-NG")}`,
+                },
+                amount: {
+                  caption: "TOTAL DEBIT (INCL. FEE)",
+                  value: `₦${totalDebit.toLocaleString("en-NG")}`,
+                },
+                prompt: `Receive ~${quotedCrypto} ${token} on ${chainLabel}`,
+                options: [
+                  {
+                    symbol: "NGN",
+                    balance: availableNaira.toLocaleString("en-NG"),
+                    amount: totalDebit.toLocaleString("en-NG"),
+                    selected: true,
+                  },
+                ],
+                secondaryAction: {
+                  label: "Pay from another bank",
+                  reply: externalReply,
+                },
+              };
+
+              return {
+                toolName: name,
+                summaryForAI:
+                  `Ready to buy **${quotedCrypto} ${token}** on **${chainName}** using the user's **Jumpa Naira account** ` +
+                  `(total debit **₦${totalDebit.toLocaleString("en-NG")}** including **₦${aellaFee.toLocaleString("en-NG")}** fee; ` +
+                  `available balance **₦${availableNaira.toLocaleString("en-NG")}**). ` +
+                  `Direct the user to review and confirm on the card, or tell them they can say "Pay from another bank" to pay from an external bank instead.`,
+                cardHint: { type: "transfer", data: transferCard },
+                transactionParams: {
+                  type: "onramp_aella",
+                  fiatAmount: String(quotedFiat),
+                  aellaFee: String(aellaFee),
+                  totalDebit: String(totalDebit),
+                  cryptoAmount: quotedCrypto,
+                  cryptoToken: token,
+                  asset,
+                  walletAddress,
+                  useExactCryptoOutput,
+                  cleanCrypto: cleanCrypto > 0 ? String(cleanCrypto) : undefined,
+                },
+                requiresConfirmation: true,
+              };
+            }
+
+            // Insufficient Jumpa Naira balance: show funding details (with Aella bank name) + external bank fallback.
+            const shortfall = Math.ceil(totalDebit - availableNaira);
+            const externalReply =
+              cleanFiat > 0
+                ? `Pay from another bank for ₦${quotedFiat} ${token} on ${chainName}`
+                : `Pay from another bank for ${cleanCrypto} ${token} on ${chainName}`;
+
+            const payExternalOption: ChatOption = {
+              label: "Pay from another bank",
+              description: `Transfer ₦${quotedFiat.toLocaleString("en-NG")} from an external bank`,
+              reply: externalReply,
+            };
+
+            return {
+              toolName: name,
+              summaryForAI:
+                `Your **Jumpa Naira account** is **₦${shortfall.toLocaleString("en-NG")}** short — this needs ` +
+                `**₦${totalDebit.toLocaleString("en-NG")}** (including **₦${aellaFee.toLocaleString("en-NG")}** fee) and your balance is ` +
+                `**₦${availableNaira.toLocaleString("en-NG")}**. Fund your **Jumpa Naira account** using the details below, or tap **Pay from another bank**.`,
+              cardHint: aellaAccount.accountNumber
+                ? {
+                    type: "accounts",
+                    data: {
+                      title: "Jumpa Naira account",
+                      account: {
+                        lines: [
+                          { label: "Bank Name", value: aellaAccount.bankName },
+                          {
+                            label: "Account Name",
+                            value: aellaAccount.accountName || "",
+                          },
+                        ],
+                        field: {
+                          caption: "ACCOUNT NUMBER",
+                          value: aellaAccount.accountNumber,
+                        },
+                        action: { label: "Copy", kind: "copy" },
+                      },
+                      options: [payExternalOption],
+                    },
+                  }
+                : {
+                    type: "options",
+                    data: { options: [payExternalOption] },
+                  },
+              requiresConfirmation: false,
+            };
+          }
+        }
+
         let deposit: any;
         let reference: string;
         let destinationAmount: string;
@@ -1421,12 +1658,21 @@ export async function executeTool(
 
         if (isStellar) {
           providerName = "centiiv";
+          await connectDB();
+          const userDoc = userId
+            ? await User.findOne({ $or: [{ _id: userId }, { id: userId }] })
+                .lean<{ name?: string; email?: string; phone?: string; phoneNumber?: string } | null>()
+                .catch(() => null)
+            : null;
           const res = await createCentiivOnramp({
             fiatAmount: amount,
             destinationAddress: walletAddress,
-            senderName: "Jumpa User",
-            senderEmail: "user@jumpa.cash",
-            senderPhone: "0000000000",
+            senderName: userDoc?.name?.trim() || "Jumpa User",
+            senderEmail: userDoc?.email?.trim() || "user@jumpa.cash",
+            senderPhone:
+              userDoc?.phone?.trim() ||
+              userDoc?.phoneNumber?.trim() ||
+              "0000000000",
             userId,
           });
 
@@ -1562,11 +1808,18 @@ export async function executeTool(
 
     // ── Onramp NGN Custom (e.g. NGN -> XLM) — powered by Centiiv + Jumpa Treasury Float Fulfillment
     case "onramp_ngn_custom": {
-      const { fiatAmount, cryptoAmount, targetToken = "XLM", walletAddress } = toolArgs as {
+      const {
+        fiatAmount,
+        cryptoAmount,
+        targetToken = "XLM",
+        walletAddress,
+        paymentSource,
+      } = toolArgs as {
         fiatAmount?: string;
         cryptoAmount?: string;
         targetToken?: string;
         walletAddress?: string;
+        paymentSource?: "aella" | "external";
       };
 
       console.log(
@@ -1731,6 +1984,120 @@ export async function executeTool(
           };
         }
 
+        // Prioritize the user's Jumpa Naira account unless they explicitly chose an external bank.
+        if (paymentSource !== "external" && !environment.NGN_WITHDRAWALS_PAUSED) {
+          const aellaAccount = await getActiveAellaNgnAccount(userId).catch(
+            () => null,
+          );
+          if (aellaAccount) {
+            const aellaFee = calculateNgnWithdrawalFee(cleanFiat);
+            const totalDebit = cleanFiat + aellaFee;
+            const availableNaira = aellaAccount.balance;
+
+            if (availableNaira >= totalDebit) {
+              const externalReply =
+                rawFiat > 0
+                  ? `Pay from another bank for ₦${cleanFiat} ${tokenUpper}`
+                  : `Pay from another bank for ${rawCrypto} ${tokenUpper}`;
+              const transferCard = {
+                contact: {
+                  name: `Buy ${tokenUpper}`,
+                  handle: `Jumpa Naira account · Fee ₦${aellaFee.toLocaleString("en-NG")}`,
+                },
+                amount: {
+                  caption: "TOTAL DEBIT (INCL. FEE)",
+                  value: `₦${totalDebit.toLocaleString("en-NG")}`,
+                },
+                prompt: `Receive ~${finalCryptoAmount} ${tokenUpper} on Stellar`,
+                options: [
+                  {
+                    symbol: "NGN",
+                    balance: availableNaira.toLocaleString("en-NG"),
+                    amount: totalDebit.toLocaleString("en-NG"),
+                    selected: true,
+                  },
+                ],
+                secondaryAction: {
+                  label: "Pay from another bank",
+                  reply: externalReply,
+                },
+              };
+
+              return {
+                toolName: name,
+                summaryForAI:
+                  `Ready to buy **${finalCryptoAmount} ${tokenUpper}** on **Stellar** using the user's **Jumpa Naira account** ` +
+                  `(total debit **₦${totalDebit.toLocaleString("en-NG")}** including **₦${aellaFee.toLocaleString("en-NG")}** fee; ` +
+                  `available balance **₦${availableNaira.toLocaleString("en-NG")}**). ` +
+                  `Direct the user to review and confirm on the card, or tell them they can say "Pay from another bank" to pay from an external bank instead.`,
+                cardHint: { type: "transfer", data: transferCard },
+                transactionParams: {
+                  type: "onramp_aella_custom",
+                  fiatAmount: String(cleanFiat),
+                  aellaFee: String(aellaFee),
+                  totalDebit: String(totalDebit),
+                  cryptoAmount: finalCryptoAmount,
+                  expectedUsdc: String(expectedUsdcAmount.toFixed(4)),
+                  cryptoToken: tokenUpper,
+                  asset: "stellar:native",
+                  walletAddress: recipientAddress,
+                  treasuryAddress,
+                  userName,
+                  userEmail,
+                },
+                requiresConfirmation: true,
+              };
+            }
+
+            const shortfall = Math.ceil(totalDebit - availableNaira);
+            const externalReply =
+              rawFiat > 0
+                ? `Pay from another bank for ₦${cleanFiat} ${tokenUpper}`
+                : `Pay from another bank for ${rawCrypto} ${tokenUpper}`;
+
+            const payExternalOption: ChatOption = {
+              label: "Pay from another bank",
+              description: `Transfer ₦${cleanFiat.toLocaleString("en-NG")} from an external bank`,
+              reply: externalReply,
+            };
+
+            return {
+              toolName: name,
+              summaryForAI:
+                `Your **Jumpa Naira account** is **₦${shortfall.toLocaleString("en-NG")}** short — this needs ` +
+                `**₦${totalDebit.toLocaleString("en-NG")}** (including **₦${aellaFee.toLocaleString("en-NG")}** fee) and your balance is ` +
+                `**₦${availableNaira.toLocaleString("en-NG")}**. Fund your **Jumpa Naira account** using the details below, or tap **Pay from another bank**.`,
+              cardHint: aellaAccount.accountNumber
+                ? {
+                    type: "accounts",
+                    data: {
+                      title: "Jumpa Naira account",
+                      account: {
+                        lines: [
+                          { label: "Bank Name", value: aellaAccount.bankName },
+                          {
+                            label: "Account Name",
+                            value: aellaAccount.accountName || "",
+                          },
+                        ],
+                        field: {
+                          caption: "ACCOUNT NUMBER",
+                          value: aellaAccount.accountNumber,
+                        },
+                        action: { label: "Copy", kind: "copy" },
+                      },
+                      options: [payExternalOption],
+                    },
+                  }
+                : {
+                    type: "options",
+                    data: { options: [payExternalOption] },
+                  },
+              requiresConfirmation: false,
+            };
+          }
+        }
+
         // 4. Create Centiiv Onramp Order directed to Treasury
         const res = await createCentiivOnramp({
           fiatAmount: cleanFiat,
@@ -1857,6 +2224,7 @@ export async function executeTool(
         accountNumber,
         holderName,
         beneficiaryName,
+        useAellaAccount,
       } = toolArgs as {
         cryptoAmount?: string;
         fiatAmount?: string;
@@ -1866,7 +2234,27 @@ export async function executeTool(
         accountNumber?: string;
         holderName?: string;
         beneficiaryName?: string;
+        useAellaAccount?: boolean;
       };
+
+      const activeAella = await getActiveAellaNgnAccount(userId).catch(
+        () => null,
+      );
+
+      // Direct shortcut: user explicitly asked to cash out to their Jumpa Naira / Aella account
+      const wantsJumpaNairaByText =
+        useAellaAccount ||
+        (!accountNumber &&
+          /\b(jumpa\s*naira|naira\s*account|aella)\b/i.test(
+            `${beneficiaryName || ""} ${bankName || ""}`,
+          ));
+      if (wantsJumpaNairaByText && activeAella?.accountNumber) {
+        accountNumber = activeAella.accountNumber;
+        bankName = activeAella.bankName;
+        if (!holderName && activeAella.accountName) {
+          holderName = activeAella.accountName;
+        }
+      }
 
       // Auto-resolve bank details if a beneficiary name is provided or accountNumber is a non-numeric contact name
       const potentialBeneficiary = beneficiaryName || (accountNumber && isNaN(Number(accountNumber)) ? accountNumber : undefined);
@@ -2011,10 +2399,58 @@ export async function executeTool(
       if (cleanedAccount.length !== 10) {
         const saved = await lastPayoutAccount(userId).catch(() => null);
         const enterRow: ChatOption = {
-          label: "Enter account number",
+          label: "Enter another account number",
           custom: true,
           placeholder: "10-digit account number",
         };
+
+        // Prioritize the user's Jumpa Naira account first, while letting them override with another bank.
+        if (activeAella?.accountNumber) {
+          const overrideOptions: ChatOption[] = [];
+          if (
+            saved?.accountNumber &&
+            saved.accountNumber !== activeAella.accountNumber
+          ) {
+            overrideOptions.push({
+              label: saved.bankName || "Saved bank account",
+              description: `${saved.accountName || ""} · ${saved.accountNumber}`.replace(/^\s*·\s*/, ""),
+              reply: `Send it to ${saved.accountNumber} at ${saved.bankName}`,
+            });
+          }
+          overrideOptions.push(enterRow);
+
+          return {
+            toolName: name,
+            summaryForAI:
+              "Suggest cashing out to their **Jumpa Naira account** (do not mention Aella), or let them pick/enter another bank account.",
+            cardHint: {
+              type: "accounts",
+              data: {
+                title: "Jumpa Naira account",
+                account: {
+                  lines: [
+                    { label: "Account", value: "Jumpa Naira account" },
+                    {
+                      label: "Account Name",
+                      value: activeAella.accountName || "",
+                    },
+                  ],
+                  field: {
+                    caption: "ACCOUNT NUMBER",
+                    value: activeAella.accountNumber,
+                  },
+                  action: {
+                    label: "Confirm",
+                    kind: "reply",
+                    reply: "Send it to my Jumpa Naira account",
+                  },
+                },
+                options: overrideOptions,
+              },
+            },
+            requiresConfirmation: false,
+          };
+        }
 
         if (saved) {
           return {
@@ -2442,13 +2878,21 @@ export async function executeTool(
           );
         }
 
+        const isJumpaNairaDestination = Boolean(
+          activeAella?.accountNumber &&
+            cleanAccount === activeAella.accountNumber,
+        );
+        const displayBankName = isJumpaNairaDestination
+          ? "Jumpa Naira account"
+          : paystackBank.name;
+
         const cardData = {
           title: "Withdrawal",
           cryptoAmount: String(deposit.totalAmount || deposit.amount),
           cryptoToken: targetToken,
           fiatAmount: String(destinationAmount),
           fiatCurrency: "NGN",
-          bankName: paystackBank.name,
+          bankName: displayBankName,
           accountName: verifiedHolderName,
           accountNumber: cleanAccount,
           depositAddress: deposit.address,
@@ -2460,16 +2904,20 @@ export async function executeTool(
           feeRecipient: deposit.feeRecipient,
         };
 
+        const destinationLabel = isJumpaNairaDestination
+          ? `**Jumpa Naira account** (${cleanAccount})`
+          : `**${verifiedHolderName}** (${paystackBank.name} - ${cleanAccount})`;
+
         let summaryForAI =
           `Offramp draft created for ${deposit.totalAmount || deposit.amount} ${cardData.cryptoToken} via ${isStellar ? "Centiiv" : "Switch"}. ` +
-          `Account verified via Paystack as **${verifiedHolderName}** (${paystackBank.name} - ${cleanAccount}). ` +
+          `Destination: ${destinationLabel}. ` +
           `The user will receive **₦${destinationAmount.toLocaleString()}**. ` +
           `Ask the user to confirm to proceed with the withdrawal. Do NOT use emojis or tell them to click buttons.`;
 
         if (cleanFiat > 0 && appliedRate) {
           summaryForAI =
             `Offramp draft created: Based on your request for ₦${cleanFiat.toLocaleString()}, at the current rate of 1 ${cardData.cryptoToken} = ₦${appliedRate.toLocaleString()}, you will withdraw ${deposit.totalAmount || deposit.amount} ${cardData.cryptoToken}. ` +
-            `Account verified via Paystack as **${verifiedHolderName}** (${paystackBank.name} - ${cleanAccount}). ` +
+            `Destination: ${destinationLabel}. ` +
             `The user will receive **₦${destinationAmount.toLocaleString()}**. ` +
             `Ask the user to confirm to proceed with the withdrawal. Do NOT use emojis or tell them to click buttons.`;
         }
@@ -2485,7 +2933,7 @@ export async function executeTool(
             cryptoAmount: String(deposit.totalAmount || deposit.amount),
             cryptoToken: cardData.cryptoToken,
             asset: targetAsset,
-            bankName: paystackBank.name,
+            bankName: displayBankName,
             accountNumber: cleanAccount,
             holderName: verifiedHolderName,
             depositAddress: deposit.address,

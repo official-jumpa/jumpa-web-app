@@ -15,6 +15,7 @@ import { generateId } from "@/lib/schema-ids";
 import {
   getCachedWalletBalances,
 } from "@/lib/wallet-balances";
+import { getActiveAellaNgnAccount } from "@/lib/functions/aellaFunctions";
 import { findWalletForUser } from "@/lib/functions/walletFunctions";
 import { getOrCreateChatLog } from "@/lib/functions/chatFunctions";
 import { sendMessageSchema } from "@/lib/validations/chat.validation";
@@ -91,7 +92,10 @@ export async function POST(req: NextRequest) {
 
     // Fetch live balances for relevant chains
     const targetChains = detectTargetChains(message);
-    const balanceData = await getCachedWalletBalances(userId, targetChains);
+    const [balanceData, nairaAccount] = await Promise.all([
+      getCachedWalletBalances(userId, targetChains),
+      getActiveAellaNgnAccount(userId).catch(() => null),
+    ]);
 
     const stellarAddress =
       balanceData?.addresses?.xlm || wallet?.addresses?.xlm || walletAddress;
@@ -126,8 +130,18 @@ export async function POST(req: NextRequest) {
         let text = [m.content || "", describeAttachments(m.attachments)]
           .filter(Boolean)
           .join("\n\n");
-        if (m.role === "assistant" && m.transactionParams) {
-          text += `\n[Context: Pending ${m.transactionParams.type || m.cardType} with data: ${JSON.stringify(m.transactionParams)}]`;
+        // Only expose pending transaction params to the model (never stale cancelled/confirmed cards or internal deposit addresses).
+        if (
+          m.role === "assistant" &&
+          m.status === "pending" &&
+          m.transactionParams
+        ) {
+          const {
+            depositAddress: _d,
+            feeRecipient: _f,
+            ...safeParams
+          } = m.transactionParams;
+          text += `\n[Context: Pending ${safeParams.type || m.cardType} with data: ${JSON.stringify(safeParams)}]`;
         }
         return {
           role: m.role as "user" | "assistant",
@@ -141,6 +155,7 @@ export async function POST(req: NextRequest) {
       solanaAddress,
       baseAddress,
       tronAddress,
+      nairaAccount,
       balances: liveBalances,
       testnetBalances,
     };
@@ -165,7 +180,7 @@ export async function POST(req: NextRequest) {
       /(?:\$|₦|£|€)?\b\d+(\.\d+)?\s*(k|m|thousand|million)?\b/i.test(sanitizedMsg) ||
       /\b\d+(\.\d+)?\s*(usdc|usdt|xlm|sol|eth|naira|ngn)\b/i.test(sanitizedMsg);
     const isLookupAction =
-      /\b(balance|balances|portfolio|holdings|net worth|history)\b/i.test(
+      /\b(balance|balances|portfolio|holdings|net worth|history|naira\s*(account|acct))\b/i.test(
         message,
       );
     const isSep24Prompt =
@@ -181,7 +196,9 @@ export async function POST(req: NextRequest) {
       .reverse()
       .find((m: IChatMessage) => m.role === "assistant")?.cardType;
     const isChooserReply =
-      lastAssistantCard === "options" || lastAssistantCard === "plans";
+      lastAssistantCard === "options" ||
+      lastAssistantCard === "plans" ||
+      lastAssistantCard === "accounts";
 
     const isActionPrompt =
       isLookupAction ||
@@ -239,11 +256,21 @@ export async function POST(req: NextRequest) {
     }
 
     const MAX_TURNS = 4;
+    /** Cards that already display every detail on screen — render card-only without a redundant LLM prose bubble. */
+    const SELF_CONTAINED_CARD_TYPES = new Set([
+      "quote",
+      "bridge",
+      "transfer",
+      "onramp",
+      "offramp",
+      "sep24",
+    ]);
     let turn = 0;
     let finalAssistantContent = "";
     let primaryCardHint: any = { type: "none" };
     let primaryTransactionParams: any;
     let requiresConfirmation = false;
+    let cardOnlyResponse = false;
     const lastToolSummaries: string[] = [];
 
     // Iterative Multi-Tool Agent Loop
@@ -284,6 +311,13 @@ export async function POST(req: NextRequest) {
           }
           primaryCardHint = toolResult.cardHint;
           primaryTransactionParams = toolResult.transactionParams;
+          if (
+            SELF_CONTAINED_CARD_TYPES.has(toolResult.cardHint.type) ||
+            (toolResult.cardHint.type === "accounts" &&
+              !toolResult.summaryForAI.trim())
+          ) {
+            cardOnlyResponse = true;
+          }
         }
 
         messages.push({
@@ -292,6 +326,11 @@ export async function POST(req: NextRequest) {
           name: tc.toolName,
           content: toolResult.summaryForAI,
         });
+      }
+
+      if (cardOnlyResponse) {
+        finalAssistantContent = "";
+        break;
       }
     }
 
@@ -334,7 +373,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    if (!finalAssistantContent) {
+    if (!finalAssistantContent && !cardOnlyResponse) {
       finalAssistantContent =
         lastToolSummaries.join("\n\n") || "I've processed your request.";
     }
@@ -449,8 +488,17 @@ export async function POST(req: NextRequest) {
       };
     }
 
-    if (!assistantMessage.content) {
+    if (!assistantMessage.content && !cardOnlyResponse) {
       assistantMessage.content = "I've processed your request.";
+    }
+
+    // Supersede any older pending transaction card when a new transaction card replaces it
+    if (assistantMessage.isTransaction) {
+      for (const m of chatLog.messages) {
+        if (m.isTransaction && m.status === "pending") {
+          m.status = "cancelled";
+        }
+      }
     }
 
     chatLog.messages.push(userMessage);

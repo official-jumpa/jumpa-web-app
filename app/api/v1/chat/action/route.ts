@@ -18,6 +18,7 @@ import { ALREADY_SUBMITTED, isAwaitingConfirmation } from "@/lib/chat";
 import { findWalletForUser } from "@/lib/functions/walletFunctions";
 import { verifyWalletPin } from "@/lib/execution/verify-pin";
 import { logUserActivity, isExistingSavedBeneficiary } from "@/lib/functions/userFunctions";
+import { getActiveAellaNgnAccount } from "@/lib/functions/aellaFunctions";
 import { invalidateBalanceCache } from "@/lib/wallet-balances";
 import { formatOneLineError } from "@/lib/utils/api-best-practices";
 import {
@@ -26,6 +27,7 @@ import {
   executeChatSavings,
   executeChatTransfer,
   executeChatOfframp,
+  executeChatAellaOnramp,
   type ChatExecutionResult,
 } from "@/lib/services/chat-execution";
 
@@ -209,7 +211,10 @@ export async function POST(req: NextRequest) {
                   ? "Savings withdrawal approved"
                   : cardType === "offramp"
                     ? "Withdrawal approved"
-                    : "Transfer approved",
+                    : txParams?.type === "onramp_aella" ||
+                        txParams?.type === "onramp_aella_custom"
+                      ? "Naira conversion approved"
+                      : "Transfer approved",
       timestamp: new Date(),
     };
 
@@ -246,6 +251,18 @@ export async function POST(req: NextRequest) {
         pin,
         txParams,
         userId,
+      });
+    } else if (
+      txParams?.type === "onramp_aella" ||
+      txParams?.type === "onramp_aella_custom"
+    ) {
+      executionResult = await executeChatAellaOnramp({
+        wallet,
+        txParams,
+        userId,
+        sessionId,
+        messageId: targetMsg?.id,
+        req,
       });
     } else if (cardType === "offramp") {
       executionResult = await executeChatOfframp({
@@ -310,15 +327,34 @@ export async function POST(req: NextRequest) {
     if (cardType === "offramp") {
       const accountNumber =
         effectiveCardData?.accountNumber || txParams?.accountNumber || "";
-      const isSaved = await isExistingSavedBeneficiary(userId, "bank", accountNumber);
-      if (!isSaved && accountNumber) {
-        const displayName =
-          effectiveCardData?.accountName ||
-          txParams?.holderName ||
-          txParams?.accountName ||
-          effectiveCardData?.bankName ||
-          "bank account";
-        beneficiaryPrompt = `\n\nWould you like to save this bank account (${displayName}) as a beneficiary so you can easily send money to them in the future?`;
+      const bankLabel =
+        effectiveCardData?.bankName || txParams?.bankName || "";
+      const activeAella = await getActiveAellaNgnAccount(userId).catch(
+        () => null,
+      );
+      const isOwnJumpaNairaAccount =
+        bankLabel.toLowerCase() === "jumpa naira account" ||
+        Boolean(
+          activeAella?.accountNumber &&
+            accountNumber &&
+            activeAella.accountNumber === accountNumber,
+        );
+
+      if (!isOwnJumpaNairaAccount && accountNumber) {
+        const isSaved = await isExistingSavedBeneficiary(
+          userId,
+          "bank",
+          accountNumber,
+        );
+        if (!isSaved) {
+          const displayName =
+            effectiveCardData?.accountName ||
+            txParams?.holderName ||
+            txParams?.accountName ||
+            effectiveCardData?.bankName ||
+            "bank account";
+          beneficiaryPrompt = `\n\nWould you like to save this bank account (${displayName}) as a beneficiary so you can easily send money to them in the future?`;
+        }
       }
     } else if (cardType === "transfer") {
       const recipient = String(txParams?.recipient || "").trim();

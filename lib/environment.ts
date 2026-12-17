@@ -178,7 +178,7 @@ export const environment = {
   // Switch
   SWITCH_LIVE_KEY: process.env.SWITCH_LIVE_KEY || "",
   SWITCH_SANDBOX_KEY: process.env.SWITCH_SANDBOX_KEY || "",
-  SWITCH_SANDBOX_URL: process.env.SWITCH_SANDBOX_URL || "https://switch-3.gitbook.io/api",
+  SWITCH_SANDBOX_URL: process.env.SWITCH_SANDBOX_URL || "https://api.onswitch.xyz",
 
   // Soroswap DEX
   SOROSWAP_API_KEY: process.env.SOROSWAP_API_KEY || "",

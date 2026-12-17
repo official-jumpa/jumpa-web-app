@@ -10,6 +10,7 @@
  */
 
 import { type IWallet } from "@/models/Wallet";
+import { User } from "@/models/User";
 import { decryptMnemonic } from "@/lib/crypto";
 import { executeStellarSwap } from "@/lib/execution/stellar-swap";
 import { executeBridge } from "@/lib/execution/bridge-execute";
@@ -35,6 +36,18 @@ import {
   offrampSenderAddress,
 } from "@/lib/chains/offramp-transfer";
 import { SwitchService } from "@/lib/switch";
+import { environment } from "@/lib/environment";
+import {
+  getActiveAellaNgnAccount,
+  PayoutUnconfirmedError,
+  withdrawAellaNgnFiat,
+} from "@/lib/functions/aellaFunctions";
+import { createCentiivOnramp } from "@/lib/functions/centiivFunctions";
+import {
+  calculateNgnWithdrawalFee,
+  NGN_WITHDRAWALS_PAUSED_MESSAGE,
+} from "@/lib/ngn-account";
+import { invalidateBalanceCache } from "@/lib/wallet-balances";
 import {
   createTransactionRecord,
   describeCashOutInFlight,
@@ -949,5 +962,333 @@ export async function executeChatOfframp(params: {
     txHash,
     explorerUrl,
     assistantSummary: `✓ Withdrawal processing for ${bankName || "bank"}`,
+  };
+}
+
+/**
+ * Executes a PIN-authorized on-ramp paid directly from the user's Jumpa Naira account (Aella).
+ * Supports both standard stablecoin on-ramps (`onramp_aella` via Switch/Centiiv)
+ * and custom XLM on-ramps (`onramp_aella_custom` via Centiiv + Treasury fulfillment).
+ */
+export async function executeChatAellaOnramp(params: {
+  wallet: IWallet;
+  txParams: Record<string, any>;
+  userId: string;
+  sessionId: string;
+  messageId?: string;
+  req?: Request;
+}): Promise<ChatExecutionResult> {
+  const { wallet, txParams, userId, sessionId, messageId, req } = params;
+
+  if (environment.NGN_WITHDRAWALS_PAUSED) {
+    return {
+      ok: false,
+      error: NGN_WITHDRAWALS_PAUSED_MESSAGE,
+      status: 423,
+    };
+  }
+
+  const isCustom = txParams?.type === "onramp_aella_custom";
+  const asset = String(txParams?.asset || "base:usdc");
+  const cryptoToken = String(
+    txParams?.cryptoToken || asset.split(":")[1]?.toUpperCase() || "USDC",
+  ).toUpperCase();
+  const walletAddress = String(txParams?.walletAddress || wallet.address || "");
+  const isStellar = isCustom || asset.toLowerCase().includes("stellar");
+
+  let fiatAmount = Math.round(Number(txParams?.fiatAmount || 0));
+  if (!(fiatAmount > 0)) {
+    return { ok: false, error: "Invalid Naira amount.", status: 400 };
+  }
+
+  // Re-verify live Jumpa Naira balance before initiating any provider order
+  const aellaAccount = await getActiveAellaNgnAccount(userId);
+  const fee = calculateNgnWithdrawalFee(fiatAmount);
+  const totalRequired = fiatAmount + fee;
+
+  if (!aellaAccount || aellaAccount.balance < totalRequired) {
+    const avail = aellaAccount?.balance ?? 0;
+    return {
+      ok: false,
+      error: `Insufficient Jumpa Naira account balance. You need ₦${totalRequired.toLocaleString("en-NG")} (includes ₦${fee.toLocaleString("en-NG")} transfer fee), available: ₦${avail.toLocaleString("en-NG")}.`,
+      status: 400,
+    };
+  }
+
+  // 1. Initiate live provider deposit order
+  let deposit: {
+    bank_name: string;
+    bank_code?: string;
+    account_name: string;
+    account_number: string;
+  };
+  let reference: string;
+  let destinationAmount = String(txParams?.cryptoAmount || "0");
+  let providerName: "switch" | "centiiv";
+
+  try {
+    if (isCustom || isStellar) {
+      const userDoc = await User.findOne({
+        $or: [{ _id: userId }, { id: userId }],
+      })
+        .lean<{ name?: string; email?: string; phone?: string; phoneNumber?: string } | null>()
+        .catch(() => null);
+      const senderName =
+        String(txParams?.userName || userDoc?.name || aellaAccount.accountName || "Jumpa User").trim() ||
+        "Jumpa User";
+      const senderEmail =
+        String(txParams?.userEmail || userDoc?.email || "user@jumpa.cash").trim() ||
+        "user@jumpa.cash";
+      const senderPhone =
+        String(userDoc?.phone || userDoc?.phoneNumber || "0000000000").trim() ||
+        "0000000000";
+
+      providerName = "centiiv";
+      if (isCustom) {
+        const treasuryAddress = String(txParams?.treasuryAddress || "");
+        if (!treasuryAddress) {
+          return {
+            ok: false,
+            error: "Jumpa Treasury address is missing for this order.",
+            status: 500,
+          };
+        }
+        const res = await createCentiivOnramp({
+          fiatAmount,
+          destinationAddress: treasuryAddress,
+          senderName,
+          senderEmail,
+          senderPhone,
+          userId,
+        });
+        reference = res.id;
+        deposit = {
+          bank_name: res.temporaryWallet?.bankName || "",
+          bank_code: res.temporaryWallet?.bankCode || "",
+          account_name: res.temporaryWallet?.accountName || "",
+          account_number: res.temporaryWallet?.accountNumber || "",
+        };
+      } else {
+        const res = await createCentiivOnramp({
+          fiatAmount,
+          destinationAddress: walletAddress,
+          senderName,
+          senderEmail,
+          senderPhone,
+          userId,
+        });
+        reference = res.id;
+        deposit = {
+          bank_name: res.temporaryWallet?.bankName || "",
+          bank_code: res.temporaryWallet?.bankCode || "",
+          account_name: res.temporaryWallet?.accountName || "",
+          account_number: res.temporaryWallet?.accountNumber || "",
+        };
+      }
+    } else {
+      providerName = "switch";
+      const useExactCryptoOutput = Boolean(txParams?.useExactCryptoOutput);
+      const cleanCrypto = Number(txParams?.cleanCrypto || 0);
+      const result = await SwitchService.initiateOnRamp(
+        useExactCryptoOutput && cleanCrypto > 0 ? cleanCrypto : fiatAmount,
+        asset,
+        walletAddress,
+        useExactCryptoOutput ? { exactOutput: true } : undefined,
+      );
+      if (!result.success || !result.data) {
+        return {
+          ok: false,
+          error: result.message || "Could not initiate conversion order.",
+          status: result.status || 400,
+        };
+      }
+      deposit = result.data.deposit;
+      reference = result.data.reference;
+      destinationAmount = String(result.data.destination.amount);
+      if (useExactCryptoOutput) {
+        const quotedFiat =
+          result.data.deposit?.amount ?? result.data.source?.amount;
+        if (typeof quotedFiat === "number" && quotedFiat > 0) {
+          fiatAmount = Math.round(quotedFiat);
+        }
+      }
+    }
+  } catch (initErr: any) {
+    return {
+      ok: false,
+      error: initErr?.message || "Failed to initiate conversion order.",
+      status: 502,
+    };
+  }
+
+  // 2. Record PENDING ONRAMP transaction in MongoDB
+  const rawChain = (asset.split(":")[0] || "base").toLowerCase();
+  const txChain = (
+    rawChain === "ethereum"
+      ? "eth"
+      : rawChain === "solana" ||
+          rawChain === "stellar" ||
+          rawChain === "tron" ||
+          rawChain === "base"
+        ? rawChain
+        : "base"
+  ) as "stellar" | "solana" | "base" | "eth" | "tron";
+
+  await createTransactionRecord({
+    userId,
+    walletId: wallet._id,
+    sessionId,
+    messageId,
+    type: "ONRAMP",
+    status: "PENDING",
+    chain: isCustom ? "stellar" : txChain,
+    network: "mainnet",
+    fromAddress:
+      providerName === "centiiv" ? "CENTIIV_NGN_BANK" : "SWITCH_NGN_BANK",
+    toAddress: walletAddress,
+    amount: destinationAmount,
+    token: cryptoToken,
+    txHash: reference,
+    bankDetails: {
+      senderName: "Jumpa Naira account",
+      senderBank: aellaAccount.bankName,
+      senderAccountNumber: aellaAccount.accountNumber ?? undefined,
+    },
+    rampDetails: {
+      provider: providerName,
+      fiatCurrency: "NGN",
+      fiatAmount,
+      reference,
+      ...(isCustom
+        ? {
+            fulfillmentAction: "CUSTOM_ONRAMP",
+            targetToken: cryptoToken,
+            expectedUsdc: String(txParams?.expectedUsdc || "0"),
+            treasuryAddress: String(txParams?.treasuryAddress || ""),
+            settlementStatus: "PENDING",
+          }
+        : {}),
+    },
+  }).catch((dbErr) =>
+    console.warn(`[Chat] Aella onramp DB notice: ${formatOneLineError(dbErr)}`),
+  );
+
+  // 3. Debit user's Jumpa Naira account and send fiat to provider's collection account
+  let payout: { reference: string; fee: number; totalDebited: number };
+  try {
+    payout = await withdrawAellaNgnFiat({
+      userId,
+      amount: fiatAmount,
+      accountNumber: deposit.account_number,
+      bankName: deposit.bank_name,
+      bankCode: deposit.bank_code,
+      accountName: deposit.account_name,
+      narration: `Jumpa ${cryptoToken} conversion ${reference}`,
+    });
+  } catch (payoutErr: any) {
+    if (payoutErr instanceof PayoutUnconfirmedError) {
+      // Leave transaction PENDING — funds may still be in flight.
+      return {
+        ok: false,
+        consumed: true,
+        error:
+          "Your Naira transfer is taking longer than usual and is still processing. Check your transactions before trying again.",
+        status: 424,
+      };
+    }
+    // Definite failure before/during Aella payout: mark the PENDING onramp record FAILED so it never orphans.
+    if (reference) {
+      await updateTransactionByReference(reference, {
+        status: "FAILED",
+      }).catch((dbErr) =>
+        console.warn(
+          `[Chat] Failed marking onramp ${reference} FAILED: ${formatOneLineError(dbErr)}`,
+        ),
+      );
+    }
+    if (isLimitError(payoutErr)) {
+      return { ok: false, error: payoutErr.message, status: 400 };
+    }
+    return {
+      ok: false,
+      error:
+        payoutErr instanceof Error && payoutErr.message.length < 140
+          ? payoutErr.message
+          : "Could not complete transfer from your Jumpa Naira account. Please try again.",
+      status: 400,
+    };
+  }
+
+  invalidateBalanceCache(userId);
+  if (wallet.address) invalidateBalanceCache(wallet.address);
+  updateWalletById(wallet._id, { lastUsedAt: new Date() }).catch(() => {});
+
+  logUserActivity({
+    userId,
+    action: "ONRAMP_INITIATED",
+    details: {
+      reference,
+      fiatAmount,
+      fiatCurrency: "NGN",
+      cryptoAmount: destinationAmount,
+      cryptoToken,
+      paidFromAella: true,
+      aellaFee: payout.fee,
+      totalDebited: payout.totalDebited,
+    },
+    req,
+  }).catch(() => {});
+
+  createNotification({
+    userId,
+    tab: "transactions",
+    type: "ONRAMP_INITIATED",
+    title: "Conversion Processing",
+    body: `Paid ₦${payout.totalDebited.toLocaleString("en-NG")} from your Jumpa Naira account for ${destinationAmount} ${cryptoToken}.`,
+    metadata: {
+      reference,
+      fiatAmount,
+      cryptoAmount: destinationAmount,
+      token: cryptoToken,
+    },
+    link: "/transactions",
+  }).catch(() => {});
+
+  const networkLabel = isCustom
+    ? "Stellar"
+    : rawChain.charAt(0).toUpperCase() + rawChain.slice(1);
+
+  return {
+    ok: true,
+    txHash: reference,
+    receiptCardData: {
+      title: "Conversion Processing",
+      status: "Delivering",
+      balance: {
+        caption: "YOU RECEIVE",
+        value: destinationAmount,
+        badge: cryptoToken,
+      },
+      stats: [
+        { lead: "Paid From ", value: "Jumpa Naira account" },
+        { lead: "Amount ", value: `₦${fiatAmount.toLocaleString("en-NG")}` },
+        { lead: "Transfer Fee ", value: `₦${payout.fee.toLocaleString("en-NG")}` },
+        {
+          lead: "Total Debited ",
+          value: `₦${payout.totalDebited.toLocaleString("en-NG")}`,
+        },
+        { lead: "Network ", value: networkLabel },
+        {
+          lead: "Time ",
+          value: new Date().toLocaleTimeString("en-US", {
+            hour: "2-digit",
+            minute: "2-digit",
+            timeZone: "Africa/Lagos",
+          }),
+          at: new Date().toISOString(),
+        },
+      ],
+    },
+    assistantSummary: `✓ Paid ₦${payout.totalDebited.toLocaleString("en-NG")} from your Jumpa Naira account. Your ${destinationAmount} ${cryptoToken} will arrive within 1–5 mins.`,
   };
 }

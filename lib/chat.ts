@@ -89,10 +89,12 @@ export type BridgeCard = {
 };
 
 export type TransferCard = {
-  contact: { name: string; handle: string; avatar: string };
+  contact: { name: string; handle: string; avatar?: string };
   amount: CardRow;
   prompt: string;
   options: AssetOption[];
+  /** Optional alternate-route button inside the card (e.g. "Pay from another bank"). */
+  secondaryAction?: { label: string; reply: string };
 };
 
 /** Bank block: label/value lines above the account number and its action. */

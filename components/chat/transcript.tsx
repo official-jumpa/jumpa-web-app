@@ -155,7 +155,7 @@ function Item({
     case "transfer":
       return (
         <ChatErrorBoundary fallbackTitle="Transfer card preview unavailable">
-          <TransferCard card={item.card} />
+          <TransferCard card={item.card} onReply={onReply} />
         </ChatErrorBoundary>
       );
     case "onramp":

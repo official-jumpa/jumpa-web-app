@@ -248,6 +248,12 @@ const onrampNgn: DeepSeekTool = {
           description:
             "User's wallet address on the target chain to receive the crypto.",
         },
+        paymentSource: {
+          type: "string",
+          enum: ["aella", "external"],
+          description:
+            "Optional payment source. Omit by default so the tool automatically prioritizes the user's Jumpa Naira account and checks balance. Pass 'external' when the user chooses 'Pay from another bank' or asks to pay from an external bank account.",
+        },
       },
       required: ["cryptoToken", "asset", "walletAddress"],
     },
@@ -283,6 +289,12 @@ const onrampNgnCustom: DeepSeekTool = {
           type: "string",
           description:
             "User's wallet address to receive the crypto. If omitted, will be derived automatically.",
+        },
+        paymentSource: {
+          type: "string",
+          enum: ["aella", "external"],
+          description:
+            "Optional payment source. Omit by default so the tool automatically prioritizes the user's Jumpa Naira account and checks balance. Pass 'external' when the user chooses 'Pay from another bank' or asks to pay from an external bank account.",
         },
       },
       required: ["targetToken"],
@@ -347,6 +359,11 @@ const offrampNgn: DeepSeekTool = {
           type: "string",
           description:
             "Optional name of a saved beneficiary (e.g. 'Mom', 'Alice'). If provided, the account number and bank will be resolved from saved beneficiaries.",
+        },
+        useAellaAccount: {
+          type: "boolean",
+          description:
+            "Set to true when the user explicitly asks to withdraw/cash out to their Jumpa Naira account (or 'my Naira account' / 'my Aella account').",
         },
       },
       required: [],
@@ -807,6 +824,29 @@ const deleteBeneficiaryTool: DeepSeekTool = {
   },
 };
 
+const getNairaAccount: DeepSeekTool = {
+  type: "function",
+  function: {
+    name: "get_naira_account",
+    description:
+      "Retrieve the user's Jumpa Naira account details (Account Name, Bank Name, Balance, Account Number) OR only their NGN balance. " +
+      "When the user asks for their Naira account details (e.g. 'what is my naira account', 'show my naira account', 'my account number'), call with balanceOnly=false (default) to render the account card. " +
+      "When the user ONLY asks for their Naira balance (e.g. 'what is my naira balance', 'list my naira balances', 'how much naira do I have'), call with balanceOnly=true so it returns the figure only without rendering the account card. " +
+      "NEVER call 'offramp_ngn' when the user is only asking to view their Naira account or NGN balance.",
+    parameters: {
+      type: "object",
+      properties: {
+        balanceOnly: {
+          type: "boolean",
+          description:
+            "Set true when the user only asks for their Naira/NGN balance (returns the figure only, no card). Omit or false when they ask for their Naira account details.",
+        },
+      },
+      required: [],
+    },
+  },
+};
+
 export const JUMPA_TOOLS: DeepSeekTool[] = [
   swapTokens,
   stellarTestnetSwapQuote,
@@ -815,6 +855,7 @@ export const JUMPA_TOOLS: DeepSeekTool[] = [
   stellarMainnetBalance,
   stellarSep24Sandbox,
   checkPortfolio,
+  getNairaAccount,
   sendFunds,
   onrampNgn,
   onrampNgnCustom,
@@ -841,6 +882,7 @@ export type JumpaToolName =
   | "stellar_mainnet_balance"
   | "stellar_sep24_sandbox"
   | "check_portfolio"
+  | "get_naira_account"
   | "send_funds"
   | "onramp_ngn"
   | "onramp_ngn_custom"

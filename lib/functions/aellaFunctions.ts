@@ -1007,3 +1007,37 @@ export async function refundFromOfficialJumpaWallet(params: {
     return false;
   }
 }
+
+export interface ActiveAellaNgnAccount {
+  balance: number;
+  accountNumber: string | null;
+  bankName: string;
+  bankCode: string;
+  accountName: string | null;
+}
+
+/**
+ * Returns the user's active Aella NGN account (balance + banking details), or null if none exists.
+ */
+export async function getActiveAellaNgnAccount(
+  userId: string,
+): Promise<ActiveAellaNgnAccount | null> {
+  if (!userId || userId === "UNKNOWN") return null;
+  await connectDB();
+
+  const acct = await NgnAccount.findOne({
+    userId,
+    provider: "aella",
+    status: "active",
+  }).lean<INgnAccount | null>();
+
+  if (!acct) return null;
+
+  return {
+    balance: Number(acct.balance ?? 0),
+    accountNumber: acct.accountNumber?.trim() || null,
+    bankName: acct.bankName?.trim() || "Aella MFB",
+    bankCode: acct.bankCode?.trim() || "090614",
+    accountName: acct.accountName?.trim() || null,
+  };
+}

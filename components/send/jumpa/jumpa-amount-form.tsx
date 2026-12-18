@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
 import { ChevronDownIcon } from "@/components/ui/icons/chevron-down";
 import { PenLineIcon } from "@/components/ui/icons/pen-line";
+import { getAssetLogo } from "@/lib/assets";
 import {
   type JumpaRecipient,
   NARRATION_MAX_BYTES,
@@ -28,10 +29,12 @@ export function JumpaAmountForm({
   narration,
   balance,
   rate,
+  network,
   errors,
   onAmountChange,
   onNarrationChange,
   onPickAsset,
+  onPickNetwork,
   onEditRecipient,
   onContinue,
 }: {
@@ -42,10 +45,13 @@ export function JumpaAmountForm({
   narration: string;
   balance: string;
   rate: string | null;
+  /** Short network name; set only when the coin can move on more than one. */
+  network?: string;
   errors: FormErrors<AmountField>;
   onAmountChange: (value: string) => void;
   onNarrationChange: (value: string) => void;
   onPickAsset: () => void;
+  onPickNetwork: () => void;
   onEditRecipient: () => void;
   onContinue: () => void;
 }) {
@@ -124,6 +130,38 @@ export function JumpaAmountForm({
           </div>
         </div>
         <FieldError>{errors.amount}</FieldError>
+
+        {network ? (
+          <>
+            <span id="jumpa-network-label" className={LABEL}>
+              Network
+            </span>
+            <button
+              type="button"
+              onClick={onPickNetwork}
+              aria-labelledby="jumpa-network-label jumpa-network-value"
+              className={`tap flex h-14 w-full items-center gap-3 pr-4 pl-4.25 text-left active:scale-[0.99] ${box(false)}`}
+            >
+              <Image
+                src={getAssetLogo(network)}
+                alt=""
+                width={24}
+                height={24}
+                className="size-6 shrink-0 rounded-full object-contain"
+              />
+              <span
+                id="jumpa-network-value"
+                className="min-w-0 flex-1 truncate text-sm leading-4.5 font-medium text-jumpa-slate-600"
+              >
+                {network}
+              </span>
+              <span className="shrink-0 text-xs leading-4.5 font-medium text-jumpa-primary-600">
+                Change
+              </span>
+              <ChevronDownIcon className="size-3.5 shrink-0 text-jumpa-primary-600" />
+            </button>
+          </>
+        ) : null}
 
         <label htmlFor="jumpa-narration" className={LABEL}>
           Narration{" "}

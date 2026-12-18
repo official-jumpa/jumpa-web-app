@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AccountSheet } from "@/components/settings/account-sheet";
 import { settingsHref } from "@/components/settings/sections";
+import { Toggle } from "@/components/settings/toggle";
 import { TransferPinSheet } from "@/components/transfer/transfer-pin-sheet";
 import { TransferSuccess } from "@/components/transfer/transfer-success";
 import { BackButton, BackLink } from "@/components/ui/back-link";
@@ -16,7 +17,10 @@ import { ReceiptAltIcon } from "@/components/ui/icons/receipt-alt";
 import { cn } from "@/lib/cn";
 import { displayDate } from "@/lib/savings";
 import {
+  formatStatementAddress,
   MAX_STATEMENT_DAYS,
+  STATEMENT_ADDRESS_MAX,
+  STATEMENT_ADDRESS_MIN,
   STATEMENT_CHIPS,
   STATEMENT_DURATIONS,
   STATEMENT_KINDS,
@@ -46,13 +50,27 @@ function Label({ children }: { children: string }) {
   );
 }
 
-function ReviewRow({ label, value }: { label: string; value: string }) {
+function ReviewRow({
+  label,
+  value,
+  wrap = false,
+}: {
+  label: string;
+  value: string;
+  /** Show the whole value over several lines instead of cutting it. */
+  wrap?: boolean;
+}) {
   return (
-    <div className="flex items-center justify-between gap-3">
+    <div className={cn("flex justify-between gap-3", wrap ? "items-start" : "items-center")}>
       <dt className="shrink-0 text-[10px] leading-4 text-jumpa-black/50">
         {label}
       </dt>
-      <dd className="min-w-0 truncate text-xs leading-4 font-medium text-jumpa-black">
+      <dd
+        className={cn(
+          "min-w-0 text-xs leading-4 font-medium text-jumpa-black",
+          wrap ? "text-right break-words" : "truncate",
+        )}
+      >
         {value}
       </dd>
     </div>
@@ -102,6 +120,10 @@ export function StatementSheet({
   const [from, setFrom] = useState(initialRange.from);
   const [to, setTo] = useState(initialRange.to);
   const [address, setAddress] = useState("");
+  const [showAddress, setShowAddress] = useState(false);
+  const [addressError, setAddressError] = useState<string>();
+  const addressRef = useRef<HTMLTextAreaElement>(null);
+  const askedKyc = useRef(false);
   const [stage, setStage] = useState<Stage>("form");
   const [error, setError] = useState<string>();
   const [pinError, setPinError] = useState(false);
@@ -111,6 +133,8 @@ export function StatementSheet({
   const [statementRef, setStatementRef] = useState<string>("");
 
   const title = "Account Statement";
+  // One line, as the statement prints it: a pasted or typed line break becomes a space.
+  const printedAddress = showAddress ? address.replace(/\s+/g, " ").trim() : "";
 
   const applyDuration = (dur: StatementDuration) => {
     setDuration(dur);
@@ -128,6 +152,22 @@ export function StatementSheet({
       setFrom(range.from);
       setTo(range.to);
     }
+  };
+
+  // The first time the switch goes on, the field starts from the verified KYC address.
+  const toggleAddress = (on: boolean) => {
+    setShowAddress(on);
+    setAddressError(undefined);
+    if (!on || askedKyc.current) return;
+    askedKyc.current = true;
+    fetch("/api/v1/kyc?fields=details", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((kyc) => {
+        const verified = kyc?.isCompleted ? formatStatementAddress(kyc.details?.address) : "";
+        // Never over something already typed.
+        if (verified) setAddress((typed) => typed || verified);
+      })
+      .catch(() => {});
   };
 
   const validate = (): boolean => {
@@ -154,6 +194,13 @@ export function StatementSheet({
       setError(
         `Statement duration cannot exceed 3 months (maximum ${MAX_STATEMENT_DAYS} days). Your selection is ${diffDays} days.`,
       );
+      return false;
+    }
+
+    if (showAddress && printedAddress.length < STATEMENT_ADDRESS_MIN) {
+      setError(undefined);
+      setAddressError("Enter your full home address, or switch it off.");
+      addressRef.current?.focus();
       return false;
     }
 
@@ -188,7 +235,7 @@ export function StatementSheet({
           from,
           to,
           currency: normKind,
-          homeAddress: address.trim() || undefined,
+          homeAddress: printedAddress || undefined,
           pin,
         }),
       });
@@ -342,28 +389,46 @@ export function StatementSheet({
           </span>
         </div>
 
-        {/* Home Address (Optional - For Proof of Address) */}
-        {/* Home address not sorted out yet */}
-        {/* <label className="flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <Label>Add Home Address</Label>
-            <span className="text-[10px] text-jumpa-neutral-400">Optional</span>
-          </div>
-          <span className={FIELD}>
+        {/* Home address: off by default, printed only when the user asks for it */}
+        <div className="flex flex-col gap-2">
+          <div className={FIELD}>
             <HouseAltIcon className="size-6 shrink-0 text-jumpa-primary-600" />
-            <input
-              type="text"
-              autoComplete="street-address"
-              placeholder="Your residential address"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-jumpa-neutral-500"
+            <span className="min-w-0 flex-1 truncate">Show address on statement</span>
+            <Toggle
+              label="Show address on statement"
+              checked={showAddress}
+              onChange={toggleAddress}
             />
+          </div>
+          {showAddress ? (
+            <>
+              <textarea
+                ref={addressRef}
+                rows={2}
+                autoComplete="street-address"
+                aria-label="Home address"
+                aria-invalid={addressError ? true : undefined}
+                placeholder="House number, street, city, state"
+                maxLength={STATEMENT_ADDRESS_MAX}
+                value={address}
+                onChange={(e) => {
+                  setAddress(e.target.value);
+                  setAddressError(undefined);
+                }}
+                className={cn(
+                  "w-full resize-none rounded-pill bg-jumpa-neutral-50 px-6 py-3 text-sm leading-5 font-medium text-jumpa-black outline-none placeholder:font-normal placeholder:text-jumpa-neutral-500",
+                  addressError ? "inset-ring inset-ring-jumpa-danger" : "",
+                )}
+              />
+              <FieldError>{addressError}</FieldError>
+            </>
+          ) : null}
+          <span className="text-u-2.75 leading-3.5 text-jumpa-neutral-500">
+            {showAddress
+              ? "Printed on the statement exactly as written here."
+              : "Turn this on to use your statement as proof of address."}
           </span>
-          <span className="text-[11px] leading-3.5 text-jumpa-neutral-500">
-            Include residential address if using this statement as proof of address.
-          </span>
-        </label> */}
+        </div>
 
         {/* Download Format */}
         <div className="flex flex-col gap-2">
@@ -410,8 +475,8 @@ export function StatementSheet({
             {accountEmail ? (
               <ReviewRow label="Email" value={accountEmail} />
             ) : null}
-            {address.trim() ? (
-              <ReviewRow label="Home Address" value={address.trim()} />
+            {printedAddress ? (
+              <ReviewRow label="Home Address" value={printedAddress} wrap />
             ) : null}
           </dl>
         </AccountSheet>

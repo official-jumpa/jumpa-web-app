@@ -2,7 +2,13 @@ import Image from "next/image";
 import { useState } from "react";
 import { XmarkIcon } from "@/components/ui/icons/xmark";
 import { SheetPortal } from "@/components/ui/sheet-portal";
-import { ASSET_GROUPS, JUMPA_SEND_ASSETS, type SendAsset } from "@/lib/jumpa-send";
+import {
+  ASSET_GROUPS,
+  chainName,
+  JUMPA_SEND_ASSETS,
+  networkChoices,
+  type SendAsset,
+} from "@/lib/jumpa-send";
 
 type Kind = SendAsset["kind"];
 
@@ -11,7 +17,10 @@ const TABS: Kind[] = ASSET_GROUPS.map((g) => g.kind);
 /** Row gaps per list: the frame draws 11 under fiat and 10 under crypto. */
 const GAP = { fiat: "gap-2.75", crypto: "gap-2.5" } as const;
 
-/** Pick what to send in: fiat settles as USDC, crypto moves as itself. */
+/**
+ * Pick what to send in: fiat settles as USDC, crypto moves as itself. A coin on
+ * several networks hands back its table row; the caller asks which network next.
+ */
 export function AssetSheet({
   selected,
   onSelect,
@@ -22,6 +31,8 @@ export function AssetSheet({
   onClose: () => void;
 }) {
   const [tab, setTab] = useState<Kind>(selected.kind);
+  // The picked coin's row names its network when there was one to choose.
+  const pickedOn = networkChoices(selected).length > 1 ? chainName(selected.chain) : undefined;
 
   return (
     <SheetPortal onClose={onClose}>
@@ -74,6 +85,7 @@ export function AssetSheet({
             <AssetRow
               asset={asset}
               picked={asset.code === selected.code}
+              network={asset.code === selected.code ? pickedOn : undefined}
               onPick={() => onSelect(asset)}
             />
           </li>
@@ -86,10 +98,12 @@ export function AssetSheet({
 function AssetRow({
   asset,
   picked,
+  network,
   onPick,
 }: {
   asset: SendAsset;
   picked: boolean;
+  network?: string;
   onPick: () => void;
 }) {
   return (
@@ -110,7 +124,9 @@ function AssetRow({
       />
       <span className="flex min-w-0 flex-1 flex-col text-jumpa-slate-600">
         <span className="text-sm leading-4.25 font-semibold">{asset.code}</span>
-        <span className="truncate text-xs leading-4.25">{asset.name}</span>
+        <span className="truncate text-xs leading-4.25">
+          {network ? `${asset.name} · ${network}` : asset.name}
+        </span>
       </span>
       {picked ? (
         <Image src="/images/send/radio-on.svg" alt="" width={20} height={20} className="size-5 shrink-0" />

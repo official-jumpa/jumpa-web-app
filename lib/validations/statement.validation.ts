@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { STATEMENT_ADDRESS_MAX } from "@/lib/statements";
 
 export const statementRequestSchema = z
   .object({
@@ -9,7 +10,7 @@ export const statementRequestSchema = z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/, "End date must be YYYY-MM-DD"),
     currency: z.enum(["all", "crypto", "fiat"]).default("all"),
-    homeAddress: z.string().max(200).optional(),
+    homeAddress: z.string().max(STATEMENT_ADDRESS_MAX).optional(),
     pin: z
       .string()
       .length(4, "PIN must be 4 digits")

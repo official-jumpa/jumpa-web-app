@@ -2,7 +2,7 @@ import { getAssetLogo } from "@/lib/assets";
 import { FLAGS } from "@/lib/flags";
 import { BASELINE_RATES } from "@/lib/rates";
 import { FIAT_DECIMALS, decimalsFor } from "@/lib/token-amount";
-import { formatAmount } from "@/lib/transfer";
+import { formatAmount, NETWORK_CONFIGS } from "@/lib/transfer";
 
 /** Chains a Jumpa user can be paid on, keyed like `NetworkConfig.chain`. */
 export type JumpaChain = "stellar" | "solana" | "base" | "eth" | "tron";
@@ -32,6 +32,7 @@ export interface SendAsset {
 const STELLAR_USDC = { token: "USDC", network: "Stellar Mainnet", chain: "stellar" } as const;
 
 // The design also lists EUR, CNY and BTC; none of them has a rate or a rail yet.
+// `network` is only the starting point for a coin on several networks: see `networkChoices`.
 export const JUMPA_SEND_ASSETS: SendAsset[] = [
   { code: "USD", name: "US Dollar", kind: "fiat", icon: FLAGS.US, ...STELLAR_USDC },
   { code: "NGN", name: "Nigerian Naira", kind: "fiat", icon: FLAGS.NG, ...STELLAR_USDC },
@@ -50,6 +51,49 @@ export const ASSET_GROUPS = [
 ] as const;
 
 export const DEFAULT_SEND_ASSET = JUMPA_SEND_ASSETS[0];
+
+/** One network a coin can move on; `network` is the `NETWORK_CONFIGS` key the send route takes. */
+export interface SendNetwork {
+  network: string;
+  chain: JumpaChain;
+  /** Short name, as the deposit sheet prints it. */
+  name: string;
+}
+
+/** `NETWORK_CONFIGS` says "Stellar Mainnet" where the screens say "Stellar". */
+const CHAIN_NAMES: Record<JumpaChain, string> = {
+  stellar: "Stellar",
+  solana: "Solana",
+  base: "Base",
+  eth: "Ethereum",
+  tron: "Tron",
+};
+
+export const chainName = (chain: JumpaChain) => CHAIN_NAMES[chain];
+
+/** Mainnet networks `token` can be sent on, read off the table the send route checks. */
+export function sendNetworksFor(token: string): SendNetwork[] {
+  return Object.entries(NETWORK_CONFIGS)
+    .filter(([, config]) => config.network === "mainnet" && config.assets.includes(token))
+    .map(([network, config]) => ({ network, chain: config.chain, name: CHAIN_NAMES[config.chain] }));
+}
+
+/**
+ * Networks the sender picks between for `asset`, limited to the ones the
+ * recipient has an address on. Empty for fiat, which always settles on Stellar.
+ */
+export function networkChoices(asset: SendAsset, recipient?: JumpaRecipient | null): SendNetwork[] {
+  if (asset.kind === "fiat") return [];
+  const networks = sendNetworksFor(asset.token);
+  return recipient ? networks.filter((n) => recipient.addresses[n.chain]) : networks;
+}
+
+/** The same coin on another of its networks. */
+export const onNetwork = (asset: SendAsset, picked: SendNetwork): SendAsset => ({
+  ...asset,
+  network: picked.network,
+  chain: picked.chain,
+});
 
 /** Stellar text memos hold 28 bytes, and the narration rides in one. */
 export const NARRATION_MAX_BYTES = 28;

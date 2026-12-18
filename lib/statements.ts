@@ -17,6 +17,29 @@ export const STATEMENT_CHIPS: StatementKind[] = ["all", "crypto", "fiat"];
 
 export const MAX_STATEMENT_DAYS = 92; // 3 months max duration
 
+/** Longest address the statement prints; the request schema enforces the same cap. */
+export const STATEMENT_ADDRESS_MAX = 200;
+
+/** Anything shorter is not an address a reviewer would accept as proof. */
+export const STATEMENT_ADDRESS_MIN = 10;
+
+/** One line from a verified KYC address. The country is left out: the statement prints it on its own. */
+export function formatStatementAddress(
+  address?: {
+    street?: string | null;
+    city?: string | null;
+    state?: string | null;
+    postalCode?: string | null;
+  } | null,
+): string {
+  if (!address) return "";
+  return [address.street, address.city, address.state, address.postalCode]
+    .map((part) => part?.trim())
+    .filter(Boolean)
+    .join(", ")
+    .slice(0, STATEMENT_ADDRESS_MAX);
+}
+
 export function isStatementKind(value: string): value is StatementKind {
   return value in STATEMENT_KINDS;
 }

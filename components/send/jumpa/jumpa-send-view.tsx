@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useRef, useState } from "react";
+import { NetworkSheet } from "@/components/assets/network-sheet";
 import { SettingsHeader } from "@/components/settings/settings-header";
 import { AssetSheet } from "@/components/send/jumpa/asset-sheet";
 import { type AmountField, JumpaAmountForm } from "@/components/send/jumpa/jumpa-amount-form";
@@ -15,17 +16,23 @@ import { TransferSuccess } from "@/components/transfer/transfer-success";
 import { ResultSheet } from "@/components/ui/result-sheet";
 import { useFiatRates } from "@/hooks/use-fiat-rates";
 import { useRecipientLookup } from "@/hooks/use-recipient-lookup";
+import { useSendFee } from "@/hooks/use-send-fee";
 import { findHolding, useWalletTokens } from "@/hooks/use-wallet-tokens";
+import type { Chain } from "@/lib/blockchain";
 import { invalidateClientBalances } from "@/lib/client-events";
 import { errorMessage, type FriendlyError, friendlyError } from "@/lib/errors";
 import {
+  chainName,
   clampNarration,
   DEFAULT_SEND_ASSET,
   decimalsForAsset,
   formatAssetAmount,
   type JumpaRecipient,
+  networkChoices,
+  onNetwork,
   perUsd,
   rateLabel,
+  recipientHandle,
   type SendAsset,
   settlementAmount,
 } from "@/lib/jumpa-send";
@@ -34,7 +41,7 @@ import { formatAmount, NETWORK_CONFIGS, sanitiseAmount } from "@/lib/transfer";
 import { type FormErrors, revealFirstError } from "@/lib/validation";
 
 type Stage = "recipient" | "amount" | "done";
-type Sheet = "asset" | "review" | "pin" | null;
+type Sheet = "asset" | "network" | "review" | "pin" | null;
 
 const TITLE = "Send to Jumpa user";
 
@@ -49,6 +56,8 @@ export function JumpaSendView() {
   const [recipient, setRecipient] = useState<JumpaRecipient | null>(null);
   const [recipientError, setRecipientError] = useState<string>();
   const [asset, setAsset] = useState<SendAsset>(DEFAULT_SEND_ASSET);
+  /** The coin whose network is being picked: a fresh pick from the asset sheet, or `asset` itself. */
+  const [networkFor, setNetworkFor] = useState<SendAsset>(DEFAULT_SEND_ASSET);
   const [amount, setAmount] = useState("");
   const [narration, setNarration] = useState("");
   const [errors, setErrors] = useState<FormErrors<AmountField>>({});
@@ -66,9 +75,19 @@ export function JumpaSendView() {
   const settlement = settlementAmount(asset, typed, rates);
   const rate = perUsd(asset, rates);
   const config = NETWORK_CONFIGS[asset.network];
+  const choices = networkChoices(asset, recipient);
+  const fee = useSendFee({
+    chain: asset.chain,
+    asset: asset.token,
+    to: recipient?.addresses[asset.chain] ?? "",
+    priceUsd: holding?.priceUsd,
+    fallback: config?.feeLabel ?? "—",
+  });
 
   // Fiat is priced off the USDC it settles as, so the balance reads in the picked currency.
   const spendable = holding?.spendable ?? 0;
+  // A fee paid from the same balance (a chain's own coin, sponsored Tron gas) has to stay behind.
+  const sendable = Math.max(0, spendable - (fee.holdback ?? 0));
   const balance = !ready
     ? "—"
     : asset.kind === "crypto"
@@ -107,9 +126,15 @@ export function JumpaSendView() {
     const next: FormErrors<AmountField> = {};
     if (!(typed > 0)) next.amount = "Enter an amount to send.";
     else if (settlement === null) next.amount = "Rates are still loading. Try again in a moment.";
-    else if (ready && settlement > spendable) next.amount = `You have ${balance} available.`;
-    else if (!recipient?.addresses[asset.chain]) {
-      next.amount = `${recipient?.name ?? "This user"} can't receive ${asset.code} yet. Pick another currency.`;
+    else if (ready && settlement > sendable) {
+      next.amount = fee.holdback
+        ? `You can send up to ${formatAssetAmount(asset, sendable)} after the network fee.`
+        : `You have ${balance} available.`;
+    } else if (!recipient?.addresses[asset.chain]) {
+      const who = recipient?.name ?? "This user";
+      next.amount = choices.length
+        ? `${who} can't receive ${asset.code} on ${chainName(asset.chain)}. Pick another network.`
+        : `${who} can't receive ${asset.code} yet. Pick another currency.`;
     }
     setErrors(next);
     if (Object.keys(next).length) {
@@ -118,6 +143,35 @@ export function JumpaSendView() {
     }
     setSheet("review");
   };
+
+  const applyAsset = (next: SendAsset) => {
+    setAsset(next);
+    // Precision follows the currency, so a 6-decimal crypto amount cannot carry into naira.
+    setAmount((a) => sanitiseAmount(a, decimalsForAsset(next)));
+    setErrors({});
+    setSheet(null);
+  };
+
+  // A coin on several networks asks which one; the money has to be on it, and so does the recipient.
+  const pickAsset = (next: SendAsset) => {
+    const options = networkChoices(next, recipient);
+    if (options.length > 1) {
+      setNetworkFor(next);
+      setSheet("network");
+      return;
+    }
+    applyAsset(options[0] ? onNetwork(next, options[0]) : next);
+  };
+
+  const networkRows = (): Chain[] =>
+    networkChoices(networkFor, recipient).map((option) => ({
+      id: option.chain,
+      name: option.name,
+      caption: ready
+        ? `Balance: ${formatAssetAmount(networkFor, findHolding(tokens, networkFor.token, option.chain)?.spendable ?? 0)}`
+        : "Checking balance…",
+      address: recipient?.addresses[option.chain] ?? "",
+    }));
 
   // A rejected PIN stays in the sheet to be retyped; anything else ends the attempt.
   const fail = (raw?: string) => {
@@ -163,7 +217,7 @@ export function JumpaSendView() {
       <DetailRow label="To" value={recipient.name} />
       {settlesAs ? <DetailRow label="They receive" value={settlesAs} /> : null}
       <DetailRow label="Network" value={config?.name ?? asset.network} />
-      <DetailRow label="Network fee" value={config?.feeLabel ?? "—"} />
+      <DetailRow label="Network fee" value={fee.label} />
       <DetailRow label="Settlement time" value={config?.settlementTime ?? "—"} rule={Boolean(narration.trim())} />
       {narration.trim() ? <DetailRow label="Narration" value={narration.trim()} rule={false} /> : null}
     </DetailList>
@@ -181,7 +235,7 @@ export function JumpaSendView() {
           { label: "Amount", value: headline },
           ...(settlesAs ? [{ label: "They receive", value: settlesAs }] : []),
           { label: "Network", value: config?.name ?? asset.network },
-          { label: "Network fee", value: config?.feeLabel ?? "—" },
+          { label: "Network fee", value: fee.label },
           ...(narration.trim() ? [{ label: "Narration", value: narration.trim() }] : []),
         ]}
         amount={headline}
@@ -208,6 +262,7 @@ export function JumpaSendView() {
             narration={narration}
             balance={balance}
             rate={rateLabel(asset, rates, holding?.priceUsd ?? 0)}
+            network={choices.length > 1 ? chainName(asset.chain) : undefined}
             errors={errors}
             onAmountChange={(value) => {
               setAmount(sanitiseAmount(value, decimalsForAsset(asset)));
@@ -218,6 +273,10 @@ export function JumpaSendView() {
               setErrors((e) => ({ ...e, narration: undefined }));
             }}
             onPickAsset={() => setSheet("asset")}
+            onPickNetwork={() => {
+              setNetworkFor(asset);
+              setSheet("network");
+            }}
             onEditRecipient={() => setStage("recipient")}
             onContinue={continueFromAmount}
           />
@@ -241,14 +300,18 @@ export function JumpaSendView() {
       )}
 
       {sheet === "asset" ? (
-        <AssetSheet
-          selected={asset}
-          onSelect={(next) => {
-            setAsset(next);
-            // Precision follows the currency, so a 6-decimal crypto amount cannot carry into naira.
-            setAmount((a) => sanitiseAmount(a, decimalsForAsset(next)));
-            setErrors({});
-            setSheet(null);
+        <AssetSheet selected={asset} onSelect={pickAsset} onClose={() => setSheet(null)} />
+      ) : null}
+
+      {sheet === "network" && recipient ? (
+        <NetworkSheet
+          symbol={networkFor.code}
+          chains={networkRows()}
+          selected={networkFor.code === asset.code ? asset.chain : undefined}
+          description={`Pick the network your ${networkFor.code} is on. ${recipientHandle(recipient)} gets it on the same network.`}
+          onSelect={(chain) => {
+            const picked = networkChoices(networkFor, recipient).find((n) => n.chain === chain.id);
+            if (picked) applyAsset(onNetwork(networkFor, picked));
           }}
           onClose={() => setSheet(null)}
         />

@@ -40,6 +40,11 @@ export function formatStatementAddress(
     .slice(0, STATEMENT_ADDRESS_MAX);
 }
 
+/** The PDF's file name: the reference without its `stmt` prefix. */
+export function statementFileName(statementId: string): string {
+  return `jumpa-statement-${statementId.replace(/^stmt_?/i, "") || "export"}.pdf`;
+}
+
 export function isStatementKind(value: string): value is StatementKind {
   return value in STATEMENT_KINDS;
 }

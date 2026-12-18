@@ -2,12 +2,14 @@
  * Account statement PDF, drawn with jsPDF + jspdf-autotable so every word
  * stays selectable. Verdana is embedded because it carries ₦ (Geist does not).
  * Layout numbers are the design's px on a 1142px-wide page, scaled to A4.
+ * Server only: the fonts and logos are read from `public/` on disk.
  */
 
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { jsPDF } from "jspdf";
 import autoTable, { type CellHookData, type RowInput, type Styles } from "jspdf-autotable";
 import { getAssetLogo } from "@/lib/assets";
-import { loadImage } from "@/lib/canvas";
 import type { StatementData } from "@/lib/functions/statementFunctions";
 import { SUPPORT_EMAIL } from "@/lib/support";
 
@@ -127,83 +129,35 @@ function formatAmount(amount: number, token: string): string {
   return token === "NGN" ? formatMoney(amount, token) : `${formatUnits(amount)} ${token}`;
 }
 
-/**
- * Loads an image from URL and returns a base64 Data URL.
- */
-async function loadBase64Image(src: string): Promise<string | null> {
-  if (typeof window === "undefined") return null;
+/** A file under `public/`; null when it is missing, so the statement still prints without it. */
+async function readPublicFile(src: string): Promise<Buffer | null> {
   try {
-    const res = await fetch(src);
-    if (!res.ok) return null;
-    const blob = await res.blob();
-    return new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onloadend = () => resolve(reader.result as string);
-      reader.onerror = () => resolve(null);
-      reader.readAsDataURL(blob);
-    });
-  } catch (err) {
-    console.warn("[statement-pdf] Could not load logo image:", err);
+    return await readFile(path.join(process.cwd(), "public", src));
+  } catch {
+    console.warn("[statement-pdf] Missing asset:", src);
     return null;
   }
 }
+
+const pngDataUrl = (png: Buffer) => `data:image/png;base64,${png.toString("base64")}`;
 
 /** jsPDF reads neither WebP nor SVG, so a coin mark is redrawn to PNG. */
 async function loadCoinMark(src: string): Promise<string | null> {
-  if (typeof document === "undefined") return null;
+  const file = await readPublicFile(src);
+  if (!file) return null;
   try {
-    const image = await loadImage(src);
-    const canvas = document.createElement("canvas");
-    canvas.width = 96;
-    canvas.height = 96;
-    canvas.getContext("2d")?.drawImage(image, 0, 0, 96, 96);
-    return canvas.toDataURL("image/png");
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Loads a TTF font from public URL or local filesystem, returning a base64 string.
- */
-async function loadBase64Font(src: string): Promise<string | null> {
-  if (typeof window === "undefined") {
-    try {
-      const fs = await import("fs");
-      const path = await import("path");
-      const localPath = path.join(process.cwd(), "public", src.replace(/^\//, ""));
-      if (fs.existsSync(localPath)) {
-        return fs.readFileSync(localPath).toString("base64");
-      }
-    } catch {
-      return null;
-    }
-    return null;
-  }
-  try {
-    const res = await fetch(src);
-    if (!res.ok) return null;
-    const blob = await res.blob();
-    return new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const result = reader.result as string;
-        const base64 = result.includes(",") ? result.split(",")[1] : result;
-        resolve(base64);
-      };
-      reader.onerror = () => resolve(null);
-      reader.readAsDataURL(blob);
-    });
+    // Loaded here so a host without sharp's binary still sends the statement, minus the marks.
+    const { default: sharp } = await import("sharp");
+    // `density` only sharpens vector marks; bitmaps ignore it.
+    return pngDataUrl(await sharp(file, { density: 288 }).resize(96, 96).png().toBuffer());
   } catch (err) {
-    console.warn("[statement-pdf] Could not load font:", src, err);
+    console.warn("[statement-pdf] Could not draw coin mark:", src, err);
     return null;
   }
 }
 
-/**
- * Builds the complete vector PDF document Blob from statement data.
- */
-export async function generateStatementPdf(statement: StatementData): Promise<Blob> {
+/** Builds the complete vector PDF from statement data. */
+export async function generateStatementPdf(statement: StatementData): Promise<Buffer> {
   const doc = new jsPDF({
     orientation: "portrait",
     unit: "mm",
@@ -216,12 +170,15 @@ export async function generateStatementPdf(statement: StatementData): Promise<Bl
   const pt = (size: number) => px(size) * TYPE_SCALE * (72 / 25.4);
   const pageBottom = doc.internal.pageSize.getHeight() / scale;
 
-  const [logoDataUrl, regFontBase64, boldFontBase64, coinMarks] = await Promise.all([
-    loadBase64Image(LOGO_SRC),
-    loadBase64Font(VERDANA_REGULAR_URL),
-    loadBase64Font(VERDANA_BOLD_URL),
+  const [logo, regFont, boldFont, coinMarks] = await Promise.all([
+    readPublicFile(LOGO_SRC),
+    readPublicFile(VERDANA_REGULAR_URL),
+    readPublicFile(VERDANA_BOLD_URL),
     Promise.all(statement.assetActivity.map((asset) => loadCoinMark(getAssetLogo(asset.token)))),
   ]);
+  const logoDataUrl = logo ? pngDataUrl(logo) : null;
+  const regFontBase64 = regFont?.toString("base64");
+  const boldFontBase64 = boldFont?.toString("base64");
 
   let fontName = "helvetica";
   if (regFontBase64) {
@@ -646,20 +603,5 @@ export async function generateStatementPdf(statement: StatementData): Promise<Bl
     }
   }
 
-  const arrayBuffer = doc.output("arraybuffer");
-  return new Blob([arrayBuffer], { type: "application/pdf" });
-}
-
-/**
- * Triggers a direct browser download of the statement PDF
- */
-export function downloadStatementBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return Buffer.from(doc.output("arraybuffer"));
 }

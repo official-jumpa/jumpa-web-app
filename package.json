@@ -17,7 +17,8 @@
     "test:tron": "node --import tsx --test lib/chains/tron/*.test.ts",
     "test:referrals": "node --import tsx --test --test-concurrency=1 lib/referrals/*.test.ts",
     "test:sep24": "node --import tsx --test lib/chains/stellar/sep24.test.ts",
-    "test:kyc": "node --import tsx --test lib/ai/kyc-liveness.test.ts"
+    "test:kyc": "node --import tsx --test lib/ai/kyc-liveness.test.ts",
+    "test:statement": "node --import tsx --test lib/statement-email.test.ts lib/statement-pdf.test.ts"
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",
@@ -51,6 +52,7 @@
     "react-day-picker": "^10.0.3",
     "react-dom": "19.3.1",
     "react-icons": "^5.7.0",
+    "sharp": "^0.35.6",
     "tsx": "^4.23.16",
     "viem": "^2.58.13",
     "zod": "^4.6.7"

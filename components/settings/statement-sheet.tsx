@@ -27,10 +27,6 @@ import {
   type StatementDuration,
   type StatementKind,
 } from "@/lib/statements";
-import {
-  downloadStatementBlob,
-  generateStatementPdf,
-} from "@/lib/statement-pdf";
 
 const FIELD =
   "flex h-12 w-full items-center gap-2 rounded-pill bg-jumpa-neutral-50 pr-5.25 pl-6 text-sm leading-4 font-medium text-jumpa-black outline-none";
@@ -40,7 +36,7 @@ const CHIP =
 const CHIP_ON = "bg-jumpa-primary-50 text-jumpa-primary-600";
 const CHIP_OFF = "bg-jumpa-neutral-50 text-jumpa-primary-950";
 
-type Stage = "form" | "confirm" | "pin" | "generating" | "done";
+type Stage = "form" | "confirm" | "pin" | "done";
 
 function Label({ children }: { children: string }) {
   return (
@@ -127,10 +123,8 @@ export function StatementSheet({
   const [stage, setStage] = useState<Stage>("form");
   const [error, setError] = useState<string>();
   const [pinError, setPinError] = useState(false);
-  const [pinErrorMessage, setPinErrorMessage] = useState<string>();
   const [pending, setPending] = useState(false);
-  const [generating, setGenerating] = useState(false);
-  const [statementRef, setStatementRef] = useState<string>("");
+  const [sentTo, setSentTo] = useState("");
 
   const title = "Account Statement";
   // One line, as the statement prints it: a pasted or typed line break becomes a space.
@@ -216,7 +210,6 @@ export function StatementSheet({
   const authorise = async (pin: string) => {
     setPending(true);
     setPinError(false);
-    setPinErrorMessage(undefined);
 
     try {
       const normKind =
@@ -228,7 +221,8 @@ export function StatementSheet({
               ? "fiat"
               : kind;
 
-      const res = await fetch("/api/v1/user/statement", {
+      // The server draws the PDF and emails it; nothing is downloaded here.
+      const res = await fetch("/api/v1/user/statement/email", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -242,34 +236,24 @@ export function StatementSheet({
 
       const data = await res.json().catch(() => ({}));
 
-      if (!res.ok || !data.success || !data.statement) {
-        setPinError(true);
-        setPinErrorMessage(data.error || "Verification failed");
+      if (res.ok && data.success) {
+        setSentTo(data.email || accountEmail);
+        setStage("done");
         return;
       }
 
-      setStatementRef(data.statement.statementId || "");
-      setGenerating(true);
-
-      // Generate & trigger direct browser download
-      try {
-        const blob = await generateStatementPdf(data.statement);
-        const cleanId = String(data.statement.statementId || "").replace(/^stmt_?/i, "");
-        const filename = `jumpa-statement-${cleanId || "export"}.pdf`;
-        downloadStatementBlob(blob, filename);
-      } catch (pdfErr) {
-        console.error("[StatementSheet] Failed to render PDF:", pdfErr);
-      } finally {
-        setGenerating(false);
+      // Only a wrong PIN stays on the pad; a lock, a limit or a failed send is not the PIN's fault.
+      if (res.status === 401 && !data.code) {
+        setPinError(true);
+        return;
       }
-
-      setStage("done");
-    } catch (err: any) {
-      setPinError(true);
-      setPinErrorMessage(err?.message || "Failed to process statement request");
+      setStage("form");
+      setError(data.error || "We couldn't send your statement. Please try again.");
+    } catch {
+      setStage("form");
+      setError("We couldn't send your statement. Check your connection and try again.");
     } finally {
       setPending(false);
-      setGenerating(false);
     }
   };
 
@@ -280,10 +264,12 @@ export function StatementSheet({
         compact
         titleFirst
         title="Successful"
-        amount="Statement Generated"
+        amount="Statement Sent"
         note={
           <>
-            Your account statement is ready for download
+            We emailed your account statement to{" "}
+            <span className="break-all">{sentTo || "your email address"}</span>. Open the email
+            to download the PDF.
           </>
         }
         actions={null}
@@ -430,9 +416,9 @@ export function StatementSheet({
           </span>
         </div>
 
-        {/* Download Format */}
+        {/* Format */}
         <div className="flex flex-col gap-2">
-          <Label>Download Format</Label>
+          <Label>Format</Label>
           <div className="flex h-14 w-full items-center justify-between rounded-pill border border-jumpa-primary-600 bg-jumpa-primary-50 px-5 text-xs font-medium text-jumpa-primary-600">
             <span className="flex items-center gap-2.5">
               <DownloadIcon className="size-5 shrink-0 text-jumpa-primary-600" />
@@ -461,8 +447,8 @@ export function StatementSheet({
           onClose={() => setStage("form")}
         >
           <p className="text-center text-xs leading-4 text-jumpa-black">
-            Please review your request. We will generate your official account
-            statement for the selected period.
+            Please review your request. We will email your official account
+            statement for the selected period as a PDF.
           </p>
 
           <dl className="flex flex-col gap-2.5 rounded-card bg-jumpa-neutral-50 px-4 py-3.5">
@@ -473,7 +459,7 @@ export function StatementSheet({
             />
             <ReviewRow label="Format" value="PDF" />
             {accountEmail ? (
-              <ReviewRow label="Email" value={accountEmail} />
+              <ReviewRow label="Send To" value={accountEmail} />
             ) : null}
             {printedAddress ? (
               <ReviewRow label="Home Address" value={printedAddress} wrap />
@@ -487,16 +473,9 @@ export function StatementSheet({
         <TransferPinSheet
           error={pinError}
           pending={pending}
-          pendingLabel={
-            generating
-              ? "Generating PDF Statement..."
-              : "Verifying your PIN"
-          }
+          pendingLabel="Sending your statement"
           onComplete={authorise}
-          onRetry={() => {
-            setPinError(false);
-            setPinErrorMessage(undefined);
-          }}
+          onRetry={() => setPinError(false)}
           onClose={() => setStage("confirm")}
         />
       ) : null}

@@ -42,4 +42,10 @@ export const statementRequestSchema = z
     },
   );
 
+/** Emailing a statement always needs the transaction PIN. */
+export const statementEmailRequestSchema = statementRequestSchema.refine((data) => Boolean(data.pin), {
+  message: "Transaction PIN is required",
+  path: ["pin"],
+});
+
 export type StatementRequestInput = z.infer<typeof statementRequestSchema>;

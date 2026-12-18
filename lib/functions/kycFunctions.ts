@@ -721,7 +721,7 @@ export async function sendMyazaPhoneOtp(params: {
   await connectDB();
   const existingUser = await User.findOne({ phoneNumber: canonicalPhone });
   if (existingUser && (!params.userId || existingUser._id.toString() !== params.userId)) {
-    throw new Error("This phone number is already registered to another user");
+    throw new Error("This phone number is already in use");
   }
 
   const apiKey =
@@ -847,7 +847,7 @@ export async function verifyMyazaPhoneOtp(params: {
   // Pre-check for duplicate phone before attempting update to prevent Mongo E11000 crash
   const existingUser = await User.findOne({ phoneNumber: canonicalPhone });
   if (existingUser && existingUser._id.toString() !== userId) {
-    throw new Error("This phone number is already registered to another user");
+    throw new Error("This phone number is already in use");
   }
 
   // Update primary User record
@@ -912,7 +912,7 @@ export async function skipPhoneVerification(params: {
     if (cleaned.length >= 7) {
       const existingUser = await User.findOne({ phoneNumber: cleaned });
       if (existingUser && existingUser._id.toString() !== userId) {
-        throw new Error("This phone number is already registered to another user");
+        throw new Error("This phone number is already in use");
       }
       updateFields.phoneNumber = cleaned;
       updateFields.phoneNumberVerified = false;

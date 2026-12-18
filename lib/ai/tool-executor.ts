@@ -1601,13 +1601,22 @@ export async function executeTool(
               };
             }
 
-            // Insufficient Jumpa Naira balance: show funding details (with Aella bank name) + external bank fallback.
+            // Insufficient Jumpa Naira balance: show funding details (with Aella bank name) + retry & external bank fallback.
             const shortfall = Math.ceil(totalDebit - availableNaira);
+            const fundedReply =
+              cleanFiat > 0
+                ? `I have funded my Jumpa Naira account, buy ₦${quotedFiat} ${token} on ${chainName}`
+                : `I have funded my Jumpa Naira account, buy ${cleanCrypto} ${token} on ${chainName}`;
             const externalReply =
               cleanFiat > 0
                 ? `Pay from another bank for ₦${quotedFiat} ${token} on ${chainName}`
                 : `Pay from another bank for ${cleanCrypto} ${token} on ${chainName}`;
 
+            const fundedOption: ChatOption = {
+              label: "I have funded my account",
+              description: "Recheck balance and continue",
+              reply: fundedReply,
+            };
             const payExternalOption: ChatOption = {
               label: "Pay from another bank",
               description: `Transfer ₦${quotedFiat.toLocaleString("en-NG")} from an external bank`,
@@ -1619,7 +1628,7 @@ export async function executeTool(
               summaryForAI:
                 `Your **Jumpa Naira account** is **₦${shortfall.toLocaleString("en-NG")}** short — this needs ` +
                 `**₦${totalDebit.toLocaleString("en-NG")}** (including **₦${aellaFee.toLocaleString("en-NG")}** fee) and your balance is ` +
-                `**₦${availableNaira.toLocaleString("en-NG")}**. Fund your **Jumpa Naira account** using the details below, or tap **Pay from another bank**.`,
+                `**₦${availableNaira.toLocaleString("en-NG")}**. Fund your **Jumpa Naira account** using the details below and tap **I have funded my account**, or tap **Pay from another bank**.`,
               cardHint: aellaAccount.accountNumber
                 ? {
                     type: "accounts",
@@ -1639,12 +1648,12 @@ export async function executeTool(
                         },
                         action: { label: "Copy", kind: "copy" },
                       },
-                      options: [payExternalOption],
+                      options: [fundedOption, payExternalOption],
                     },
                   }
                 : {
                     type: "options",
-                    data: { options: [payExternalOption] },
+                    data: { options: [fundedOption, payExternalOption] },
                   },
               requiresConfirmation: false,
             };
@@ -2050,11 +2059,20 @@ export async function executeTool(
             }
 
             const shortfall = Math.ceil(totalDebit - availableNaira);
+            const fundedReply =
+              rawFiat > 0
+                ? `I have funded my Jumpa Naira account, buy ₦${cleanFiat} ${tokenUpper}`
+                : `I have funded my Jumpa Naira account, buy ${rawCrypto} ${tokenUpper}`;
             const externalReply =
               rawFiat > 0
                 ? `Pay from another bank for ₦${cleanFiat} ${tokenUpper}`
                 : `Pay from another bank for ${rawCrypto} ${tokenUpper}`;
 
+            const fundedOption: ChatOption = {
+              label: "I have funded my account",
+              description: "Recheck balance and continue",
+              reply: fundedReply,
+            };
             const payExternalOption: ChatOption = {
               label: "Pay from another bank",
               description: `Transfer ₦${cleanFiat.toLocaleString("en-NG")} from an external bank`,
@@ -2066,7 +2084,7 @@ export async function executeTool(
               summaryForAI:
                 `Your **Jumpa Naira account** is **₦${shortfall.toLocaleString("en-NG")}** short — this needs ` +
                 `**₦${totalDebit.toLocaleString("en-NG")}** (including **₦${aellaFee.toLocaleString("en-NG")}** fee) and your balance is ` +
-                `**₦${availableNaira.toLocaleString("en-NG")}**. Fund your **Jumpa Naira account** using the details below, or tap **Pay from another bank**.`,
+                `**₦${availableNaira.toLocaleString("en-NG")}**. Fund your **Jumpa Naira account** using the details below and tap **I have funded my account**, or tap **Pay from another bank**.`,
               cardHint: aellaAccount.accountNumber
                 ? {
                     type: "accounts",
@@ -2086,12 +2104,12 @@ export async function executeTool(
                         },
                         action: { label: "Copy", kind: "copy" },
                       },
-                      options: [payExternalOption],
+                      options: [fundedOption, payExternalOption],
                     },
                   }
                 : {
                     type: "options",
-                    data: { options: [payExternalOption] },
+                    data: { options: [fundedOption, payExternalOption] },
                   },
               requiresConfirmation: false,
             };

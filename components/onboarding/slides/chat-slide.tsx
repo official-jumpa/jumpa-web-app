@@ -13,7 +13,7 @@ export function ChatSlide({ index }: { index: number }) {
       stageArt={
         <DesignLayer lift={12}>
           <div
-            className={`absolute top-[-53px] left-[54px] size-[286px] ${HOLDS_POSITION}`}
+            className={`absolute top-[-48px] left-[54px] size-[286px] ${HOLDS_POSITION}`}
           >
             <Image
               src="/logo/white-logo-text.png"
@@ -35,8 +35,8 @@ export function ChatSlide({ index }: { index: number }) {
           </div>
 
           <div className="absolute top-[223px] left-[calc(25%+43.75px)] flex w-[209px] flex-col items-end gap-2.5">
-            <ChatBubble>Heyyy Jumpa!</ChatBubble>
-            <ChatBubble className="w-full">Send $251 to Bharry</ChatBubble>
+            <ChatBubble>Hi Jumpa</ChatBubble>
+            <ChatBubble className="w-full">Send $300 to Miracle</ChatBubble>
           </div>
 
           <div className="absolute top-[348px] left-[42px] flex items-start gap-2">
@@ -52,11 +52,27 @@ export function ChatSlide({ index }: { index: number }) {
               </div>
             </div>
             <div className="flex flex-col gap-1 rounded-card border border-jumpa-primary-100 bg-jumpa-primary-50 px-2 pt-2 pb-[9px] shadow-jumpa-card">
-              <p className="font-display text-5xl leading-[48px] font-extrabold text-jumpa-primary-600">
-                +$251
+              <p className="font-display px-2 text-5xl leading-[48px] font-extrabold tracking-[-0.02em] text-jumpa-primary-600">
+                $300
               </p>
-              <p className="rounded-t-[2px] rounded-b-[10px] bg-jumpa-primary-100 p-2.5 text-center text-xs leading-[14px] font-semibold text-jumpa-primary-600">
-                Sent to Bharry Successfully 🎉
+              <p className="flex items-center justify-center gap-1.5 rounded-t-[2px] rounded-b-[10px] bg-jumpa-primary-100 p-2.5 text-center text-xs leading-[14px] font-semibold text-jumpa-primary-600">
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <circle cx="8" cy="8" r="7" fill="#16A34A" />
+                  <path
+                    d="M5 8.1L7.1 10.2L11.2 6"
+                    stroke="#FFFFFF"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                <span>Sent 300$ to Miracle</span>
               </p>
             </div>
           </div>
@@ -64,9 +80,9 @@ export function ChatSlide({ index }: { index: number }) {
       }
     >
       <div className="flex flex-1 flex-col justify-end pb-[20px]">
-        <SlideHeading supporting="Send, swap, save, and spend across currencies and chains all in one conversation">
-          <span className="text-[32px] leading-[34px]">
-            Move Money the way you Chat
+        <SlideHeading supporting="Send, swap, save, and spend across currencies and chains in one conversation.">
+          <span className="block text-[32px] leading-[36px]">
+            Move money the way you chat
           </span>
         </SlideHeading>
       </div>

@@ -13,9 +13,6 @@ export function CoinsSlide({ index }: { index: number }) {
       stageArt={
         <DesignLayer
           lift={12}
-          // The design runs this coin off the right edge, so it is measured from
-          // the screen rather than the artboard — at 393 that is the Figma
-          // position exactly, and it keeps the same bleed as the column widens.
           edgeArt={
             <div className="absolute top-[397px] right-[-24px] flex h-[107px] w-[104px] items-center justify-center">
               <div className="flex-none rotate-[15.82deg]">
@@ -25,7 +22,7 @@ export function CoinsSlide({ index }: { index: number }) {
           }
         >
           <div
-            className={`absolute top-[-43px] left-[54px] size-[286px] ${HOLDS_POSITION}`}
+            className={`absolute top-[-48px] left-[54px] size-[286px] ${HOLDS_POSITION}`}
           >
             <Image
               src="/logo/white-logo-text.png"
@@ -56,9 +53,9 @@ export function CoinsSlide({ index }: { index: number }) {
       }
     >
       <div className="flex flex-1 flex-col justify-end pb-[22px]">
-        <SlideHeading supporting="Earn. Hold and move money in USD, Naira, EUR, or digital dollars all in one place.">
-          <span className="text-[32px] leading-[34px]">
-            Your Cash and Crypto One App
+        <SlideHeading supporting="Hold, earn, and move money across local currencies and digital dollars in one place.">
+          <span className="block text-[32px] leading-[36px]">
+            Cash and crypto, one app
           </span>
         </SlideHeading>
       </div>

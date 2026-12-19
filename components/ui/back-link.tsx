@@ -2,21 +2,58 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowBackIcon } from "@/components/ui/icons/arrow-back";
-import { CornerUpLeftIcon } from "@/components/ui/icons/corner-up-left";
 import { cn } from "@/lib/cn";
 import { hasInAppHistory } from "@/lib/nav-history";
 
-/** The three back glyphs the design uses. */
-const GLYPH = {
-  arrow: <ArrowBackIcon className="size-6 text-jumpa-black" />,
-  round: (
-    <span className="flex size-11 items-center justify-center rounded-full bg-jumpa-neutral-50 text-jumpa-primary-950">
-      <CornerUpLeftIcon className="size-6" />
-    </span>
-  ),
-  corner: <CornerUpLeftIcon className="size-6 text-jumpa-primary-950" />,
+/** Clean left chevron for screen navigation — replaces the curved undo-style arrow. */
+function BackChevron({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      focusable="false"
+      className={cn("relative z-10 -translate-x-[0.5px] shrink-0", className)}
+    >
+      <path
+        d="M15 18L9 12L15 6"
+        stroke="currentColor"
+        strokeWidth="2.15"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/**
+ * Liquid-glass circular/pill surface matching Jumpa's floating tab bar:
+ * frosted translucent white, top specular highlight, and soft violet-tinted depth.
+ */
+const GLASS_SURFACE =
+  "tap relative isolate inline-flex items-center justify-center overflow-hidden rounded-full " +
+  "bg-jumpa-white/78 backdrop-blur-xl backdrop-saturate-180 " +
+  "border border-black/[0.06] " +
+  "shadow-[0_6px_18px_rgba(23,12,46,0.08),0_1.5px_4px_rgba(23,12,46,0.04),inset_0_1.5px_0_rgba(255,255,255,0.95),inset_0_-1px_0_rgba(143,18,255,0.08)] " +
+  "transition-[transform,background-color,box-shadow] duration-150 " +
+  "hover:bg-jumpa-white/95 active:scale-92";
+
+function GlassSheen() {
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-x-2 top-0.5 z-0 h-2 rounded-full bg-gradient-to-b from-white/95 to-transparent opacity-90"
+    />
+  );
+}
+
+const VARIANT_TONE = {
+  arrow: "text-jumpa-black",
+  round: "text-jumpa-primary-950",
+  corner: "text-jumpa-primary-950",
 } as const;
+
+type BackVariant = keyof typeof VARIANT_TONE;
 
 /**
  * Steps back through history, so a screen reachable from more than one place
@@ -29,7 +66,7 @@ export function BackLink({
   label,
 }: {
   href: string;
-  variant?: keyof typeof GLYPH;
+  variant?: BackVariant;
   /** Word beside the glyph, as the transfer screens draw it. */
   label?: string;
 }) {
@@ -46,13 +83,15 @@ export function BackLink({
         router.back();
       }}
       className={cn(
-        "tap flex items-center active:scale-90",
-        label ? "h-11 gap-2 pr-2" : "size-11 justify-center",
+        GLASS_SURFACE,
+        VARIANT_TONE[variant],
+        label ? "h-10 gap-1 pr-3.5 pl-2.5" : "size-10",
       )}
     >
-      {GLYPH[variant]}
+      <GlassSheen />
+      <BackChevron className="size-5" />
       {label ? (
-        <span className="text-base leading-4.5 font-medium text-jumpa-primary-950">
+        <span className="relative z-10 text-sm leading-4 font-medium">
           {label}
         </span>
       ) : null}
@@ -74,14 +113,14 @@ export function useGoBack(href: string): () => void {
   };
 }
 
-/** Same glyph as `BackLink`, for stepping back inside a multi-stage screen. */
+/** Same liquid-glass chevron as `BackLink`, for stepping back inside a multi-stage screen. */
 export function BackButton({
   onClick,
   variant = "arrow",
   label,
 }: {
   onClick: () => void;
-  variant?: keyof typeof GLYPH;
+  variant?: BackVariant;
   /** Word beside the glyph, as the transfer screens draw it. */
   label?: string;
 }) {
@@ -91,13 +130,16 @@ export function BackButton({
       onClick={onClick}
       aria-label={label ? undefined : "Go back"}
       className={cn(
-        "tap flex items-center active:scale-90",
-        label ? "h-11 gap-2 pr-2" : "size-11 justify-center",
+        GLASS_SURFACE,
+        VARIANT_TONE[variant],
+        "cursor-pointer",
+        label ? "h-10 gap-1 pr-3.5 pl-2.5" : "size-10",
       )}
     >
-      {GLYPH[variant]}
+      <GlassSheen />
+      <BackChevron className="size-5" />
       {label ? (
-        <span className="text-base leading-4.5 font-medium text-jumpa-primary-950">
+        <span className="relative z-10 text-sm leading-4 font-medium">
           {label}
         </span>
       ) : null}

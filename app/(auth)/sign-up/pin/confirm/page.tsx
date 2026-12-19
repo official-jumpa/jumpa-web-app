@@ -23,7 +23,7 @@ export default async function ConfirmPinPage() {
       className="[--auth-pb:11px]"
     >
       <AuthHeading title="Confirm transaction PIN">
-        4-digit code to authorize payments
+        Re-enter your 4-digit PIN to confirm
       </AuthHeading>
 
       <ConfirmPinForm nextHref={SIGN_UP_FLOW.done} />

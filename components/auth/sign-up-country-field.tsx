@@ -18,7 +18,7 @@ export function SignUpCountryField() {
   const valueId = useId();
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-1.5">
       <span id={labelId} className={FIELD_LABEL}>
         Country
       </span>
@@ -29,12 +29,16 @@ export function SignUpCountryField() {
         aria-labelledby={`${labelId} ${valueId}`}
         className={cn(
           FIELD_PILL,
-          "h-13.5 w-full text-sm leading-4 font-medium text-jumpa-primary-950",
+          "h-12.5 w-full cursor-pointer justify-between text-[15px] leading-5 font-medium text-jumpa-neutral-900",
         )}
       >
-        <CountryFlag code={country.code} className="size-5.5" />
-        <span id={valueId}>{country.name}</span>
-        <ChevronDownSmIcon className="ml-2 h-1.75 w-2.75 shrink-0" />
+        <span className="flex min-w-0 items-center gap-2.5">
+          <CountryFlag code={country.code} className="size-5.5 shrink-0" />
+          <span id={valueId} className="truncate">
+            {country.name}
+          </span>
+        </span>
+        <ChevronDownSmIcon className="h-1.75 w-2.75 shrink-0 text-jumpa-grey-500" />
       </button>
 
       {picking ? (

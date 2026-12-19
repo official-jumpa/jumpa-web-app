@@ -21,16 +21,12 @@ export default async function SignInPage() {
   return (
     <AuthScreen
       header={<AuthHeader backHref="/onboarding" />}
-      className="[--auth-gap:24px] [--auth-pb:42px]"
+      className="[--auth-gap:22px] [--auth-pb:36px]"
     >
       <div className="flex flex-col items-center gap-6">
         <div className="flex w-full flex-col gap-6">
-          <AuthHeading
-            title="Great seeing you again!"
-            className="max-w-84"
-            titleClassName="max-w-98.5"
-          >
-            Sign in with your email to continue from where you left off.
+          <AuthHeading title="Welcome back">
+            Sign in to continue from where you left off.
           </AuthHeading>
 
           <Suspense fallback={<div className="h-28 w-full animate-pulse rounded-card bg-jumpa-neutral-50" />}>
@@ -38,12 +34,12 @@ export default async function SignInPage() {
           </Suspense>
         </div>
 
-        <SocialSignUp label="Or Sign in With" />
+        <SocialSignUp label="Or sign in with" />
 
-        <p className="text-xs font-semibold text-jumpa-black">
-          Don't have an account?{" "}
-          <Link prefetch href="/sign-up" className="text-jumpa-primary-600">
-            Sign Up
+        <p className="text-[13px] font-medium text-jumpa-grey-500">
+          Don’t have an account?{" "}
+          <Link prefetch href="/sign-up" className="font-semibold text-jumpa-primary-600">
+            Sign up
           </Link>
         </p>
       </div>

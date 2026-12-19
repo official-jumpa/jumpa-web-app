@@ -18,12 +18,14 @@ export function PhoneNumberField({
   country,
   value,
   disabled,
+  error,
   onCountryChange,
   onChange,
 }: {
   country: PhoneCountry;
   value: string;
   disabled?: boolean;
+  error?: boolean;
   onCountryChange: (country: PhoneCountry) => void;
   onChange: (value: string) => void;
 }) {
@@ -44,14 +46,16 @@ export function PhoneNumberField({
   };
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-1.5">
       <label htmlFor={inputId} className={FIELD_LABEL}>
-        Enter your Phone Number
+        Phone number
       </label>
       <div
         className={cn(
           FIELD_PILL,
-          "h-13.5 text-sm leading-4 font-medium text-jumpa-primary-950",
+          "h-12.5 text-[15px] leading-5 font-medium text-jumpa-neutral-900",
+          error &&
+            "border-jumpa-danger bg-jumpa-white focus-within:border-jumpa-danger focus-within:shadow-[0_0_0_3px_rgba(220,38,38,0.10)]",
         )}
       >
         <button
@@ -64,21 +68,23 @@ export function PhoneNumberField({
               ? "Choose a country code"
               : `Country code, ${country.name} ${country.dialCode}`
           }
-          className="flex h-full shrink-0 items-center gap-2"
+          className="flex h-full shrink-0 cursor-pointer items-center gap-2"
         >
           {ownCode ? (
-            <GlobeIcon className="size-5.5 shrink-0" />
+            <GlobeIcon className="size-5 shrink-0 text-jumpa-grey-500" />
           ) : (
             <>
-              <CountryFlag code={country.code} className="size-5.5" />
-              <span>{country.dialCode}</span>
+              <CountryFlag code={country.code} className="size-5.5 shrink-0" />
+              <span className="tabular-nums text-sm font-medium text-jumpa-neutral-900">
+                {country.dialCode}
+              </span>
             </>
           )}
-          <ChevronDownSmIcon className="h-1.75 w-2.75 shrink-0" />
+          <ChevronDownSmIcon className="h-1.75 w-2.75 shrink-0 text-jumpa-grey-500" />
         </button>
         <span
           aria-hidden="true"
-          className="h-5 w-px shrink-0 bg-jumpa-primary-950/25"
+          className="h-5 w-px shrink-0 bg-[#e2d8f3]"
         />
         <input
           id={inputId}
@@ -89,8 +95,9 @@ export function PhoneNumberField({
           placeholder={country.example ?? "Phone number"}
           value={value}
           disabled={disabled}
+          aria-invalid={error || undefined}
           onChange={(event) => onType(event.target.value)}
-          className="h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-jumpa-primary-950/40"
+          className="h-full min-w-0 flex-1 bg-transparent text-[15px] font-medium text-jumpa-neutral-900 outline-none placeholder:font-normal placeholder:text-jumpa-neutral-400"
         />
       </div>
 
@@ -99,7 +106,7 @@ export function PhoneNumberField({
           value={ownCode ? "" : country.code}
           onPick={onPick}
           onClose={() => setPicking(false)}
-          emptyHint="Type your number with its country code instead, like +44."
+          emptyHint="Type your number with its country code instead, like +44"
         />
       ) : null}
     </div>

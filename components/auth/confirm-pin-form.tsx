@@ -36,7 +36,7 @@ export function ConfirmPinForm({
       typeof window !== "undefined" ? sessionStorage.getItem("setupPin") : null;
 
     if (initialPin && initialPin !== confirmValue) {
-      setError("PIN does not match. Please try again.");
+      setError("PINs don’t match. Try again");
       pin.clear();
       return;
     }
@@ -56,7 +56,9 @@ export function ConfirmPinForm({
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
-        setError(data.error || "Wallet setup failed. Please try again.");
+        setError(
+          (data.error || "Wallet setup failed. Try again").replace(/\.+$/, ""),
+        );
         setStatus("error");
         pin.clear();
         setTimeout(() => setStatus("idle"), 1000);
@@ -75,7 +77,7 @@ export function ConfirmPinForm({
       router.replace(nextHref);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Wallet setup failed";
-      setError(msg);
+      setError(msg.replace(/\.+$/, ""));
       setStatus("error");
       pin.clear();
       setTimeout(() => setStatus("idle"), 1000);
@@ -87,24 +89,32 @@ export function ConfirmPinForm({
 
   return (
     <>
-      <div className="mt-8 flex flex-1 flex-col gap-8">
+      <div className="mt-7 flex flex-1 flex-col gap-5">
         <PinDisplay
           length={PIN_LENGTH}
           value={pin.value}
-          label="Enter pin again"
+          error={Boolean(error)}
           autoFocus
-          onValueChange={pin.set}
+          onValueChange={(next) => {
+            if (error) setError(null);
+            pin.set(next);
+          }}
         />
 
         {error && (
-          <p className="text-center text-xs text-jumpa-danger">{error}</p>
+          <p role="alert" className="text-center text-xs font-medium text-jumpa-danger">
+            {error}
+          </p>
         )}
 
         <PinNote note={PIN_NOTES.confirm} />
       </div>
 
       <NumericKeypad
-        onDigit={pin.push}
+        onDigit={(digit) => {
+          if (error) setError(null);
+          pin.push(digit);
+        }}
         onBackspace={pin.backspace}
         disabled={status !== "idle"}
         className={KEYPAD_PANEL}

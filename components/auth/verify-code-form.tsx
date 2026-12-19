@@ -18,21 +18,22 @@ import {
 import { normalizeEmail } from "@/lib/utils/email-policy";
 
 const CODE_LENGTH = 6;
+const RESEND_COOLDOWN_SEC = 60;
 
-/** Whatever the provider throws, the screen says what to do about it. */
+/** Whatever the provider throws, the screen says what to do about it — concise, no trailing period. */
 function friendlyCodeError(raw: unknown) {
   const text = String(
     raw instanceof Error ? raw.message : (raw ?? ""),
   ).toLowerCase();
   if (/expired|no longer valid/.test(text))
-    return "That code has expired. Tap Resend Code for a new one.";
+    return "Code expired. Tap Resend code for a new one";
   if (/too many|attempt|rate limit|throttl/.test(text))
-    return "Too many tries. Wait a moment, then request a new code.";
+    return "Too many tries. Wait a moment, then request a new code";
   if (/invalid|incorrect|wrong|mismatch|not match/.test(text))
-    return "That code isn't right. Check the 6 digits and try again.";
+    return "Invalid code. Try again";
   if (/network|fetch|offline|connection/.test(text))
-    return "No connection. Check your internet and try again.";
-  return "We couldn't verify that code. Tap Resend Code and try again.";
+    return "No connection. Check your internet and try again";
+  return "Invalid code. Try again";
 }
 
 /** Verification code entry. Checks existing wallet status to route to /home or setup flow. */
@@ -50,12 +51,22 @@ export function VerifyCodeForm({
     nextHref || SIGN_UP_FLOW.phone,
   );
   const [error, setError] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
   /** The address we're verifying is gone, so there is nothing to check against. */
   const [lostEmail, setLostEmail] = useState(false);
   const attemptedCodeRef = useRef<string | null>(null);
 
   useKeypadKeys({ ...code, enabled: !verifying && !verified });
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const id = window.setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [resendCooldown]);
 
   useEffect(() => {
     if (code.value.length < CODE_LENGTH) {
@@ -75,6 +86,7 @@ export function VerifyCodeForm({
 
       setVerifying(true);
       setError(null);
+      setStatusNotice(null);
 
       try {
         const res = await signIn.emailOtp({
@@ -141,18 +153,19 @@ export function VerifyCodeForm({
         .replace(/\D/g, "")
         .slice(0, CODE_LENGTH);
       if (!digits) {
-        setError("No code found on the clipboard.");
+        setError("No code found on clipboard");
         return;
       }
       setError(null);
+      setStatusNotice(null);
       code.set(digits);
     } catch {
-      setError("Long-press the code box and choose Paste.");
+      setError("Long-press the code box and choose Paste");
     }
   };
 
   const handleResend = async () => {
-    if (resending) return;
+    if (resending || resendCooldown > 0) return;
     const rawTarget = email || readSignUpEmail();
     if (!rawTarget) {
       setLostEmail(true);
@@ -162,6 +175,7 @@ export function VerifyCodeForm({
 
     setResending(true);
     setError(null);
+    setStatusNotice(null);
     attemptedCodeRef.current = null;
 
     try {
@@ -173,7 +187,8 @@ export function VerifyCodeForm({
       if (res.error) {
         setError(friendlyCodeError(res.error.message ?? res.error));
       } else {
-        setError("New verification code sent!");
+        setStatusNotice("New verification code sent");
+        setResendCooldown(RESEND_COOLDOWN_SEC);
       }
     } catch {
       setError("Could not resend code");
@@ -184,57 +199,61 @@ export function VerifyCodeForm({
 
   return (
     <>
-      <div className="mt-8 flex flex-1 flex-col gap-6">
+      <div className="mt-7 flex flex-1 flex-col gap-4">
         <PinDisplay
           length={CODE_LENGTH}
           value={code.value}
           reveal
+          error={Boolean(error)}
           autoFocus={!verified}
           disabled={verifying || verified}
           onValueChange={verified ? undefined : code.set}
+          onPasteClick={verified ? undefined : handlePaste}
         />
 
-        <button
-          type="button"
-          onClick={handlePaste}
-          className="tap -mt-3 self-center text-xs font-semibold text-jumpa-primary-600 active:scale-95"
-        >
-          Paste code
-        </button>
-
         {lostEmail ? (
-          <p className="text-center text-xs text-jumpa-danger">
-            We've lost track of which email to verify. This can happen if the
-            tab reloads.{" "}
+          <p role="alert" className="text-center text-xs font-medium text-jumpa-danger">
+            We’ve lost track of which email to verify.{" "}
             <Link
               href={SIGN_UP_FLOW.email}
               className="font-semibold underline underline-offset-2"
             >
               Enter your email again
             </Link>
-            .
           </p>
         ) : error ? (
-          <p className="text-center text-xs text-jumpa-danger">{error}</p>
+          <p role="alert" className="text-center text-xs font-medium text-jumpa-danger">
+            {error}
+          </p>
+        ) : statusNotice ? (
+          <p role="status" className="text-center text-xs font-medium text-[#15803d]">
+            {statusNotice}
+          </p>
         ) : null}
 
         {verifying && (
-          <p className="text-center text-xs text-jumpa-neutral-500 animate-pulse">
+          <p className="text-center text-xs text-jumpa-grey-500 animate-pulse">
             Verifying code...
           </p>
         )}
 
-        <InfoNote>
-          Didn't get Code?{" "}
-          <button
-            type="button"
-            onClick={handleResend}
-            disabled={resending}
-            className="font-semibold text-jumpa-primary-600 cursor-pointer disabled:opacity-50"
-          >
-            {resending ? "Sending..." : "Resend Code"}
-          </button>
-        </InfoNote>
+        <div className="flex justify-center pt-1">
+          <InfoNote>
+            Didn’t get a code?{" "}
+            <button
+              type="button"
+              onClick={handleResend}
+              disabled={resending || resendCooldown > 0}
+              className="cursor-pointer font-semibold text-jumpa-primary-600 disabled:opacity-50"
+            >
+              {resending
+                ? "Sending..."
+                : resendCooldown > 0
+                  ? `Resend in ${resendCooldown}s`
+                  : "Resend code"}
+            </button>
+          </InfoNote>
+        </div>
       </div>
 
       <NumericKeypad
@@ -246,8 +265,8 @@ export function VerifyCodeForm({
 
       {verified ? (
         <SuccessSheet
-          title="Email Verified"
-          description="Your email has been confirmed. You can now continue to your wallet."
+          title="Email verified"
+          description="Your email has been confirmed. You’re all set to continue"
           actionHref={targetActionHref}
           actionLabel="Continue"
         />

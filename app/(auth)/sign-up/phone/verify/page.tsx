@@ -33,11 +33,8 @@ export default async function VerifyPhonePage({
       header={<AuthHeader backHref={`${SIGN_UP_FLOW.phone}${fromSuffix}`} />}
       className="[--auth-pb:11px]"
     >
-      <AuthHeading
-        title="Verify your mobile number"
-        titleClassName="max-w-85.5"
-      >
-        Enter the 6-digit code sent to your mobile number.
+      <AuthHeading title="Verify your phone number">
+        Enter the 6-digit code we sent to your mobile number
       </AuthHeading>
 
       <PhoneCodeForm nextHref={SIGN_UP_FLOW.password} />

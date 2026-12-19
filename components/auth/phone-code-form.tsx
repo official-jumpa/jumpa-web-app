@@ -41,6 +41,7 @@ export function PhoneCodeForm({
   const [skipping, setSkipping] = useState(false);
   const [resolvedHref, setResolvedHref] = useState<string>(nextHref);
   const [error, setError] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const attemptedCodeRef = useRef<string | null>(null);
 
   useKeypadKeys({ ...code, enabled: !verifying && !verified && !skipping });
@@ -56,7 +57,7 @@ export function PhoneCodeForm({
   useEffect(() => {
     if (code.value.length < CODE_LENGTH) {
       attemptedCodeRef.current = null;
-      if (error && !error.includes("sent")) setError(null);
+      if (error) setError(null);
     }
   }, [code.value, error]);
 
@@ -66,17 +67,18 @@ export function PhoneCodeForm({
       const challengeId = readSignUpValue(SIGN_UP_KEYS.phoneChallengeId);
 
       if (!targetPhone) {
-        setError("Phone number not found. Please go back and enter your number.");
+        setError("Phone number not found. Go back and enter your number");
         return;
       }
 
       if (!challengeId) {
-        setError("Verification session expired. Please request a new code.");
+        setError("Verification session expired. Request a new code");
         return;
       }
 
       setVerifying(true);
       setError(null);
+      setStatusNotice(null);
 
       try {
         const res = await fetch("/api/auth/verify-phone", {
@@ -95,7 +97,9 @@ export function PhoneCodeForm({
 
         if (!res.ok || !isVerified) {
           console.warn("[PhoneCodeForm] Verification failed:", data);
-          setError(data.error || "Invalid verification code");
+          setError(
+            (data.error || "Invalid code. Try again").replace(/\.+$/, ""),
+          );
           setVerifying(false);
           return;
         }
@@ -131,7 +135,9 @@ export function PhoneCodeForm({
         setVerified(true);
       } catch (err: any) {
         console.error("[PhoneCodeForm] Verification error:", err);
-        setError(err?.message || "Verification failed. Please try again.");
+        setError(
+          (err?.message || "Verification failed. Try again").replace(/\.+$/, ""),
+        );
         setVerifying(false);
       }
     },
@@ -157,13 +163,14 @@ export function PhoneCodeForm({
         .replace(/\D/g, "")
         .slice(0, CODE_LENGTH);
       if (!digits) {
-        setError("No code found on the clipboard.");
+        setError("No code found on clipboard");
         return;
       }
       setError(null);
+      setStatusNotice(null);
       code.set(digits);
     } catch {
-      setError("Long-press the code box and choose Paste.");
+      setError("Long-press the code box and choose Paste");
     }
   };
 
@@ -173,6 +180,7 @@ export function PhoneCodeForm({
 
     setResending(true);
     setError(null);
+    setStatusNotice(null);
     attemptedCodeRef.current = null;
 
     try {
@@ -185,17 +193,17 @@ export function PhoneCodeForm({
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok || !data.success) {
-        setError(data.error || "Could not resend code");
+        setError((data.error || "Could not resend code").replace(/\.+$/, ""));
       } else {
         const challengeId = data.data?.challengeId || data.challengeId;
         if (challengeId) {
           recordPhoneCodeSent(targetPhone, challengeId);
           setResendWait(phoneResendWait());
         }
-        setError("New verification code sent!");
+        setStatusNotice("New verification code sent");
       }
     } catch {
-      setError("Could not resend code. Please try again later.");
+      setError("Could not resend code. Try again later");
     } finally {
       setResending(false);
     }
@@ -217,7 +225,7 @@ export function PhoneCodeForm({
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
-        setError(data.error || "Could not skip verification");
+        setError((data.error || "Could not skip verification").replace(/\.+$/, ""));
         setSkipping(false);
         return;
       }
@@ -237,53 +245,44 @@ export function PhoneCodeForm({
 
       router.push(resolvedHref || SIGN_UP_FLOW.password);
     } catch (err: any) {
-      setError(err?.message || "Failed to skip verification");
+      setError((err?.message || "Failed to skip verification").replace(/\.+$/, ""));
       setSkipping(false);
     }
   };
 
   return (
     <>
-      <div className="mt-8 flex flex-1 flex-col gap-6">
+      <div className="mt-7 flex flex-1 flex-col gap-4">
         <PinDisplay
           length={CODE_LENGTH}
           value={code.value}
-          label="Enter Code"
           reveal
+          error={Boolean(error)}
           autoFocus={!verified}
           disabled={verifying || verified || skipping}
           onValueChange={verified ? undefined : code.set}
+          onPasteClick={verified ? undefined : handlePaste}
         />
 
-        <button
-          type="button"
-          onClick={handlePaste}
-          className="tap -mt-3 self-center text-xs font-semibold text-jumpa-primary-600 active:scale-95"
-        >
-          Paste code
-        </button>
-
         {error ? (
-          <p
-            className={`text-center text-xs ${
-              error.includes("sent")
-                ? "text-jumpa-primary-600"
-                : "text-jumpa-danger"
-            }`}
-          >
+          <p role="alert" className="text-center text-xs font-medium text-jumpa-danger">
             {error}
+          </p>
+        ) : statusNotice ? (
+          <p role="status" className="text-center text-xs font-medium text-[#15803d]">
+            {statusNotice}
           </p>
         ) : null}
 
         {verifying ? (
-          <p className="animate-pulse text-center text-xs text-jumpa-neutral-500">
+          <p className="animate-pulse text-center text-xs text-jumpa-grey-500">
             Verifying code...
           </p>
         ) : null}
 
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col items-center gap-3 pt-1">
           <InfoNote>
-            Didn't get Code?{" "}
+            Didn’t get a code?{" "}
             <button
               type="button"
               onClick={handleResend}
@@ -294,21 +293,18 @@ export function PhoneCodeForm({
                 ? "Sending..."
                 : resendWait > 0
                   ? `Resend in ${formatWait(resendWait)}`
-                  : "Resend Code"}
+                  : "Resend code"}
             </button>
           </InfoNote>
 
-          <div className="flex items-center justify-between text-xs px-1 text-jumpa-neutral-500">
-            <span>Didn't receive SMS?</span>
-            <button
-              type="button"
-              onClick={handleSkip}
-              disabled={resending || verifying || skipping}
-              className="cursor-pointer font-semibold text-jumpa-primary-600 hover:underline disabled:opacity-50"
-            >
-              {skipping ? "Skipping..." : "Skip verification"}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleSkip}
+            disabled={resending || verifying || skipping}
+            className="cursor-pointer text-xs font-medium text-jumpa-grey-500 transition-colors hover:text-jumpa-neutral-900 disabled:opacity-50"
+          >
+            {skipping ? "Skipping..." : "Skip for now"}
+          </button>
         </div>
       </div>
 
@@ -321,8 +317,8 @@ export function PhoneCodeForm({
 
       {verified ? (
         <SuccessSheet
-          title="Verification successful"
-          description="Your mobile number has been verified successfully. You can now continue."
+          title="Phone verified"
+          description="Your phone number has been verified. You’re all set to continue"
           actionHref={resolvedHref}
           actionLabel="Continue"
         />

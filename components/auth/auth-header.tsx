@@ -1,10 +1,8 @@
 import Image from "next/image";
-import Link from "next/link";
 import type { ReactNode } from "react";
-import { AuthBack } from "@/components/auth/auth-back";
-import { ArrowBackIcon } from "@/components/ui/icons/arrow-back";
+import { BackLink } from "@/components/ui/back-link";
 
-/** Back link and wordmark. `action` takes the wordmark's place when given. */
+/** Liquid-glass back chevron and wordmark. `action` takes the wordmark's place when given. */
 export function AuthHeader({
   backHref,
   action,
@@ -13,8 +11,8 @@ export function AuthHeader({
   action?: ReactNode;
 }) {
   return (
-    <header className="flex items-center justify-between">
-      <AuthBack href={backHref} />
+    <header className="flex h-11 items-center justify-between">
+      <BackLink href={backHref} />
       {action ?? (
         /* Alpha-trimmed — the raw logo is half transparent padding. */
         <Image
@@ -30,7 +28,7 @@ export function AuthHeader({
   );
 }
 
-/** Circular back button with a centred title. */
+/** Liquid-glass circular back button with a centred title. */
 export function AuthTitleBar({
   backHref,
   title,
@@ -39,21 +37,14 @@ export function AuthTitleBar({
   title: string;
 }) {
   return (
-    <header className="flex items-center">
-      <Link
-        prefetch
-        href={backHref}
-        aria-label="Back"
-        className="rounded-pill bg-jumpa-neutral-50 p-2.5 text-jumpa-primary-950"
-      >
-        <ArrowBackIcon className="size-6" />
-      </Link>
+    <header className="flex h-11 items-center">
+      <BackLink href={backHref} />
       {/* A bar label, not the page title. */}
-      <p className="flex-1 text-center text-base leading-4.5 font-medium text-jumpa-black">
+      <p className="flex-1 text-center text-base leading-4.5 font-medium text-jumpa-neutral-900">
         {title}
       </p>
       {/* Balances the back button. */}
-      <div className="size-11" aria-hidden />
+      <div className="size-10" aria-hidden />
     </header>
   );
 }

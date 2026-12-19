@@ -1,50 +1,36 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { cn } from "@/lib/cn";
 import { observeFit } from "./board-fit";
 import { CarouselProgressContext } from "./carousel-progress";
+import { PaginationDots } from "./pagination-dots";
+import { CREATE_WALLET_HREF, IMPORT_WALLET_HREF } from "./slide-frame";
 import { ONBOARDING_SLIDES } from "./slides";
 import { ChatSlide } from "./slides/chat-slide";
 import { CoinsSlide } from "./slides/coins-slide";
 import { HeroSlide } from "./slides/hero-slide";
 
-const AUTO_ADVANCE_MS = 3600;
+const AUTO_ADVANCE_MS = 4200;
 const RESUME_AFTER_INPUT_MS = 8000;
-/** Quiet time after the last scroll event before the position counts as settled. */
 const SETTLE_MS = 140;
-
-/** How far a gesture has to carry the board before it counts as a step. */
 const COMMIT = 0.08;
 
 const COUNT = ONBOARDING_SLIDES.length;
-/** The track is three empty screens and always rests on the middle one, so a
- *  swipe always has somewhere to go and the carousel never reaches an end. */
 const TRACK = ["back", "home", "forward"];
 const HOME = 1;
 
-/**
- * The three screens are stacked and dissolve into one another, so a handover is
- * never two backgrounds meeting at a seam. The scroller is still the browser's —
- * it just moves an empty track under them, which is what keeps the swipe, the
- * momentum and the snap native.
- */
 export function OnboardingCarousel() {
   const scroller = useRef<HTMLDivElement>(null);
   const heldUntil = useRef(0);
-  /** Which screen is showing. Only ever whole steps, so the browser tweens it. */
   const [index, setIndex] = useState(0);
-  /** How far the finger has carried the board off that screen, otherwise null. */
   const [shift, setShift] = useState<number | null>(null);
 
-  // A ref callback rather than an effect: it runs before paint and never on the
-  // server, so a soft nav in from the splash lands already scaled.
   const attach = useCallback((el: HTMLDivElement | null) => {
     scroller.current = el;
     if (!el) return;
 
-    // Onboarding always opens on the first slide, parked on the middle screen of
-    // the track. Browsers restore a scroll container's position across a reload,
-    // and restoration lands after this callback, so it repeats for two frames.
     const park = () => {
       el.scrollLeft = el.clientWidth * HOME;
     };
@@ -68,11 +54,8 @@ export function OnboardingCarousel() {
     if (!el) return;
 
     let settle = 0;
-    /** Which screen the gesture in flight started from, null when none is. */
     let from: number | null = null;
-    /** The furthest that gesture has carried the board, signed. */
     let peak = 0;
-    /** A finger is still on the glass. */
     let down = false;
 
     const arm = () => {
@@ -84,15 +67,9 @@ export function OnboardingCarousel() {
       const width = el.clientWidth;
       if (!width) return;
       const travelled = from === null ? 0 : el.scrollLeft / width - from;
-      // Take what snap chose, or — when a short, quick flick springs back —
-      // what the finger plainly meant. Without that a real swipe can land on
-      // nothing and has to be made twice.
       let step = Math.round(travelled);
       if (!step && Math.abs(peak) >= COMMIT) step = Math.sign(peak);
       if (step) setIndex((i) => (((i + step) % COUNT) + COUNT) % COUNT);
-      // Slide the track back under the board. Nothing is pinned to the scroll
-      // position, so the jump cannot be seen, and the next swipe has room in
-      // both directions. A scroll nobody asked for only re-parks.
       from = null;
       peak = 0;
       window.clearTimeout(settle);
@@ -100,11 +77,6 @@ export function OnboardingCarousel() {
       setShift(null);
     };
 
-    // A finger still on the glass is not a finished gesture. Touch tells us
-    // that directly; the pointer events cannot, because the browser fires
-    // `pointercancel` the moment the scroller takes the touch over. Resting
-    // between two whole steps is the fallback for inputs with no release of
-    // their own, since snap always lands on one.
     const end = () => {
       const width = el.clientWidth;
       if (!width) return;
@@ -131,22 +103,18 @@ export function OnboardingCarousel() {
       hold();
     };
 
-    // Committing on release rather than waiting for the snap animation and
-    // then the settle timer is what makes a swipe answer straight away.
     const lift = () => {
       down = false;
       heldUntil.current = Date.now() + RESUME_AFTER_INPUT_MS;
       if (from !== null) commit();
     };
 
-    // Scroll events are already frame-aligned, so this tracks the finger with
-    // no rAF of its own. Everything downstream is opacity and transform.
     const onScroll = () => {
       const width = el.clientWidth;
       if (from !== null && width) {
-        const shift = el.scrollLeft / width - from;
-        if (Math.abs(shift) > Math.abs(peak)) peak = shift;
-        setShift(shift);
+        const nextShift = el.scrollLeft / width - from;
+        if (Math.abs(nextShift) > Math.abs(peak)) peak = nextShift;
+        setShift(nextShift);
       }
       arm();
     };
@@ -162,9 +130,6 @@ export function OnboardingCarousel() {
     const reduced = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
-    // The handover is a CSS transition and the track never moves for it, so an
-    // auto-advance is one state change. Nothing of ours runs while a screen
-    // changes, which is what keeps it smooth on a slow phone.
     const timer = reduced
       ? 0
       : window.setInterval(() => {
@@ -185,29 +150,81 @@ export function OnboardingCarousel() {
     };
   }, []);
 
+  const handleSelectSlide = useCallback((nextIndex: number) => {
+    heldUntil.current = Date.now() + RESUME_AFTER_INPUT_MS;
+    setShift(null);
+    setIndex(nextIndex);
+  }, []);
+
   const progress = useMemo(
     () => ({ position: index + (shift ?? 0), animated: shift === null }),
     [index, shift],
   );
+
+  const onHero = index === 2;
 
   return (
     <div
       ref={attach}
       className="mx-auto flex h-dvh max-w-app snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
-      {/* Pinned over the track. The negative margin means it takes none of the
-          scroller's width, and because it is still a child of the scroller a
-          touch anywhere on it — the CTAs included — drags the carousel. The
-          base colour is what a mid-dissolve blends against, never the page. */}
       <div className="sticky left-0 z-10 -mr-[100%] h-dvh w-full shrink-0 overflow-hidden bg-jumpa-primary-600">
         <CarouselProgressContext.Provider value={progress}>
           <ChatSlide index={0} />
           <CoinsSlide index={1} />
           <HeroSlide index={2} />
+
+          {/* Single pinned footer layer — zero ghosting of dots or CTAs across transitions */}
+          <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center overflow-hidden">
+            <div
+              className={cn(
+                "relative flex shrink-0 origin-top flex-col self-start",
+                "[--board:calc(852px-62px*var(--squeeze,0))] h-[var(--board)]",
+                "[--chrome-top:calc(54px+11px*var(--squeeze,0))]",
+                "[--slack:calc(var(--vh,100dvh)-var(--board)*var(--fit,1))]",
+                "[--lift:calc(max(0px,var(--slack))/2+max(calc(-1*var(--chrome-top)*var(--fit,1)),min(0px,var(--slack))))]",
+                "[scale:var(--fit,1)] [translate:0_var(--lift)] [width:calc(100%/var(--fit,1))]",
+              )}
+            >
+              <div className="relative mx-auto flex w-full max-w-[393px] flex-1 flex-col justify-end">
+                <div className="pointer-events-auto mt-[calc(-14px*var(--squeeze,0))] px-[33px] pb-[calc(31px+env(safe-area-inset-bottom))]">
+                  <PaginationDots
+                    onSelect={handleSelectSlide}
+                    className="mb-[calc(15px-10px*var(--squeeze,0))]"
+                  />
+                  <div className="flex flex-col gap-2.5">
+                    <Link
+                      prefetch
+                      href={CREATE_WALLET_HREF}
+                      className={cn(
+                        "tap flex h-[52px] w-full items-center justify-center rounded-pill px-4 text-base leading-4 font-semibold transition-colors duration-300 active:scale-[0.98]",
+                        onHero
+                          ? "bg-jumpa-primary-600 text-jumpa-white"
+                          : "bg-jumpa-white text-jumpa-primary-600",
+                      )}
+                    >
+                      Create account
+                    </Link>
+                    <Link
+                      prefetch
+                      href={IMPORT_WALLET_HREF}
+                      className={cn(
+                        "tap flex h-[52px] w-full items-center justify-center rounded-pill border px-4 text-base leading-4 font-medium text-jumpa-white backdrop-blur-sm transition-colors duration-300 active:scale-[0.98]",
+                        onHero
+                          ? "border-white/30 bg-black/25"
+                          : "border-white/27 bg-white/17",
+                      )}
+                    >
+                      I already have an account
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </CarouselProgressContext.Provider>
       </div>
 
-      {/* Empty snap targets: all the scroller ever moves. */}
       {TRACK.map((slot) => (
         <div
           key={slot}

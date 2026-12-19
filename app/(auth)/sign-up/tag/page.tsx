@@ -23,9 +23,8 @@ export default async function JumpaTagPage() {
       className="[--auth-pb:52px]"
     >
       <div className="flex flex-1 flex-col gap-6">
-        <AuthHeading title="Pick your Jumpa Tag" className="max-w-84">
-          Your tag is your unique identity on Jumpa. People can use it to find
-          and pay you.
+        <AuthHeading title="Pick your Jumpa tag">
+          Your unique handle so friends can find and pay you instantly
         </AuthHeading>
 
         <JumpaTagForm nextHref={SIGN_UP_FLOW.pin} />

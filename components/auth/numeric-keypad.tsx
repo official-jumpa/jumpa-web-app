@@ -6,27 +6,28 @@ import { triggerHaptic } from "@/lib/haptics";
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "del"];
 
 const KEY_CLASS =
-  "tap flex items-center justify-center border border-jumpa-neutral-100 bg-jumpa-neutral-50 " +
-  "font-numeric text-jumpa-black active:scale-95 active:bg-jumpa-neutral-100 " +
-  "disabled:opacity-40";
+  "tap flex cursor-pointer items-center justify-center border border-[#efefef] bg-[#fafafa] " +
+  "font-numeric font-medium text-jumpa-neutral-900 shadow-[0_1px_1px_rgba(23,12,46,0.03)] " +
+  "outline-none focus-visible:ring-2 focus-visible:ring-jumpa-primary-600/30 " +
+  "active:scale-95 active:bg-[#f0edf7] disabled:opacity-40";
 
 /** `sm` is the same pad drawn smaller, for a screen that also carries a CTA under it. */
 const SIZE = {
   md: {
-    grid: "h-69.5 gap-x-3 gap-y-2.5",
-    key: "rounded-key text-4xl leading-9",
-    del: "h-6.5 w-10.25",
+    grid: "gap-2.5",
+    key: "h-[58px] rounded-2xl text-[26px] leading-none",
+    del: "h-5.5 w-8",
   },
   sm: {
-    grid: "h-60 gap-x-2.5 gap-y-2.25",
-    key: "rounded-row text-[31px] leading-8",
-    del: "h-5.5 w-9",
+    grid: "gap-2",
+    key: "h-[52px] rounded-xl text-[24px] leading-none",
+    del: "h-5 w-7.5",
   },
 } as const;
 
-/** Frame the auth screens put around the pad. Sits 8px wider than the gutter. */
+/** Frame the auth screens put around the pad. */
 export const KEYPAD_PANEL =
-  "-mx-2 rounded-sheet border border-jumpa-black/4 bg-jumpa-white px-5.75 py-7.5";
+  "-mx-1.5 rounded-[28px] border border-black/[0.05] bg-jumpa-white px-4 py-4 shadow-[0_-2px_16px_rgba(23,12,46,0.03)]";
 
 /** On-screen number pad. Panel chrome stays outside; the chat sheet is its own panel. */
 export function NumericKeypad({

@@ -26,20 +26,42 @@ export function CountrySheet({
 
   return (
     <SheetPortal look="picker" onClose={onClose}>
-      <h2 className="text-lg leading-5.75 font-medium text-jumpa-black">
+      <h2 className="text-lg leading-6 font-semibold tracking-[-0.015em] text-jumpa-neutral-900">
         Select your country
       </h2>
 
-      <input
-        type="text"
-        enterKeyHint="search"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        aria-label="Search country"
-        placeholder="Search country"
-        autoComplete="off"
-        className="mt-3 h-12 w-full rounded-pill bg-jumpa-primary-50 px-5 text-sm font-medium text-jumpa-black outline-none placeholder:text-jumpa-black/40"
-      />
+      <div className="mt-3 flex h-11.5 w-full items-center gap-2.5 rounded-pill border border-[#ebe4f7] bg-[#faf8ff] px-4 focus-within:border-jumpa-primary-600 focus-within:bg-jumpa-white">
+        <svg
+          viewBox="0 0 20 20"
+          fill="none"
+          aria-hidden="true"
+          className="size-4 shrink-0 text-jumpa-grey-500"
+        >
+          <circle
+            cx="9"
+            cy="9"
+            r="5.75"
+            stroke="currentColor"
+            strokeWidth="1.6"
+          />
+          <path
+            d="M13.5 13.5L17 17"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+          />
+        </svg>
+        <input
+          type="text"
+          enterKeyHint="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          aria-label="Search country"
+          placeholder="Search country or code"
+          autoComplete="off"
+          className="min-w-0 flex-1 bg-transparent text-sm font-medium text-jumpa-neutral-900 outline-none placeholder:font-normal placeholder:text-jumpa-neutral-400"
+        />
+      </div>
 
       {/* Fixed height so the sheet does not jump while filtering. A drag inside a
           scrolled list scrolls it instead of pulling the sheet down. */}
@@ -47,7 +69,7 @@ export function CountrySheet({
         onPointerDown={(event) => {
           if (event.currentTarget.scrollTop > 0) event.stopPropagation();
         }}
-        className="mt-3 flex h-[min(20rem,50dvh)] flex-col gap-2.5 overflow-y-auto overscroll-contain"
+        className="mt-3 flex h-[min(20rem,50dvh)] flex-col gap-1.5 overflow-y-auto overscroll-contain"
       >
         {matches.map((country) => {
           const picked = country.code === value;
@@ -62,27 +84,37 @@ export function CountrySheet({
                 }}
                 aria-pressed={picked}
                 className={cn(
-                  "tap flex h-14 w-full items-center gap-3 rounded-pill px-5 text-left text-sm font-medium text-jumpa-black",
-                  tinted ? "bg-jumpa-primary-50" : "active:bg-jumpa-neutral-50",
-                  picked && "inset-ring-[1.5px] inset-ring-jumpa-primary-950",
+                  "tap flex h-13 w-full cursor-pointer items-center gap-3 rounded-2xl px-4 text-left text-sm font-medium text-jumpa-neutral-900 transition-colors",
+                  picked
+                    ? "bg-[#f5efff] inset-ring-[1.5px] inset-ring-jumpa-primary-600"
+                    : tinted
+                      ? "bg-[#faf8ff] hover:bg-[#f5efff]"
+                      : "hover:bg-jumpa-neutral-50 active:bg-jumpa-neutral-50",
                 )}
               >
-                <CountryFlag code={country.code} className="size-7" />
+                <CountryFlag code={country.code} className="size-6 shrink-0" />
                 <span className="min-w-0 flex-1 truncate">{country.name}</span>
-                <span className={tinted ? "text-jumpa-primary-950" : undefined}>
+                <span
+                  className={cn(
+                    "tabular-nums text-[13px]",
+                    picked
+                      ? "font-semibold text-jumpa-primary-600"
+                      : "text-jumpa-grey-500",
+                  )}
+                >
                   {country.dialCode}
                 </span>
                 {picked ? (
-                  <CheckSmIcon className="h-2.75 w-3.5 shrink-0 text-jumpa-primary-950" />
+                  <CheckSmIcon className="h-2.75 w-3.5 shrink-0 text-jumpa-primary-600" />
                 ) : null}
               </button>
             </li>
           );
         })}
         {matches.length === 0 ? (
-          <li className="px-5 pt-6 text-center text-sm text-jumpa-neutral-500">
-            No country matches “{query.trim()}”.
-            {emptyHint ? ` ${emptyHint}` : null}
+          <li className="px-5 pt-6 text-center text-sm text-jumpa-grey-500">
+            No country matches “{query.trim()}”
+            {emptyHint ? ` — ${emptyHint}` : null}
           </li>
         ) : null}
       </ul>

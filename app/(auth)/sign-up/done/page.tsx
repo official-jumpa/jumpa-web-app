@@ -19,21 +19,20 @@ export default async function SignUpDonePage() {
   return (
     <AuthScreen
       header={<AuthHeader backHref="/sign-up/pin/confirm" />}
-      className="[--auth-pb:67px]"
+      className="[--auth-pb:40px]"
       footer={
         <Button
           href="/home"
           replace
           variant="gradient"
-          size="lg"
-          className="mt-8 cursor-pointer"
+          className="mt-8 h-12.5 cursor-pointer text-[15px]"
         >
-          Go to Home
+          Go to home
         </Button>
       }
     >
       <AutoRedirectToHome delayMs={5000} />
-      <div className="flex flex-1 flex-col items-center">
+      <div className="flex flex-1 flex-col items-center justify-center pb-6">
         {/* The export carries 85px of transparent glow below the badge. */}
         <Image
           src="/images/auth/verified-badge.svg"
@@ -41,15 +40,16 @@ export default async function SignUpDonePage() {
           width={219}
           height={276}
           priority
-          className="mt-6 -mb-21.25"
+          className="-mb-21.25"
         />
 
-        <div className="flex flex-col items-center gap-6 text-center">
-          <h1 className="text-[28px] leading-8.5 font-semibold text-jumpa-black">
-            You're All Set
+        <div className="flex flex-col items-center gap-2.5 text-center">
+          <h1 className="text-[26px] leading-8 font-bold tracking-[-0.025em] text-jumpa-neutral-900">
+            You’re all set
           </h1>
-          <p className="max-w-73.5 text-sm leading-4.5 text-jumpa-neutral-800">
-            Your account has been securely verified. You're ready to manage your portfolio and explore the market
+          <p className="max-w-[290px] text-sm leading-5 text-jumpa-grey-500">
+            Your Jumpa account is ready. Send, swap, and manage your money
+            across borders in one chat
           </p>
         </div>
       </div>

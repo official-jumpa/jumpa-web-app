@@ -35,9 +35,9 @@ export const PHONE_COUNTRIES: readonly PhoneCountry[] = [
   },
   { code: "AR", name: "Argentina", dialCode: "+54", maxDigits: 11 },
   { code: "BR", name: "Brazil", dialCode: "+55", maxDigits: 11 },
+  { code: "CM", name: "Cameroon", dialCode: "+237", maxDigits: 9 },
   { code: "CN", name: "China", dialCode: "+86", maxDigits: 11 },
   { code: "CO", name: "Colombia", dialCode: "+57", maxDigits: 10 },
-  { code: "CM", name: "Cameroon", dialCode: "+237", maxDigits: 9 },
   {
     code: "CI",
     name: "Côte d’Ivoire",
@@ -122,8 +122,16 @@ export function toE164(input: string, country: PhoneCountry) {
 
 /** "+2348012345678" → "+234 801 234 5678". Codes that are not listed print as stored. */
 export function formatPhone(phone: string) {
-  const split = splitDialCode(phone);
-  if (!split) return phone;
+  const value =
+    typeof phone === "string"
+      ? phone
+      : typeof phone === "number"
+        ? String(phone)
+        : "";
+  if (!value) return "";
+
+  const split = splitDialCode(value);
+  if (!split) return value;
 
   const { country, local } = split;
   const groups = country.example?.split(" ").map((group) => group.length) ?? [];

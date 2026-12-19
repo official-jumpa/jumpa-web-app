@@ -21,14 +21,11 @@ export default async function SetLoginPasswordPage() {
       header={<AuthHeader backHref={SIGN_UP_FLOW.verifyPhone} />}
       className="[--auth-pb:11px]"
     >
-      <AuthHeading title="Set Login Password" className="max-w-84">
-        Please enter a 6-digit password. Avoid using simple ones like 123456.
+      <AuthHeading title="Set login password">
+        Create a 6-digit password. Avoid simple ones like 123456
       </AuthHeading>
 
-      <LoginPasswordForm
-        label="Enter your login password"
-        nextHref={SIGN_UP_FLOW.confirmPassword}
-      />
+      <LoginPasswordForm nextHref={SIGN_UP_FLOW.confirmPassword} />
     </AuthScreen>
   );
 }

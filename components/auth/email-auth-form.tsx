@@ -1,9 +1,8 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { FieldError } from "@/components/ui/field-error";
 import { MailIcon } from "@/components/ui/icons/mail";
 import { UsersIcon } from "@/components/ui/icons/users";
 import { LockIcon } from "@/components/ui/icons/lock";
@@ -33,6 +32,7 @@ export function EmailAuthForm({
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const emailInputRef = useRef<HTMLInputElement>(null);
 
   const [email, setEmail] = useState("");
   const [referralCode, setReferralCode] = useState("");
@@ -80,18 +80,26 @@ export function EmailAuthForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = email.trim();
+    if (!trimmed) {
+      setError("Enter your email address");
+      emailInputRef.current?.focus();
+      return;
+    }
     if (!isValidEmail(trimmed)) {
-      setError("Please enter a valid email address");
+      setError("Enter a valid email address");
+      emailInputRef.current?.focus();
       return;
     }
 
     if (hasPlusAlias(trimmed)) {
       setError("Email aliases are not allowed");
+      emailInputRef.current?.focus();
       return;
     }
 
     if (isEmailBlacklisted(trimmed)) {
       setError("This account has been suspended");
+      emailInputRef.current?.focus();
       return;
     }
 
@@ -120,7 +128,12 @@ export function EmailAuthForm({
 
       if (res.error) {
         console.error("[EmailAuthForm] Error sending OTP:", res.error);
-        setError(res.error.message || "Failed to send verification code");
+        setError(
+          (res.error.message || "Failed to send verification code").replace(
+            /\.+$/,
+            "",
+          ),
+        );
         setLoading(false);
         return;
       }
@@ -130,47 +143,99 @@ export function EmailAuthForm({
     } catch (err) {
       console.error("[EmailAuthForm] OTP dispatch failed:", err);
       const msg = err instanceof Error ? err.message : "Failed to send code";
-      setError(msg);
+      setError(msg.replace(/\.+$/, ""));
       setLoading(false);
     }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="flex w-full flex-col gap-6">
+    <form
+      onSubmit={handleSubmit}
+      noValidate
+      className="flex w-full flex-col gap-5"
+    >
       <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1.5">
           <TextField
-            label="Enter your Email"
+            inputRef={emailInputRef}
+            label="Email address"
             type="email"
             name="email"
+            inputMode="email"
             autoComplete="email"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             placeholder="you@example.com"
             value={email}
+            error={Boolean(error)}
             onChange={(e) => {
               setEmail(e.target.value);
               if (error) setError(null);
             }}
             icon={<MailIcon />}
+            trailing={
+              email ? (
+                <button
+                  type="button"
+                  aria-label="Clear email"
+                  onClick={() => {
+                    setEmail("");
+                    if (error) setError(null);
+                    emailInputRef.current?.focus();
+                  }}
+                  className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full bg-jumpa-neutral-200/80 text-jumpa-neutral-600 transition-colors hover:bg-jumpa-neutral-200"
+                >
+                  <svg viewBox="0 0 12 12" fill="none" className="size-3">
+                    <path
+                      d="M3 3L9 9M9 3L3 9"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </button>
+              ) : null
+            }
           />
-          <FieldError>{error ?? undefined}</FieldError>
+          {error ? (
+            <p
+              role="alert"
+              className="pl-1 text-xs leading-4 font-medium text-jumpa-danger"
+            >
+              {error}
+            </p>
+          ) : null}
         </div>
 
         {showReferralField && (
           <TextField
             label={
-              isFromUrl
-                ? "Referral Code"
-                : "Referral Code (Optional)"
+              isFromUrl ? (
+                "Referral code"
+              ) : (
+                <>
+                  Referral code{" "}
+                  <span className="font-normal text-jumpa-neutral-400">
+                    (optional)
+                  </span>
+                </>
+              )
             }
             type="text"
             name="referralCode"
             autoComplete="off"
+            autoCapitalize="characters"
+            autoCorrect="off"
+            spellCheck={false}
             placeholder="e.g. R7K9WZ"
             value={referralCode}
             readOnly={isFromUrl}
             onChange={(e) => {
               if (!isFromUrl) {
-                setReferralCode(e.target.value.toUpperCase());
+                setReferralCode(
+                  e.target.value.replace(/\s+/g, "").toUpperCase(),
+                );
               }
             }}
             icon={<UsersIcon />}
@@ -193,9 +258,8 @@ export function EmailAuthForm({
       <Button
         type="submit"
         variant="gradient"
-        size="lg"
         disabled={loading}
-        className="disabled:opacity-50 cursor-pointer"
+        className="h-12.5 cursor-pointer text-[15px] disabled:opacity-50"
       >
         {loading ? "Sending code..." : "Continue"}
       </Button>

@@ -143,7 +143,13 @@ export function ProfileView({
   const referralCode = (user?.referralCode || "JUMPA").toUpperCase();
   const country = getCanonicalCountryName(user?.country);
   const flagCode = getCountryFlagCode(country);
-  const phoneNumber = user?.phoneNumber ? formatPhone(user.phoneNumber) : null;
+  const rawPhoneNumber =
+    typeof user?.phoneNumber === "string"
+      ? user.phoneNumber.trim()
+      : typeof user?.phoneNumber === "number"
+        ? String(user.phoneNumber)
+        : "";
+  const phoneNumber = rawPhoneNumber ? formatPhone(rawPhoneNumber) : null;
 
   const handleSaveNickname = async (nextNickname: string) => {
     await updateProfile({ nickname: nextNickname });

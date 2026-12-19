@@ -22,15 +22,11 @@ export default async function ConfirmLoginPasswordPage() {
       header={<AuthHeader backHref={SIGN_UP_FLOW.password} />}
       className="[--auth-pb:11px]"
     >
-      <AuthHeading title="Confirm Login Password" className="max-w-84">
-        Please enter a 6-digit password. Avoid using simple ones like 123456.
+      <AuthHeading title="Confirm login password">
+        Re-enter your 6-digit password to confirm
       </AuthHeading>
 
-      <LoginPasswordForm
-        label="Re-Enter your login password"
-        nextHref={SIGN_UP_FLOW.pin}
-        confirm
-      />
+      <LoginPasswordForm nextHref={SIGN_UP_FLOW.pin} confirm />
     </AuthScreen>
   );
 }

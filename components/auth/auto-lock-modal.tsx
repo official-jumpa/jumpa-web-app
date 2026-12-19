@@ -109,35 +109,35 @@ export function AutoLockModal({ onUnlock }: AutoLockModalProps) {
       role="dialog"
       aria-modal="true"
       aria-label="Screen Lock"
-      className="fixed inset-0 z-[9999] flex flex-col justify-between bg-white px-5 pt-[calc(env(safe-area-inset-top)+28px)] pb-[calc(env(safe-area-inset-bottom)+20px)] animate-in fade-in duration-200"
+      className="fixed inset-0 z-[9999] flex justify-center bg-jumpa-white animate-in fade-in duration-200"
     >
-      {/* Top Header */}
-      <div className="flex flex-col items-center">
-        <div className="mb-6 flex items-center justify-center">
-          <Image
-            src="/logo/wordmark/purple.png"
-            alt="Jumpa"
-            width={110}
-            height={24}
-            priority
-            style={{ width: "auto", height: "auto" }}
-            className="h-6 w-auto"
-          />
+      <div className="flex h-full w-full max-w-app flex-col justify-between px-5.5 pt-[calc(env(safe-area-inset-top)+28px)] pb-[calc(env(safe-area-inset-bottom)+24px)]">
+        {/* Top Header */}
+        <div className="flex flex-col items-center">
+          <div className="mb-6 flex items-center justify-center">
+            <Image
+              src="/logo/wordmark/purple.png"
+              alt="Jumpa"
+              width={106}
+              height={22}
+              priority
+              style={{ width: "auto", height: "auto" }}
+              className="h-5.5 w-auto"
+            />
+          </div>
+
+          <div className="text-center">
+            <h2 className="text-[22px] leading-7 font-bold tracking-[-0.02em] text-jumpa-neutral-900">
+              Welcome back, {displayName}
+            </h2>
+            <p className="mt-1.5 text-sm leading-5 text-jumpa-grey-500">
+              Enter your 6-digit login password to unlock
+            </p>
+          </div>
         </div>
 
-        <div className="text-center">
-          <h2 className="text-xl font-bold tracking-tight text-jumpa-black">
-            Welcome back, {displayName}
-          </h2>
-          <p className="mt-1.5 text-xs text-jumpa-neutral-500">
-            Enter your 6-digit login password to unlock your wallet
-          </p>
-        </div>
-      </div>
-
-      {/* Middle Code Box & Status */}
-      <div className="flex flex-col items-center gap-4 my-auto">
-        <div className="w-full max-w-xs">
+        {/* Middle Code Box & Status */}
+        <div className="my-auto flex w-full flex-col gap-4">
           <PinDisplay
             length={PASSWORD_LENGTH}
             value={code.value}
@@ -145,38 +145,35 @@ export function AutoLockModal({ onUnlock }: AutoLockModalProps) {
             autoFocus
             onValueChange={handleSet}
           />
+
+          {error ? (
+            <p role="alert" className="text-center text-xs font-medium text-jumpa-danger">
+              {error.replace(/\.+$/, "")}
+            </p>
+          ) : submitting ? (
+            <p className="animate-pulse text-center text-xs text-jumpa-grey-500">
+              Unlocking...
+            </p>
+          ) : null}
+
+          <div className="flex w-full items-center justify-between px-1 pt-1">
+            <Link
+              href="/forgot-password"
+              className="cursor-pointer text-[13px] font-semibold text-jumpa-primary-600 transition-colors hover:text-jumpa-primary-700"
+            >
+              Forgot password?
+            </Link>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="cursor-pointer text-[13px] font-medium text-jumpa-grey-500 transition-colors hover:text-jumpa-danger"
+            >
+              Sign out
+            </button>
+          </div>
         </div>
 
-        {error ? (
-          <p className="text-center text-xs font-semibold text-jumpa-danger animate-in shake">
-            {error}
-          </p>
-        ) : submitting ? (
-          <p className="animate-pulse text-center text-xs text-jumpa-neutral-500">
-            Unlocking wallet...
-          </p>
-        ) : null}
-
-        <div className="flex items-center justify-center gap-3 mt-2">
-          <Link
-            href="/forgot-password"
-            className="cursor-pointer text-xs font-semibold text-jumpa-primary-600 hover:text-jumpa-primary-700 transition-colors"
-          >
-            Forgot password?
-          </Link>
-          <span className="text-xs text-jumpa-neutral-300">•</span>
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="cursor-pointer text-xs font-semibold text-jumpa-neutral-400 hover:text-jumpa-danger transition-colors"
-          >
-            Sign out
-          </button>
-        </div>
-      </div>
-
-      {/* Bottom Numeric Keypad */}
-      <div className="w-full max-w-sm mx-auto">
+        {/* Bottom Numeric Keypad */}
         <NumericKeypad
           onDigit={handleDigit}
           onBackspace={handleBackspace}

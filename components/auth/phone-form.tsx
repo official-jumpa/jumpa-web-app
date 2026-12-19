@@ -102,7 +102,7 @@ export function PhoneForm({ nextHref }: { nextHref: string }) {
     if (submitting || skipping) return;
 
     if (!phone.trim()) {
-      setError("Please enter your phone number");
+      setError("Enter your phone number");
       return;
     }
 
@@ -113,8 +113,8 @@ export function PhoneForm({ nextHref }: { nextHref: string }) {
       if (!canonicalPhone) {
         setError(
           ownCode
-            ? "Please enter a valid international phone number"
-            : `Please enter a valid phone number for ${country.name}`,
+            ? "Enter a valid international phone number"
+            : `Enter a valid phone number for ${country.name}`,
         );
         return;
       }
@@ -125,7 +125,7 @@ export function PhoneForm({ nextHref }: { nextHref: string }) {
 
     if (!canonicalPhone || !isValidNigerianPhone(canonicalPhone)) {
       setError(
-        `Please enter a valid Nigerian mobile number, like ${country.example}`,
+        `Enter a valid Nigerian mobile number, like ${country.example}`,
       );
       return;
     }
@@ -181,12 +181,13 @@ export function PhoneForm({ nextHref }: { nextHref: string }) {
   const saving = submitting && isInternational;
 
   return (
-    <form onSubmit={handleSubmit} className="flex w-full flex-col gap-12.75">
+    <form onSubmit={handleSubmit} noValidate className="flex w-full flex-col gap-6">
       <div className="flex flex-col gap-2">
         <PhoneNumberField
           country={country}
           value={phone}
           disabled={submitting || skipping}
+          error={Boolean(error)}
           onCountryChange={(next) => {
             setPicked(next);
             setError(null);
@@ -196,7 +197,11 @@ export function PhoneForm({ nextHref }: { nextHref: string }) {
             setError(null);
           }}
         />
-        <FieldError>{error ?? undefined}</FieldError>
+        {error ? (
+          <p role="alert" className="pl-1 text-xs leading-4 font-medium text-jumpa-danger">
+            {error.replace(/\.+$/, "")}
+          </p>
+        ) : null}
 
         {isInternational && !error ? (
           <InfoNote tone="brand" className="mt-1">
@@ -206,19 +211,19 @@ export function PhoneForm({ nextHref }: { nextHref: string }) {
         ) : null}
       </div>
 
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4">
         <Button
           type="submit"
           variant="gradient"
-          size="lg"
           disabled={submitting || skipping}
+          className="h-12.5 cursor-pointer text-[15px] disabled:opacity-50"
         >
           {submitting
             ? saving
               ? "Saving..."
               : "Sending code..."
             : isInternational
-              ? "Save & Continue"
+              ? "Save & continue"
               : "Continue"}
         </Button>
 
@@ -226,7 +231,7 @@ export function PhoneForm({ nextHref }: { nextHref: string }) {
           type="button"
           onClick={() => handleSkip()}
           disabled={submitting || skipping}
-          className="tap self-center text-base font-medium text-jumpa-primary-950 disabled:opacity-50"
+          className="tap cursor-pointer self-center py-1 text-sm font-medium text-jumpa-grey-500 transition-colors hover:text-jumpa-neutral-900 disabled:opacity-50"
         >
           {skipping && !saving ? "Skipping..." : "Skip for now"}
         </button>

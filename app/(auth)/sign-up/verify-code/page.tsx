@@ -23,7 +23,7 @@ export default async function VerifyCodePage() {
       className="[--auth-pb:11px]"
     >
       <AuthHeading title="Enter verification code">
-        We've sent a 6-digit code to your email. Enter it below to continue.
+        We sent a 6-digit code to your email. Enter it below to continue
       </AuthHeading>
 
       <VerifyCodeForm nextHref={SIGN_UP_FLOW.phone} />

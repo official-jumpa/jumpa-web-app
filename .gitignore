@@ -44,3 +44,6 @@ yarn-error.log*
 next-env.d.ts
 
 scripts/
+
+# App Demos
+app/demo/

@@ -3,9 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { FieldError } from "@/components/ui/field-error";
 import { SheetPortal } from "@/components/ui/sheet-portal";
-import { TextField } from "@/components/ui/text-field";
+import { FIELD_LABEL, FIELD_PILL } from "@/components/ui/text-field";
+import { cn } from "@/lib/cn";
 import {
   checkTagAvailability,
   isValidTag,
@@ -24,7 +24,7 @@ function fullTag(handle: string) {
   return `${handle}@jumpa`;
 }
 
-/** One free handle. The tick is part of the string, as the design draws it. */
+/** One free handle. Green confirmation pill when current handle is free; tappable pill for alternatives. */
 function AvailabilityChip({
   handle,
   onPick,
@@ -32,12 +32,11 @@ function AvailabilityChip({
   handle: string;
   onPick?: () => void;
 }) {
-  const label = `✓ @${handle} is available`;
-
   if (!onPick) {
     return (
-      <span className="rounded-pill bg-jumpa-neutral-50 p-2.5 text-[10px] leading-3 font-medium text-jumpa-black">
-        {label}
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#bbf7d0] bg-[#ecfdf5] px-3 py-1.5 text-xs leading-4 font-medium text-[#15803d]">
+        <span aria-hidden="true">✓</span>
+        <span>@{handle} is available</span>
       </span>
     );
   }
@@ -46,9 +45,10 @@ function AvailabilityChip({
     <button
       type="button"
       onClick={onPick}
-      className="tap rounded-pill bg-jumpa-neutral-50 p-2.5 text-[10px] leading-3 font-medium text-jumpa-black active:scale-95"
+      className="tap inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#ebe4f7] bg-[#faf8ff] px-3 py-1.5 text-xs leading-4 font-medium text-jumpa-neutral-900 transition-colors hover:bg-[#f2ebff] active:scale-95"
     >
-      {label}
+      <span className="text-jumpa-primary-600">@</span>
+      <span>{handle}</span>
     </button>
   );
 }
@@ -104,11 +104,11 @@ export function JumpaTagForm({
     event.preventDefault();
 
     if (!ready) {
-      setError(`Your tag needs at least ${TAG_MIN_LENGTH} characters`);
+      setError(`Use at least ${TAG_MIN_LENGTH} letters, numbers, or underscores`);
       return;
     }
     if (availability && !availability.available) {
-      setError("That tag is taken. Try one of the suggestions below.");
+      setError("That tag is taken. Pick one of the suggestions below");
       return;
     }
 
@@ -126,7 +126,12 @@ export function JumpaTagForm({
       try {
         await claim(handle);
       } catch (e) {
-        setClaimError((e as Error).message || "Failed to claim tag. Please try again.");
+        setClaimError(
+          ((e as Error).message || "Failed to claim tag. Try again").replace(
+            /\.+$/,
+            "",
+          ),
+        );
         setClaiming(false);
         return;
       }
@@ -144,7 +149,9 @@ export function JumpaTagForm({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setClaimError(data.error || "Failed to claim tag. Please try again.");
+        setClaimError(
+          (data.error || "Failed to claim tag. Try again").replace(/\.+$/, ""),
+        );
         setClaiming(false);
         return;
       }
@@ -161,7 +168,7 @@ export function JumpaTagForm({
         router.push(destination);
       }
     } catch {
-      setClaimError("Network error. Please try again.");
+      setClaimError("Network error. Try again");
       setClaiming(false);
     }
   };
@@ -175,45 +182,80 @@ export function JumpaTagForm({
 
   return (
     <>
-      <form onSubmit={handleSubmit} className="flex flex-1 flex-col gap-6">
-        <div className="flex flex-col gap-2">
-          <TextField
-            label="Enter Jumpa Tag"
-            name="jumpaTag"
-            autoComplete="username"
-            autoCapitalize="none"
-            spellCheck={false}
-            placeholder="@jumpatag"
-            value={handle ? `@${handle}` : ""}
-            onChange={(event) => {
-              setHandle(normaliseTag(event.target.value));
-              if (error) setError(null);
-            }}
-          />
-          <FieldError>{error ?? undefined}</FieldError>
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
+        <div className="flex flex-col gap-1.5">
+          <label className="flex flex-col gap-1.5">
+            <span className={FIELD_LABEL}>Jumpa tag</span>
+            <span
+              className={cn(
+                FIELD_PILL,
+                "h-12.5",
+                error &&
+                  "border-jumpa-danger bg-jumpa-white focus-within:border-jumpa-danger focus-within:shadow-[0_0_0_3px_rgba(220,38,38,0.10)]",
+              )}
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "shrink-0 text-[15px] font-semibold",
+                  error ? "text-jumpa-danger" : "text-jumpa-primary-600",
+                )}
+              >
+                @
+              </span>
+              <input
+                type="text"
+                name="jumpaTag"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="yourname"
+                value={handle}
+                aria-invalid={Boolean(error) || undefined}
+                onChange={(event) => {
+                  setHandle(normaliseTag(event.target.value));
+                  if (error) setError(null);
+                }}
+                className="min-w-0 flex-1 bg-transparent text-[15px] leading-5 font-medium text-jumpa-neutral-900 outline-none placeholder:font-normal placeholder:text-jumpa-neutral-400"
+              />
+              {handle ? (
+                <span className="shrink-0 text-xs font-medium text-jumpa-neutral-400">
+                  @jumpa
+                </span>
+              ) : null}
+            </span>
+          </label>
+
+          {error ? (
+            <p role="alert" className="pl-1 text-xs leading-4 font-medium text-jumpa-danger">
+              {error}
+            </p>
+          ) : !chips.length ? (
+            <p className="pl-1 text-xs leading-4 text-jumpa-grey-500">
+              Use 3–20 letters, numbers, or underscores
+            </p>
+          ) : null}
         </div>
 
         {chips.length ? (
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-wrap gap-2">
-              {chips.map((option) => (
-                <AvailabilityChip
-                  key={option}
-                  handle={option}
-                  onPick={
-                    option === handle ? undefined : () => setHandle(option)
-                  }
-                />
-              ))}
-            </div>
+          <div className="flex flex-wrap gap-2">
+            {chips.map((option) => (
+              <AvailabilityChip
+                key={option}
+                handle={option}
+                onPick={
+                  option === handle ? undefined : () => setHandle(option)
+                }
+              />
+            ))}
           </div>
         ) : null}
 
         <Button
           type="submit"
           variant="gradient"
-          size="lg"
-          className="mt-auto"
+          className="h-12.5 cursor-pointer text-[15px]"
         >
           Continue
         </Button>
@@ -221,30 +263,45 @@ export function JumpaTagForm({
 
       {confirming ? (
         <SheetPortal onClose={() => !claiming && setConfirming(false)}>
-          <div className="flex flex-col items-center gap-4">
-            <h2 className="text-base leading-4.5 font-semibold text-jumpa-black">
-              Your Jumpa Tag
-            </h2>
-
-            <p className="w-full rounded-surface border border-jumpa-neutral-60 bg-jumpa-neutral-50 px-6 py-5 text-center text-sm leading-3.5 font-semibold text-jumpa-primary-600">
-              {fullTag(handle)}
-            </p>
+          <div className="flex flex-col items-center gap-5 pt-1">
+            <div className="flex flex-col items-center gap-2 text-center">
+              <h2 className="text-[21px] leading-6.5 font-bold tracking-[-0.02em] text-jumpa-neutral-900">
+                Confirm your Jumpa tag
+              </h2>
+              <p className="max-w-[300px] text-sm leading-5.5 text-jumpa-grey-500">
+                Anyone can use{" "}
+                <span className="inline-flex items-center rounded-full border border-[#e6d8ff] bg-[#f6f0ff] px-2.5 py-0.5 font-semibold text-jumpa-primary-600">
+                  {fullTag(handle)}
+                </span>{" "}
+                to find and send you money
+              </p>
+            </div>
 
             {claimError && (
-              <p className="text-center text-xs text-jumpa-danger">
+              <p role="alert" className="text-center text-xs font-medium text-jumpa-danger">
                 {claimError}
               </p>
             )}
 
-            <Button
-              type="button"
-              onClick={handleConfirm}
-              disabled={claiming}
-              variant="gradient"
-              size="lg"
-            >
-              {claiming ? "Saving Tag..." : "Continue"}
-            </Button>
+            <div className="flex w-full flex-col items-center gap-3">
+              <Button
+                type="button"
+                onClick={handleConfirm}
+                disabled={claiming}
+                variant="gradient"
+                className="h-12.5 w-full cursor-pointer text-[15px] disabled:opacity-50"
+              >
+                {claiming ? "Claiming tag..." : "Claim tag"}
+              </Button>
+              <button
+                type="button"
+                disabled={claiming}
+                onClick={() => setConfirming(false)}
+                className="tap cursor-pointer py-1 text-sm font-medium text-jumpa-grey-500 transition-colors hover:text-jumpa-neutral-900 disabled:opacity-50"
+              >
+                Edit tag
+              </button>
+            </div>
           </div>
         </SheetPortal>
       ) : null}

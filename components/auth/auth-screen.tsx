@@ -19,13 +19,13 @@ export function AuthScreen({
   return (
     <div
       className={cn(
-        "flex min-h-dvh flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+1.5rem)]",
-        "pb-[calc(var(--auth-pb,32px)+env(safe-area-inset-bottom))]",
+        "flex min-h-dvh flex-col px-5.5 pt-[calc(env(safe-area-inset-top)+1rem)]",
+        "pb-[calc(var(--auth-pb,28px)+env(safe-area-inset-bottom))]",
         className,
       )}
     >
       {header}
-      <main className="flex flex-1 flex-col pt-[var(--auth-gap,32px)]">
+      <main className="flex flex-1 flex-col pt-[var(--auth-gap,24px)]">
         {children}
       </main>
       {footer}
@@ -46,17 +46,17 @@ export function AuthHeading({
   children?: ReactNode;
 }) {
   return (
-    <div className={cn("flex flex-col gap-2", className)}>
+    <div className={cn("flex flex-col gap-1.5", className)}>
       <h1
         className={cn(
-          "text-[28px] leading-8 font-semibold text-jumpa-black",
+          "text-[25px] leading-[30px] font-bold tracking-[-0.025em] text-jumpa-neutral-900",
           titleClassName,
         )}
       >
         {title}
       </h1>
       {children ? (
-        <div className="text-sm leading-4 text-jumpa-neutral-800">{children}</div>
+        <div className="text-sm leading-5 text-jumpa-grey-500">{children}</div>
       ) : null}
     </div>
   );

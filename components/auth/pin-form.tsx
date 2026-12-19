@@ -15,7 +15,7 @@ export function PinForm({
   label,
   nextHref,
 }: {
-  label: string;
+  label?: string;
   nextHref: string;
 }) {
   const pin = usePinInput(PIN_LENGTH);
@@ -34,7 +34,7 @@ export function PinForm({
 
   return (
     <>
-      <div className="mt-8 flex flex-1 flex-col gap-8">
+      <div className="mt-7 flex flex-1 flex-col gap-5">
         <PinDisplay
           length={PIN_LENGTH}
           value={pin.value}

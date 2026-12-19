@@ -134,6 +134,9 @@ export function clearSignUpReferral() {
 
 /** Digits only, so a number typed with spaces or dashes stores the same way. */
 export function normalisePhone(input: string) {
+  if (typeof input !== "string") {
+    return typeof input === "number" ? String(input).replace(/[^\d+]/g, "") : "";
+  }
   return input.replace(/[^\d+]/g, "");
 }
 

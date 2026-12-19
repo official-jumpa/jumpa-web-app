@@ -22,18 +22,12 @@ export default async function SignUpPage() {
   return (
     <AuthScreen
       header={<AuthHeader backHref="/onboarding" />}
-      className="[--auth-gap:24px] [--auth-pb:52px]"
+      className="[--auth-gap:22px] [--auth-pb:36px]"
     >
-      <div className="flex flex-col items-center gap-8">
-        <div className="flex w-full flex-col gap-8">
-          <AuthHeading
-            title={
-              <>
-                Create account <span aria-hidden="true">👋</span>
-              </>
-            }
-          >
-            Get started with Jumpa in minutes
+      <div className="flex flex-col items-center gap-6">
+        <div className="flex w-full flex-col gap-6">
+          <AuthHeading title="Create account">
+            We’ll send a verification code to your email
           </AuthHeading>
 
           <div className="flex flex-col gap-4">
@@ -44,12 +38,12 @@ export default async function SignUpPage() {
           </div>
         </div>
 
-        <SocialSignUp />
+        <SocialSignUp label="Or sign up with" />
 
-        <p className="text-xs font-semibold text-jumpa-black">
+        <p className="text-[13px] font-medium text-jumpa-grey-500">
           Have an account?{" "}
-          <Link prefetch href="/sign-in" className="text-jumpa-primary-600">
-            Sign In
+          <Link prefetch href="/sign-in" className="font-semibold text-jumpa-primary-600">
+            Sign in
           </Link>
         </p>
       </div>

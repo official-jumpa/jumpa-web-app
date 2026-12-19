@@ -3,20 +3,16 @@ import { cn } from "@/lib/cn";
 /** The design's two boxes: auth panel and chat sheet. */
 const TONE = {
   panel: {
-    box: "h-25 gap-5 rounded-panel border border-jumpa-primary-100 bg-jumpa-primary-50",
-    slot: "w-7.5",
-    digit: "mb-3.5 text-4xl",
-    rule: "h-0.75",
-    idle: "text-jumpa-primary-950",
-    ink: "",
+    box: "gap-4 rounded-[22px] border border-[#ebe4f7] bg-[#faf8ff] shadow-[0_1px_2px_rgba(23,12,46,0.03)]",
+    slot: "w-8",
+    digit: "mb-3 text-[30px] font-semibold",
+    rule: "h-[2.5px]",
   },
   sheet: {
-    box: "h-20 gap-3 rounded-key border border-jumpa-neutral-275/10",
+    box: "h-20 gap-3 rounded-key border border-jumpa-neutral-275/10 bg-[#faf8ff]",
     slot: "w-8",
-    digit: "mb-2 text-3xl",
+    digit: "mb-2 text-3xl font-semibold",
     rule: "h-1",
-    idle: "text-jumpa-pin-rule",
-    ink: "text-jumpa-black",
   },
 } as const;
 
@@ -31,13 +27,14 @@ export function PinDisplay({
   autoFocus,
   disabled,
   onValueChange,
+  onPasteClick,
 }: {
   length: number;
   value: string;
   /** Optional caption above the box, e.g. "Enter your pin". */
   label?: string;
   tone?: keyof typeof TONE;
-  /** Tints every slot red — a rejected PIN, not a separate screen. */
+  /** Tints digits and underlines red — outer container border stays calm. */
   error?: boolean;
   /** Show the digits instead of masking them — right for a code, not a PIN. */
   reveal?: boolean;
@@ -45,21 +42,62 @@ export function PinDisplay({
   disabled?: boolean;
   /** Enables typing, pasting and OTP autofill through a transparent field. */
   onValueChange?: (next: string) => void;
+  /** Optional top-right Paste pill inside the code container. */
+  onPasteClick?: () => void;
 }) {
   const style = TONE[tone];
+  const hasPaste = Boolean(onPasteClick);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-3">
       {label ? (
-        <p className="text-base leading-5.5 font-medium text-jumpa-black">
+        <p className="text-[13px] leading-4 font-medium text-jumpa-neutral-775">
           {label}
         </p>
       ) : null}
 
       <div
-        className={cn("relative flex items-center justify-center", style.box)}
+        className={cn(
+          "relative flex items-center justify-center",
+          style.box,
+          tone === "panel" && (hasPaste ? "h-[106px] pt-7" : "h-[88px]"),
+        )}
       >
+        {onPasteClick ? (
+          <button
+            type="button"
+            onClick={onPasteClick}
+            disabled={disabled}
+            className="tap absolute top-2.5 right-3 z-20 inline-flex h-6.5 cursor-pointer items-center gap-1 rounded-full bg-[#f1e8ff] px-2.5 text-[11px] font-semibold text-jumpa-primary-600 transition-colors hover:bg-[#e8d9ff] active:scale-95 disabled:opacity-50"
+          >
+            <svg
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+              className="size-3 shrink-0"
+            >
+              <rect
+                x="5"
+                y="4.5"
+                width="7.5"
+                height="9"
+                rx="1.5"
+                stroke="currentColor"
+                strokeWidth="1.4"
+              />
+              <path
+                d="M3.5 10.5V3.5C3.5 2.67157 4.17157 2 5 2H9.5"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
+            </svg>
+            <span>Paste</span>
+          </button>
+        ) : null}
+
         {Array.from({ length }, (_, slot) => {
+          const filled = slot < value.length;
           // Where the next digit lands — the caret slot.
           const active = slot === value.length;
           return (
@@ -69,32 +107,39 @@ export function PinDisplay({
               className={cn(
                 "relative flex h-10 flex-col justify-end",
                 style.slot,
-                error
-                  ? "text-jumpa-danger"
-                  : active
-                    ? "text-jumpa-primary-600"
-                    : style.idle,
               )}
             >
               <span
                 className={cn(
                   "text-center font-numeric leading-[0]",
                   style.digit,
-                  error ? undefined : style.ink,
+                  error
+                    ? "text-jumpa-danger"
+                    : "text-jumpa-neutral-900",
                 )}
               >
-                {slot < value.length ? (reveal ? value[slot] : "*") : ""}
+                {filled ? (reveal ? value[slot] : "*") : ""}
               </span>
 
               {active && !error ? (
                 <span
                   aria-hidden="true"
-                  className="absolute inset-x-0 bottom-2 mx-auto h-6 w-0.5 animate-caret rounded-full bg-current"
+                  className="absolute inset-x-0 bottom-2 mx-auto h-5.5 w-0.5 animate-caret rounded-full bg-jumpa-primary-600"
                 />
               ) : null}
 
               <span
-                className={cn("w-full rounded-full bg-current", style.rule)}
+                className={cn(
+                  "w-full rounded-full transition-colors",
+                  style.rule,
+                  error
+                    ? "bg-jumpa-danger"
+                    : active
+                      ? "bg-jumpa-primary-600"
+                      : filled
+                        ? "bg-jumpa-neutral-900"
+                        : "bg-[#d6cce8]",
+                )}
               />
             </span>
           );
@@ -120,7 +165,7 @@ export function PinDisplay({
             // biome-ignore lint/a11y/noAutofocus: the screen exists to take this entry
             autoFocus={autoFocus}
             aria-label={label ?? (reveal ? "Verification code" : "PIN")}
-            className="absolute inset-0 size-full bg-transparent text-center text-transparent caret-transparent outline-none"
+            className="absolute inset-0 z-10 size-full bg-transparent text-center text-transparent caret-transparent outline-none"
           />
         ) : null}
       </div>

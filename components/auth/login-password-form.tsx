@@ -32,7 +32,7 @@ export function LoginPasswordForm({
   nextHref,
   confirm = false,
 }: {
-  label: string;
+  label?: string;
   nextHref: string;
   confirm?: boolean;
 }) {
@@ -57,7 +57,12 @@ export function LoginPasswordForm({
         const data = await res.json().catch(() => ({}));
         // 409: already set (e.g. from another tab), so this step is done.
         if (!res.ok && res.status !== 409) {
-          setError(data.error || "Failed to set password. Please try again.");
+          setError(
+            (data.error || "Failed to set password. Try again").replace(
+              /\.+$/,
+              "",
+            ),
+          );
           password.clear();
           setSubmitting(false);
           return;
@@ -67,7 +72,7 @@ export function LoginPasswordForm({
         const destination = data.data?.nextRoute || data.nextRoute || nextHref;
         router.push(destination);
       } catch {
-        setError("Network error. Please try again.");
+        setError("Network error. Try again");
         password.clear();
         setSubmitting(false);
       }
@@ -81,14 +86,14 @@ export function LoginPasswordForm({
     if (confirm) {
       const first = readSignUpValue(SIGN_UP_KEYS.password);
       if (first && first !== password.value) {
-        setError("Password does not match. Please try again.");
+        setError("Passwords don’t match. Try again");
         password.clear();
         return;
       }
       handleSavePassword(password.value);
     } else {
       if (isWeak(password.value)) {
-        setError("Avoid sequences and repeated digits. Pick another password.");
+        setError("Avoid repeated or sequential digits");
         password.clear();
         return;
       }
@@ -108,7 +113,7 @@ export function LoginPasswordForm({
 
   return (
     <>
-      <div className="mt-8 flex flex-1 flex-col gap-8">
+      <div className="mt-7 flex flex-1 flex-col gap-4">
         <PinDisplay
           length={PASSWORD_LENGTH}
           value={password.value}
@@ -122,7 +127,9 @@ export function LoginPasswordForm({
         />
 
         {error ? (
-          <p className="text-center text-xs text-jumpa-danger">{error}</p>
+          <p role="alert" className="text-center text-xs font-medium text-jumpa-danger">
+            {error}
+          </p>
         ) : null}
       </div>
 

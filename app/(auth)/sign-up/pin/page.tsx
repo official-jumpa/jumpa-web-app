@@ -23,10 +23,10 @@ export default async function SetPinPage() {
       className="[--auth-pb:11px]"
     >
       <AuthHeading title="Set transaction PIN">
-        4-digit code to authorize payments
+        Choose a 4-digit code to authorize payments
       </AuthHeading>
 
-      <PinForm label="Enter your pin" nextHref={SIGN_UP_FLOW.confirmPin} />
+      <PinForm nextHref={SIGN_UP_FLOW.confirmPin} />
     </AuthScreen>
   );
 }

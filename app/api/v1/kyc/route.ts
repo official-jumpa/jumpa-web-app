@@ -1,13 +1,18 @@
 import { type NextRequest, NextResponse } from "next/server";
 import {
+  checkMinimumKycAge,
   finalizePendingKyc,
   getCachedKycRecord,
   getOrCreateKycRecord,
+  KYC_UNDERAGE_REJECTION_REASON,
   resetKycDraft,
+  saveKycSubmittedDetails,
   setCachedKycRecord,
 } from "@/lib/functions/kycFunctions";
 import { requireAuth } from "@/lib/functions/permissionFunctions";
 import { handleExternalApiError } from "@/lib/utils/api-best-practices";
+import { kycDetailsSchema } from "@/lib/validations/kyc.validation";
+import { formatZodError } from "@/lib/validations/validation-helper";
 
 /**
  * Projects a raw database KYC record into a client-safe DTO.
@@ -19,19 +24,32 @@ function toClientKycDto(record: any, includeDetails = false) {
       isCompleted: false,
       status: null,
       verificationId: null,
+      idType: null,
+      idNumber: null,
       docMediaId: null,
+      docBackMediaId: null,
+      docPhotoUrl: null,
+      docBackPhotoUrl: null,
       selfieMediaId: null,
+      stepsCompleted: {
+        personalDetails: false,
+        document: false,
+        selfie: false,
+        verification: false,
+      },
+      submittedDetails: null,
       rejectionReason: null,
       submittedAt: null,
       resolveAt: null,
       livenessPassed: false,
-      ...(includeDetails ? { idType: null, idNumber: null, details: null } : {}),
+      ...(includeDetails ? { details: null } : {}),
     };
   }
 
   const isCompleted = Boolean(
     record.isCompleted ||
       record.status === "approved" ||
+      record.status === "verified" ||
       record.stage === "completed"
   );
 
@@ -39,8 +57,34 @@ function toClientKycDto(record: any, includeDetails = false) {
     isCompleted,
     status: record.status || null,
     verificationId: record.verificationId || null,
+    idType: record.idType || null,
+    idNumber: record.idNumber || null,
     docMediaId: record.docMediaId || null,
+    docBackMediaId: record.docBackMediaId || null,
+    docPhotoUrl: record.docPhotoUrl || null,
+    docBackPhotoUrl: record.docBackPhotoUrl || null,
     selfieMediaId: record.selfieMediaId || null,
+    stepsCompleted: {
+      personalDetails: Boolean(record.stepsCompleted?.personalDetails),
+      document: Boolean(record.stepsCompleted?.document),
+      selfie: Boolean(record.stepsCompleted?.selfie),
+      verification: Boolean(record.stepsCompleted?.verification),
+    },
+    submittedDetails: record.submittedDetails
+      ? {
+          firstName: record.submittedDetails.firstName || null,
+          lastName: record.submittedDetails.lastName || null,
+          dateOfBirth: record.submittedDetails.dateOfBirth || null,
+          address: record.submittedDetails.address
+            ? {
+                street: record.submittedDetails.address.street || null,
+                city: record.submittedDetails.address.city || null,
+                state: record.submittedDetails.address.state || null,
+                postalCode: record.submittedDetails.address.postalCode || null,
+              }
+            : null,
+        }
+      : null,
     rejectionReason: record.status === "pending" ? null : record.rejectionReason || null,
     submittedAt: record.submittedAt
       ? new Date(record.submittedAt).toISOString()
@@ -53,8 +97,6 @@ function toClientKycDto(record: any, includeDetails = false) {
   };
 
   if (includeDetails) {
-    baseDto.idType = record.idType || null;
-    baseDto.idNumber = record.idNumber || null;
     baseDto.details = record.details
       ? {
           firstName: record.details.firstName || null,
@@ -109,6 +151,74 @@ export async function GET(req: NextRequest) {
       status: 500,
       rawError: error,
       customMessage: "Unable to retrieve identity verification status at this time.",
+    });
+  }
+}
+
+/**
+ * PATCH /api/v1/kyc
+ * Saves Step 1 personal details (name, date of birth, residential address) to KYCSchema.
+ */
+export async function PATCH(req: NextRequest) {
+  try {
+    const auth = await requireAuth({
+      rateLimit: { tier: "medium", action: "kyc_details" },
+    });
+    if (!auth.ok) return auth.response;
+
+    const current = await getOrCreateKycRecord(auth.userId);
+    if (
+      current.isCompleted ||
+      current.status === "approved" ||
+      current.status === "verified" ||
+      current.status === "pending"
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Verification details cannot be edited right now",
+        },
+        { status: 409 },
+      );
+    }
+
+    const body = await req.json().catch(() => ({}));
+    const parsed = kycDetailsSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(formatZodError(parsed.error), { status: 400 });
+    }
+
+    const ageCheck = checkMinimumKycAge(parsed.data.dateOfBirth);
+    if (ageCheck.underAge) {
+      return NextResponse.json(
+        { error: KYC_UNDERAGE_REJECTION_REASON },
+        { status: 400 },
+      );
+    }
+
+    const updated = await saveKycSubmittedDetails(auth.userId, {
+      firstName: parsed.data.firstName,
+      lastName: parsed.data.lastName,
+      dateOfBirth: parsed.data.dateOfBirth,
+      address: {
+        street: parsed.data.street,
+        city: parsed.data.city,
+        state: parsed.data.state,
+        postalCode: parsed.data.postalCode,
+      },
+    });
+
+    return NextResponse.json(
+      { success: true, kyc: toClientKycDto(updated) },
+      { status: 200 },
+    );
+  } catch (error: any) {
+    return handleExternalApiError({
+      provider: "Myaza",
+      action: "details",
+      status: 500,
+      rawError: error,
+      customMessage: "Unable to save personal details right now",
     });
   }
 }

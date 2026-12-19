@@ -12,25 +12,25 @@ export type KycBenefit = {
 export const KYC_BENEFITS: KycBenefit[] = [
   {
     id: "limits",
-    title: "Higher Transaction Limits",
+    title: "Higher transaction limits",
     description:
-      "Unlock unlimited daily crypto and fiat transaction volumes for deposits and payouts.",
+      "Unlock higher daily crypto and fiat limits for deposits and payouts",
   },
   {
     id: "accounts",
-    title: "Dedicated Naira & Dollar Accounts",
+    title: "Dedicated Naira & Dollar accounts",
     description:
-      "Open dedicated Nigerian virtual accounts (NGN) and US Dollar receiving accounts to manage your money.",
+      "Open personal NGN and USD receiving accounts to fund and withdraw directly",
   },
   {
     id: "compliance",
-    title: "Bank-Grade Compliance & Security",
+    title: "Bank-grade security & compliance",
     description:
-      "Keep your account safe and compliant with CBN and international regulatory standards.",
+      "Keep your account safe and compliant with CBN and global standards",
   },
 ];
 
-export type KycTask = "document" | "selfie";
+export type KycTask = "details" | "document" | "selfie";
 
 export const KYC_TASKS: readonly {
   id: KycTask;
@@ -38,30 +38,57 @@ export const KYC_TASKS: readonly {
   description: string;
 }[] = [
   {
+    id: "details",
+    title: "Personal details",
+    description: "Legal name, date of birth, and address",
+  },
+  {
     id: "document",
-    title: "Provide document ID Number",
-    description:
-      "Enter your NIN, Driver's License, or Passport number.",
+    title: "Identity document",
+    description: "NIN, Driver’s license, or Passport (front & back)",
   },
   {
     id: "selfie",
-    title: "Record a Short Liveness Video",
-    description:
-      "Follow a quick on-screen gesture check to confirm you're really there.",
+    title: "Live selfie",
+    description: "Quick on-screen check to confirm it’s really you",
   },
 ];
 
 export type KycDocument = {
-  id: string;
+  id: "nin" | "licence" | "passport";
+  shortLabel: string;
   label: string;
-  /** Heading on the capture screen: "Upload a Picture of your <name>". */
+  /** Heading on the capture screen: "Provide your <shortLabel>". */
   name: string;
+  needsBack: boolean;
+  placeholder: string;
 };
 
 export const KYC_DOCUMENTS: KycDocument[] = [
-  { id: "nin", label: "National ID/ NIN", name: "National ID Card" },
-  { id: "passport", label: "Passport", name: "Passport" },
-  { id: "licence", label: "Drivers Licence", name: "Drivers Licence" },
+  {
+    id: "nin",
+    shortLabel: "NIN",
+    label: "National ID (NIN)",
+    name: "National ID Card",
+    needsBack: true,
+    placeholder: "123 456 78901",
+  },
+  {
+    id: "licence",
+    shortLabel: "Driver’s license",
+    label: "Driver’s license",
+    name: "Driver’s license",
+    needsBack: true,
+    placeholder: "e.g. ABC12345678",
+  },
+  {
+    id: "passport",
+    shortLabel: "Passport",
+    label: "International passport",
+    name: "Passport",
+    needsBack: false,
+    placeholder: "e.g. A01234567",
+  },
 ];
 
 type KycVerdictFields = Pick<IKYCSchema, "isCompleted" | "status" | "stage">;
@@ -74,10 +101,16 @@ export function isKycRecordVerified(
   return Boolean(
     record.isCompleted ||
       record.status === "approved" ||
+      record.status === "verified" ||
       record.stage === "completed",
   );
 }
 
 export const KYC_VERIFIED_FILTER = {
-  $or: [{ isCompleted: true }, { status: "approved" }, { stage: "completed" }],
+  $or: [
+    { isCompleted: true },
+    { status: "approved" },
+    { status: "verified" },
+    { stage: "completed" },
+  ],
 } satisfies QueryFilter<IKYCSchema>;

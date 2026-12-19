@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { getCachedAuthSession } from "@/lib/functions/permissionFunctions";
 import {
   finalizePendingKyc,
@@ -28,13 +29,40 @@ export default async function KycPage() {
           isCompleted: Boolean(
             record.isCompleted ||
               record.status === "approved" ||
+              record.status === "verified" ||
               record.stage === "completed",
           ),
           status: record.status || null,
           verificationId: record.verificationId || null,
-          docMediaId: record.docMediaId || null,
-          selfieMediaId: record.selfieMediaId || null,
+          idType: record.idType || null,
           idNumber: record.idNumber || null,
+          docMediaId: record.docMediaId || null,
+          docBackMediaId: record.docBackMediaId || null,
+          docPhotoUrl: record.docPhotoUrl || null,
+          docBackPhotoUrl: record.docBackPhotoUrl || null,
+          selfieMediaId: record.selfieMediaId || null,
+          stepsCompleted: {
+            personalDetails: Boolean(record.stepsCompleted?.personalDetails),
+            document: Boolean(record.stepsCompleted?.document),
+            selfie: Boolean(record.stepsCompleted?.selfie),
+            verification: Boolean(record.stepsCompleted?.verification),
+          },
+          submittedDetails: record.submittedDetails
+            ? {
+                firstName: record.submittedDetails.firstName || null,
+                lastName: record.submittedDetails.lastName || null,
+                dateOfBirth: record.submittedDetails.dateOfBirth || null,
+                address: record.submittedDetails.address
+                  ? {
+                      street: record.submittedDetails.address.street || null,
+                      city: record.submittedDetails.address.city || null,
+                      state: record.submittedDetails.address.state || null,
+                      postalCode:
+                        record.submittedDetails.address.postalCode || null,
+                    }
+                  : undefined,
+              }
+            : null,
           rejectionReason:
             record.status === "pending" ? null : record.rejectionReason || null,
           resolveAt:
@@ -48,5 +76,9 @@ export default async function KycPage() {
     console.warn("[KycPage]", err);
   }
 
-  return <KycView initialKycData={initialKycData} />;
+  return (
+    <Suspense fallback={<div className="min-h-dvh bg-jumpa-white" />}>
+      <KycView initialKycData={initialKycData} />
+    </Suspense>
+  );
 }

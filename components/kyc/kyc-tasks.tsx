@@ -1,56 +1,57 @@
 "use client";
 
-import { type ComponentType, type SVGProps, useState } from "react";
-import { FieldError } from "@/components/ui/field-error";
+import type { ComponentType, SVGProps } from "react";
+import { Button } from "@/components/ui/button";
 import { CheckIcon } from "@/components/ui/icons/check";
+import { CircleUserIcon } from "@/components/ui/icons/circle-user";
 import { FaceIdIcon } from "@/components/ui/icons/face-id";
 import { IdCardIcon } from "@/components/ui/icons/id-card";
 import { RefreshIcon } from "@/components/ui/icons/refresh";
 import { SealAlertIcon } from "@/components/ui/icons/seal-alert";
-import { RingedButton } from "@/components/ui/ringed-button";
 import { KYC_TASKS, type KycDocument, type KycTask } from "@/lib/kyc";
 
 const ICONS: Record<KycTask, ComponentType<SVGProps<SVGSVGElement>>> = {
+  details: CircleUserIcon,
   document: IdCardIcon,
   selfie: FaceIdIcon,
 };
 
 export function KycTasks({
   done,
+  detailsSummary,
   document,
-  idNumber,
   hasSelfie,
   isSubmitting,
   isPendingVerification,
   pendingCooldownSeconds,
   apiError,
-  onStartVerification,
+  onSelectTask,
   onContinue,
-  onCheckStatus,
 }: {
   done: readonly KycTask[];
+  detailsSummary?: string | null;
   document: KycDocument;
-  idNumber?: string;
   hasSelfie?: boolean;
   isSubmitting?: boolean;
   isPendingVerification?: boolean;
   pendingCooldownSeconds?: number;
   apiError?: string | null;
-  onStartVerification: () => void;
+  onSelectTask: (task: KycTask) => void;
   onContinue: () => void;
-  onCheckStatus?: () => void;
 }) {
-  const [error, setError] = useState<string>();
+  const hasDetails = done.includes("details");
   const hasDoc = done.includes("document");
   const hasSelfieTask = done.includes("selfie");
+  const allDone = hasDetails && hasDoc && hasSelfieTask;
 
   const handleCtaClick = () => {
-    setError(undefined);
-    if (isPendingVerification || isSubmitting) {
-      return;
-    }
-    if (!hasDoc || !hasSelfieTask) {
-      onStartVerification();
+    if (isPendingVerification || isSubmitting) return;
+    if (!hasDetails) {
+      onSelectTask("details");
+    } else if (!hasDoc) {
+      onSelectTask("document");
+    } else if (!hasSelfieTask) {
+      onSelectTask("selfie");
     } else {
       onContinue();
     }
@@ -60,40 +61,41 @@ export function KycTasks({
     ? "Verifying..."
     : isPendingVerification
       ? "Verification in progress"
-      : !hasDoc || !hasSelfieTask
-        ? "Start verification"
-        : "Submit for Verification";
+      : allDone
+        ? "Submit for verification"
+        : !hasDetails
+          ? "Start verification"
+          : "Continue verification";
 
   return (
-    <>
-      <h1 className="mt-8 text-[26px] leading-8 font-bold text-jumpa-black">
+    <div className="flex flex-1 flex-col">
+      <h1 className="mt-7 text-[25px] leading-[30px] font-bold tracking-[-0.025em] text-jumpa-neutral-900">
         Verify your identity
       </h1>
-      <p className="mt-2 text-sm leading-5 text-jumpa-black">
-        A quick verification helps us keep your account secure and meet
-        regulatory requirements.
+      <p className="mt-1.5 text-sm leading-5 text-jumpa-grey-500">
+        Complete these quick steps to keep your account secure and unlock full
+        access to all our features
       </p>
 
       {/* Verification In Progress Card */}
       {isPendingVerification && (
-        <div className="mt-5 flex flex-col gap-2.5 rounded-card border border-jumpa-primary-600/15 bg-jumpa-primary-50 p-4">
+        <div className="mt-5 flex flex-col gap-2.5 rounded-[20px] border border-[#e4d5ff] bg-[#faf6ff] p-4">
           <div className="flex items-center gap-3">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-jumpa-white text-jumpa-primary-600">
               <RefreshIcon aria-hidden="true" className="size-4.5 animate-spin" />
             </span>
             <span className="flex flex-col gap-0.5">
-              <span className="text-sm leading-4.5 font-semibold text-jumpa-black">
+              <span className="text-sm leading-4.5 font-semibold text-jumpa-neutral-900">
                 Verification in progress
               </span>
-              <span className="text-xs leading-4 text-jumpa-neutral-500">
-                Your verification is being processed. We will notify you as soon
-                as it is complete.
+              <span className="text-xs leading-4 text-jumpa-grey-500">
+                We’re reviewing your submission and will notify you once it’s
+                complete
               </span>
             </span>
           </div>
-          <div className="flex items-center gap-2 border-t border-jumpa-primary-600/15 pt-2.5 text-[11px] leading-4 text-jumpa-neutral-500">
+          <div className="flex items-center gap-2 border-t border-jumpa-primary-600/15 pt-2.5 text-[11px] leading-4 text-jumpa-grey-500">
             <span className="flex items-center gap-1.5">
-              {/* Opacity and transform only, so the row never reflows. */}
               <span className="relative flex size-2">
                 <span className="absolute inline-flex size-full animate-ping rounded-full bg-jumpa-primary-600 opacity-75" />
                 <span className="relative inline-flex size-2 rounded-full bg-jumpa-primary-600" />
@@ -108,61 +110,64 @@ export function KycTasks({
         </div>
       )}
 
-      {/* Checklist of Tasks */}
-      <ul className="mt-6 flex flex-col gap-4 rounded-surface bg-jumpa-primary-50 px-4 py-4 border border-jumpa-primary-100">
+      {/* 3-Step Checklist Surface */}
+      <div className="mt-6 flex flex-col rounded-[22px] border border-[#ebe4f7] bg-[#faf8ff] px-4 py-1">
         {KYC_TASKS.map((task, index) => {
           const Icon = ICONS[task.id];
           const ticked = done.includes(task.id);
           const detail =
-            task.id === "document" && ticked
-              ? document.id === "nin"
-                ? `NIN: ${idNumber || "Provided"}`
-                : `${document.label}: ${idNumber ? `${idNumber} & photo` : "Photo provided"}`
-              : task.id === "selfie" && hasSelfie
-                ? "Liveness video verified"
-                : task.description;
+            task.id === "details" && ticked && detailsSummary
+              ? detailsSummary
+              : task.id === "document" && ticked
+                ? `${document.shortLabel} · Front${document.needsBack ? " & back" : ""} captured`
+                : task.id === "selfie" && (ticked || hasSelfie)
+                  ? "Liveness check completed"
+                  : task.description;
 
           return (
-            <li key={task.id} className="flex flex-col gap-4">
-              <div className="flex w-full items-center gap-3 text-left">
-                <Icon
-                  aria-hidden="true"
-                  className="size-6 shrink-0 text-jumpa-primary-600"
-                />
-                <span className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="text-sm leading-4.5 font-semibold text-jumpa-black flex items-center gap-2">
-                    <span>{task.title}</span>
-                    {ticked && (
-                      <span className="rounded-chip bg-jumpa-success/10 px-1.5 py-0.5 text-[10px] leading-3.5 font-semibold text-jumpa-success">
-                        Done
-                      </span>
-                    )}
-                  </span>
-                  <span className="text-xs leading-4.5 text-jumpa-neutral-400">
-                    {detail}
-                  </span>
+            <button
+              key={task.id}
+              type="button"
+              disabled={Boolean(isSubmitting || isPendingVerification)}
+              onClick={() => onSelectTask(task.id)}
+              className={`flex w-full cursor-pointer items-center gap-3.25 py-3.75 text-left transition-opacity active:opacity-75 disabled:cursor-not-allowed disabled:opacity-60 ${
+                index < KYC_TASKS.length - 1
+                  ? "border-b border-[#ece6f7]"
+                  : ""
+              }`}
+            >
+              <Icon
+                aria-hidden="true"
+                className="size-6 shrink-0 text-jumpa-primary-600"
+              />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="text-sm leading-4.75 font-semibold text-jumpa-neutral-900">
+                  {task.title}
                 </span>
-                {ticked ? (
-                  <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-jumpa-primary-600 text-jumpa-white">
-                    <CheckIcon className="size-3.5" />
-                  </span>
-                ) : (
-                  <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-jumpa-neutral-200 bg-jumpa-white text-xs font-semibold text-jumpa-neutral-400">
-                    {index + 1}
-                  </span>
-                )}
-              </div>
-              {index < KYC_TASKS.length - 1 ? (
-                <span className="-mb-px block h-px w-full bg-jumpa-neutral-100" />
-              ) : null}
-            </li>
+                <span className="truncate text-[12.5px] leading-4.5 text-jumpa-grey-500">
+                  {detail}
+                </span>
+              </span>
+              {ticked ? (
+                <span className="flex size-6.5 shrink-0 items-center justify-center rounded-full bg-jumpa-primary-600 text-jumpa-white">
+                  <CheckIcon className="size-3.5" />
+                </span>
+              ) : (
+                <span className="flex size-6.5 shrink-0 items-center justify-center rounded-full border border-[#ded5f2] bg-jumpa-white text-xs font-semibold text-jumpa-grey-500">
+                  {index + 1}
+                </span>
+              )}
+            </button>
           );
         })}
-      </ul>
+      </div>
 
       {/* API Error alert if present */}
       {apiError && (
-        <div className="mt-4 flex items-start gap-2 rounded-panel bg-jumpa-danger-50 px-3 py-2.5 text-jumpa-danger">
+        <div
+          role="alert"
+          className="mt-4 flex items-start gap-2 rounded-2xl bg-jumpa-danger-50 px-3.5 py-3 text-jumpa-danger"
+        >
           <SealAlertIcon
             aria-hidden="true"
             className="mt-0.5 size-4 shrink-0"
@@ -171,16 +176,19 @@ export function KycTasks({
             <span className="text-xs leading-4 font-semibold">
               Verification error
             </span>
-            <span className="text-[11px] leading-4">{apiError}</span>
+            <span className="text-[11.5px] leading-4">
+              {apiError.replace(/\.+$/, "")}
+            </span>
           </span>
         </div>
       )}
 
-      <div className="mt-auto flex flex-col items-center gap-3 pt-10">
-        <FieldError>{error}</FieldError>
-        <RingedButton
+      <div className="mt-auto pt-8">
+        <Button
+          variant="gradient"
           onClick={handleCtaClick}
           disabled={Boolean(isSubmitting || isPendingVerification)}
+          className="h-12.5 w-full cursor-pointer text-[15px] disabled:opacity-50"
         >
           {isSubmitting ? (
             <span className="flex items-center gap-2">
@@ -195,9 +203,9 @@ export function KycTasks({
           ) : (
             ctaLabel
           )}
-        </RingedButton>
+        </Button>
       </div>
-    </>
+    </div>
   );
 }
 

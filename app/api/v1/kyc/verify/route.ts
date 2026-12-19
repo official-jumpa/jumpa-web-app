@@ -134,6 +134,24 @@ export async function POST(req: NextRequest) {
 
     const kycRecord = await getOrCreateKycRecord(userId);
 
+    // Require Step 1 personal details before submitting for verification
+    if (!kycRecord.stepsCompleted?.personalDetails || !kycRecord.submittedDetails?.dateOfBirth) {
+      return NextResponse.json(
+        { error: "Complete your personal details before submitting for verification" },
+        { status: 400 },
+      );
+    }
+
+    const submittedAgeCheck = checkMinimumKycAge(
+      kycRecord.submittedDetails.dateOfBirth,
+    );
+    if (submittedAgeCheck.underAge) {
+      return NextResponse.json(
+        { error: KYC_UNDERAGE_REJECTION_REASON },
+        { status: 400 },
+      );
+    }
+
     // Block re-submission while an active verification cooldown is still running
     if (
       kycRecord.status === "pending" &&
@@ -197,18 +215,15 @@ export async function POST(req: NextRequest) {
 
     const requestId = `kyc_${userId}_${attemptCount}`;
 
-    // Assemble media payload: NIN is number-only (selfie), while license/passport require documentFront (+ documentBack)
+    // Assemble media payload:
+    // - NIN is number-only + selfie on Myaza
+    // - License/passport send documentFront + selfie ONLY (never forward documentBack to Myaza)
     const mediaIdsPayload: Record<string, string> = {
       selfie: selfieMediaId,
     };
 
-    if (idType !== "nin") {
-      if (docMediaId) {
-        mediaIdsPayload.documentFront = docMediaId;
-      }
-      if (docBackMediaId) {
-        mediaIdsPayload.documentBack = docBackMediaId;
-      }
+    if (idType !== "nin" && docMediaId) {
+      mediaIdsPayload.documentFront = docMediaId;
     }
 
     // Verified against source government databases (NIN) or Document Intelligence (License/Passport)

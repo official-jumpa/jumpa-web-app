@@ -28,10 +28,30 @@ export const kycVerifySchema = z
     }
   });
 
+export const kycDetailsSchema = z.object({
+  firstName: z.string().trim().min(1, "Enter your legal first name").max(80),
+  lastName: z.string().trim().min(1, "Enter your legal last name").max(80),
+  dateOfBirth: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid date of birth"),
+  street: z.string().trim().min(2, "Enter your street address").max(200),
+  city: z.string().trim().min(1, "Enter your city").max(100),
+  state: z.string().trim().min(1, "Enter your state").max(100),
+  postalCode: z
+    .string()
+    .trim()
+    .min(2, "Enter your postal or ZIP code")
+    .max(20),
+});
+
+export type KycDetailsInput = z.infer<typeof kycDetailsSchema>;
+
 export const kycStageSchema = z.object({
   stage: z.enum([
     "intro",
     "tasks",
+    "details",
     "doc-select",
     "document",
     "selfie",

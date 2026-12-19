@@ -9,6 +9,7 @@ import {
   type IKYCSchema,
   type IKycDetails,
   type IKycPendingOutcome,
+  type IKycSubmittedDetails,
   KYCSchema,
   type KycIdType,
   type KycStage,
@@ -97,7 +98,12 @@ export async function getOrCreateKycRecord(
         status: "not_started",
         stage: "intro",
         currentStep: 1,
-        stepsCompleted: { document: false, selfie: false, verification: false },
+        stepsCompleted: {
+          personalDetails: false,
+          document: false,
+          selfie: false,
+          verification: false,
+        },
         provider: "myaza",
       },
     },
@@ -107,6 +113,7 @@ export async function getOrCreateKycRecord(
   if (
     !record.isCompleted &&
     record.status !== "approved" &&
+    record.status !== "verified" &&
     record.status !== "pending"
   ) {
     // If the record was rejected or is older than 24h, auto-evict stale media IDs
@@ -115,13 +122,25 @@ export async function getOrCreateKycRecord(
       Date.now() - new Date(record.updatedAt).getTime() > 24 * 60 * 60 * 1000;
     const isFailed = record.status === "failed" || record.status === "rejected";
 
-    if ((isExpired || isFailed) && (record.docMediaId || record.selfieMediaId)) {
+    if (
+      (isExpired || isFailed) &&
+      (record.docMediaId ||
+        record.docBackMediaId ||
+        record.selfieMediaId ||
+        record.docPhotoUrl ||
+        record.docBackPhotoUrl)
+    ) {
       console.log(
         `[KYC] Auto-clearing ${isExpired ? "expired (>24h)" : "failed"} media IDs for user: ${userId}`,
       );
       record.docMediaId = undefined as any;
+      record.docBackMediaId = undefined as any;
       record.selfieMediaId = undefined as any;
+      record.docPhotoUrl = undefined as any;
+      record.docBackPhotoUrl = undefined as any;
+      record.selfiePhotoUrl = undefined as any;
       record.stepsCompleted = {
+        personalDetails: Boolean(record.stepsCompleted?.personalDetails),
         document: false,
         selfie: false,
         verification: false,
@@ -161,13 +180,50 @@ export async function updateKycStage(
 }
 
 /**
- * Saves uploaded document or selfie media IDs into the user's KYC record.
+ * Saves Step 1 user-submitted personal details (name, DOB, residential address) to KYCSchema.
+ */
+export async function saveKycSubmittedDetails(
+  userId: string,
+  details: IKycSubmittedDetails,
+): Promise<IKYCSchema | null> {
+  await connectDB();
+
+  const updated = await KYCSchema.findOneAndUpdate(
+    { userId },
+    {
+      $set: {
+        status: "in_progress",
+        stage: "tasks",
+        submittedDetails: {
+          firstName: details.firstName?.trim() || null,
+          lastName: details.lastName?.trim() || null,
+          dateOfBirth: details.dateOfBirth?.trim() || null,
+          address: {
+            street: details.address?.street?.trim() || null,
+            city: details.address?.city?.trim() || null,
+            state: details.address?.state?.trim() || null,
+            postalCode: details.address?.postalCode?.trim() || null,
+          },
+        },
+        "stepsCompleted.personalDetails": true,
+        rejectionReason: null,
+      },
+    },
+    { returnDocument: "after", upsert: true, runValidators: true },
+  ).lean<IKYCSchema>();
+
+  invalidateKycCache(userId);
+  return updated ?? null;
+}
+
+/**
+ * Saves uploaded document or selfie media IDs / storage URLs into the user's KYC record.
  */
 export async function saveKycMedia(
   userId: string,
   params: {
     type: "document" | "document_front" | "document_back" | "selfie";
-    mediaId: string;
+    mediaId?: string | null;
     idType?: KycIdType | null;
     idNumber?: string | null;
     docPhotoUrl?: string | null;
@@ -188,13 +244,19 @@ export async function saveKycMedia(
 
   if (params.type === "document" || params.type === "document_front") {
     if (params.mediaId) update.docMediaId = params.mediaId;
-    update["stepsCompleted.document"] = true;
     if (params.idType) update.idType = params.idType;
     if (params.idNumber) update.idNumber = params.idNumber;
     if (params.docPhotoUrl) update.docPhotoUrl = params.docPhotoUrl;
+    // Passport only needs front; NIN & licence become complete once back is uploaded (or front+number if passport)
+    if (params.idType === "passport") {
+      update["stepsCompleted.document"] = true;
+    }
   } else if (params.type === "document_back") {
     if (params.mediaId) update.docBackMediaId = params.mediaId;
     if (params.docBackPhotoUrl) update.docBackPhotoUrl = params.docBackPhotoUrl;
+    if (params.idType) update.idType = params.idType;
+    if (params.idNumber) update.idNumber = params.idNumber;
+    update["stepsCompleted.document"] = true;
   } else if (params.type === "selfie") {
     if (params.mediaId) update.selfieMediaId = params.mediaId;
     update["stepsCompleted.selfie"] = true;
@@ -207,12 +269,13 @@ export async function saveKycMedia(
     { returnDocument: "after", upsert: true, runValidators: true },
   ).lean<IKYCSchema>();
 
+  invalidateKycCache(userId);
   return updated ?? null;
 }
 
 /**
  * Resets an in-progress or unapproved KYC draft for a user.
- * Clears uploaded document media IDs, selfie media IDs, ID number, and resets flow steps.
+ * Clears uploaded document media IDs, selfie media IDs, ID number, submitted details, and resets flow steps.
  * Does not reset approved or pending verifications.
  */
 export async function resetKycDraft(userId: string): Promise<boolean> {
@@ -223,6 +286,7 @@ export async function resetKycDraft(userId: string): Promise<boolean> {
     !record ||
     record.isCompleted ||
     record.status === "approved" ||
+    record.status === "verified" ||
     record.status === "pending"
   ) {
     return false;
@@ -241,12 +305,18 @@ export async function resetKycDraft(userId: string): Promise<boolean> {
         idNumber: "",
         idType: "",
         verificationId: "",
+        submittedDetails: "",
       },
       $set: {
         status: "not_started",
         stage: "intro",
         currentStep: 1,
-        stepsCompleted: { document: false, selfie: false, verification: false },
+        stepsCompleted: {
+          personalDetails: false,
+          document: false,
+          selfie: false,
+          verification: false,
+        },
         liveness: null,
         rejectionReason: null,
         pendingOutcome: null,

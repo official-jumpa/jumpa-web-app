@@ -1,6 +1,5 @@
-// [GEMINI_KYC_DISABLED] Re-enable when switching back to Gemini Vision KYC
-// import crypto from "node:crypto";
-// import { put } from "@vercy/storage";
+import crypto from "node:crypto";
+import { put } from "@vercy/storage";
 import { type NextRequest, NextResponse } from "next/server";
 import {
   type LivenessFrameInput,
@@ -20,7 +19,7 @@ import {
   formatOneLineError,
   handleExternalApiError,
   isTimeoutError,
-  // [GEMINI_KYC_DISABLED] withTimeout,
+  withTimeout,
 } from "@/lib/utils/api-best-practices";
 import { type IKYCSchema, type KycIdType, KYCSchema } from "@/models/KYCSchema";
 
@@ -205,31 +204,21 @@ export async function POST(req: NextRequest) {
           ? "document_back"
           : "document_front";
 
-    /* [GEMINI_KYC_DISABLED] Re-enable when switching back to Gemini Vision KYC (Vercy Storage upload)
-    console.log(
-      `[KYC Upload] Step 1/3: userId=${userId} type=${normalizedType} idType=${idType ?? "-"} mime=${mimeType} size=${file.size}B`,
-    );
-
-    // Upload ID image / selfie to Vercy Storage under the `kyc` folder.
-    const localMediaId = `med_gem_${crypto.randomBytes(8).toString("hex")}`;
     const extension = getKycExtensionForMime(mimeType);
-    let storedPhotoUrl: string;
+    const storageKey = `${userId}_${normalizedType}_${crypto.randomBytes(6).toString("hex")}.${extension}`;
+
+    // Always store uploaded KYC media in our own storage (@vercy/storage) for our DB record
+    let storedPhotoUrl: string | null = null;
     try {
-      console.log(
-        `[KYC Upload] Step 2/3: Uploading ${normalizedType} to Vercy Storage (folder="kyc")...`,
-      );
       const uploaded = await withTimeout(
-        put(`${userId}_${normalizedType}_${localMediaId}.${extension}`, buffer, {
+        put(storageKey, buffer, {
           folder: "kyc",
           contentType: mimeType,
         }),
         UPLOAD_TIMEOUT_MS,
-        "KYC media upload",
+        "KYC media storage upload",
       );
       storedPhotoUrl = uploaded.url;
-      console.log(
-        `[KYC Upload] Step 2/3 OK: mediaId=${localMediaId} url=${storedPhotoUrl}`,
-      );
     } catch (storageErr) {
       console.error(
         `[KYC Storage] Vercy upload failed (${normalizedType}): ${formatOneLineError(storageErr)}`,
@@ -239,100 +228,109 @@ export async function POST(req: NextRequest) {
         action: "kyc_upload",
         status: (storageErr as any)?.status || 502,
         rawError: storageErr,
-        customMessage: "Could not store your document image. Please try uploading again.",
+        customMessage: "Could not store your image. Please try uploading again",
       });
     }
-    */
 
-    const extension = getKycExtensionForMime(mimeType);
-    const safeFilename =
-      originalName && originalName.includes(".")
-        ? originalName.replace(/\.jpe?g$/i, ".jpeg")
-        : `upload_${Date.now()}.${extension}`;
+    // Credit protection:
+    // - NEVER forward document_back to Myaza (they don't need it).
+    // - NEVER forward NIN document_front to Myaza (NIN is verified by number + selfie only).
+    // - Forward ONLY selfie, or document_front for driver's license / passport.
+    const shouldForwardToMyaza =
+      normalizedType === "selfie" ||
+      (normalizedType === "document_front" && idType !== "nin");
 
-    const uploadBlob = new Blob([buffer], { type: mimeType });
-    const myazaFormData = new FormData();
-    myazaFormData.append("file", uploadBlob, safeFilename);
-    myazaFormData.append("type", type);
-    myazaFormData.append("mimeType", mimeType);
+    let providerMediaId: string | null = null;
 
-    console.log(
-      `[Myaza] Uploading media for userId=${userId}: type=${type}, mimeType=${mimeType}, size=${file.size} bytes, filename=${safeFilename}`,
-    );
+    if (shouldForwardToMyaza) {
+      const safeFilename =
+        originalName && originalName.includes(".")
+          ? originalName.replace(/\.jpe?g$/i, ".jpeg")
+          : `upload_${Date.now()}.${extension}`;
 
-    let response: Response;
-    try {
-      response = await fetch(`${baseUrl}/upload`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${apiKey}` },
-        body: myazaFormData,
-        signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
-      });
-    } catch (fetchErr: any) {
-      const isTimeout = isTimeoutError(fetchErr);
-      console.error(
-        `[Myaza] ${isTimeout ? `Upload timed out after ${UPLOAD_TIMEOUT_MS}ms` : "Network failure"}:`,
-        fetchErr,
+      const uploadBlob = new Blob([buffer], { type: mimeType });
+      const myazaFormData = new FormData();
+      myazaFormData.append("file", uploadBlob, safeFilename);
+      myazaFormData.append("type", normalizedType);
+      myazaFormData.append("mimeType", mimeType);
+
+      console.log(
+        `[Myaza] Uploading media for userId=${userId}: type=${normalizedType}, mimeType=${mimeType}, size=${file.size} bytes, filename=${safeFilename}`,
       );
-      return NextResponse.json(
-        {
-          error: isTimeout
-            ? "Upload timed out. Please check your internet connection and try again."
-            : "Unable to upload image. Please check your connection and retry.",
-        },
-        { status: isTimeout ? 504 : 502 },
-      );
-    }
 
-    let data: any = null;
-    try {
-      data = await response.json();
-    } catch {
-      data = { error: "Failed to parse provider response" };
-    }
-
-    console.log(
-      `[Myaza] response [HTTP ${response.status}]: ${formatOneLineError(data)}`,
-    );
-
-    if (!response.ok || !data?.mediaId) {
-      let customError = "Failed to upload file. Please try again.";
-      const rawErrorStr = String(data?.message || data?.error || "");
-
-      if (rawErrorStr.includes("mimeType")) {
-        customError = "Unsupported image format. Please upload a clear photo in JPEG or PNG format.";
-      } else if (response.status >= 500) {
-        customError = "The verification upload service is momentarily busy. Please try uploading again.";
+      let response: Response;
+      try {
+        response = await fetch(`${baseUrl}/upload`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${apiKey}` },
+          body: myazaFormData,
+          signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+        });
+      } catch (fetchErr: any) {
+        const isTimeout = isTimeoutError(fetchErr);
+        console.error(
+          `[Myaza] ${isTimeout ? `Upload timed out after ${UPLOAD_TIMEOUT_MS}ms` : "Network failure"}:`,
+          fetchErr,
+        );
+        return NextResponse.json(
+          {
+            error: isTimeout
+              ? "Upload timed out. Check your internet connection and try again"
+              : "Unable to upload image. Check your connection and retry",
+          },
+          { status: isTimeout ? 504 : 502 },
+        );
       }
 
-      return handleExternalApiError({
-        provider: "Myaza",
-        action: "upload",
-        status: response.status,
-        rawError: data,
-        customMessage: customError,
-      });
-    }
-    const localMediaId = data.mediaId;
+      let data: any = null;
+      try {
+        data = await response.json();
+      } catch {
+        data = { error: "Failed to parse provider response" };
+      }
 
-    // Persist media ID to user's KYC record in MongoDB
+      console.log(
+        `[Myaza] response [HTTP ${response.status}]: ${formatOneLineError(data)}`,
+      );
+
+      if (!response.ok || !data?.mediaId) {
+        let customError = "Failed to upload file. Please try again";
+        const rawErrorStr = String(data?.message || data?.error || "");
+
+        if (rawErrorStr.includes("mimeType")) {
+          customError = "Unsupported image format. Upload a clear photo in JPEG or PNG format";
+        } else if (response.status >= 500) {
+          customError = "The verification upload service is momentarily busy. Try uploading again";
+        }
+
+        return handleExternalApiError({
+          provider: "Myaza",
+          action: "upload",
+          status: response.status,
+          rawError: data,
+          customMessage: customError,
+        });
+      }
+      providerMediaId = data.mediaId;
+    }
+
+    // Persist storage URL + optional Myaza media ID to user's KYC record in MongoDB
     await saveKycMedia(userId, {
       type: normalizedType,
-      mediaId: localMediaId,
+      mediaId: providerMediaId,
       idType,
       idNumber: idNumber ? idNumber.trim() : null,
-      // [GEMINI_KYC_DISABLED] Vercy Storage photo URLs
-      // ...(normalizedType === "document_front"
-      //   ? { docPhotoUrl: storedPhotoUrl }
-      //   : normalizedType === "document_back"
-      //     ? { docBackPhotoUrl: storedPhotoUrl }
-      //     : { selfiePhotoUrl: storedPhotoUrl }),
+      ...(normalizedType === "document_front"
+        ? { docPhotoUrl: storedPhotoUrl }
+        : normalizedType === "document_back"
+          ? { docBackPhotoUrl: storedPhotoUrl }
+          : { selfiePhotoUrl: storedPhotoUrl }),
     });
     console.log(
-      `[Myaza] Saved ${normalizedType} (mediaId=${localMediaId}) to KYCSchema for ${userId}`,
+      `[KYC Upload] Saved ${normalizedType} (providerMediaId=${providerMediaId ?? "local-only"}) to KYCSchema for ${userId}`,
     );
 
-    if (normalizedType === "selfie" && livenessReview?.passed) {
+    if (normalizedType === "selfie" && livenessReview?.passed && providerMediaId) {
       await KYCSchema.updateOne(
         { userId },
         {
@@ -341,7 +339,7 @@ export async function POST(req: NextRequest) {
             "liveness.confidence": livenessReview.confidence,
             "liveness.spoofSignals": livenessReview.spoofSignals,
             "liveness.reason": livenessReview.reason,
-            "liveness.selfieMediaId": localMediaId,
+            "liveness.selfieMediaId": providerMediaId,
             "liveness.checkedAt": new Date(),
           },
         },
@@ -353,7 +351,8 @@ export async function POST(req: NextRequest) {
       action: "KYC_DOCUMENT_UPLOADED",
       details: {
         type: normalizedType,
-        mediaId: localMediaId,
+        mediaId: providerMediaId,
+        storedInVercy: Boolean(storedPhotoUrl),
         idType,
         ...(livenessReview
           ? {
@@ -365,11 +364,11 @@ export async function POST(req: NextRequest) {
       req,
     }).catch(() => {});
 
-    // Minimal client-safe return: only confirmation and mediaId
     return NextResponse.json({
       success: true,
-      mediaId: localMediaId,
-      type: data.type || normalizedType,
+      mediaId: providerMediaId,
+      photoUrl: storedPhotoUrl,
+      type: normalizedType,
       ...(normalizedType === "selfie" ? { livenessPassed: true } : {}),
     });
   } catch (error: any) {

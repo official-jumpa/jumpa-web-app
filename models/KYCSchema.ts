@@ -14,6 +14,7 @@ export type KycStatus =
 export type KycStage =
   | "intro"
   | "tasks"
+  | "details"
   | "doc-select"
   | "document"
   | "selfie"
@@ -22,6 +23,19 @@ export type KycStage =
   | "failed";
 
 export type KycIdType = "nin" | "licence" | "passport";
+
+/** Step 1 user-submitted personal details (stored separately from provider biodata). */
+export interface IKycSubmittedDetails {
+  firstName?: string | null;
+  lastName?: string | null;
+  dateOfBirth?: string | null;
+  address?: {
+    street?: string | null;
+    city?: string | null;
+    state?: string | null;
+    postalCode?: string | null;
+  };
+}
 
 export interface IKycDetails {
   firstName?: string | null;
@@ -76,7 +90,15 @@ export interface IKYCSchema {
   // Flow Stage Tracking
   stage: KycStage;
   currentStep: number;
-  stepsCompleted: { document: boolean; selfie: boolean; verification: boolean };
+  stepsCompleted: {
+    personalDetails: boolean;
+    document: boolean;
+    selfie: boolean;
+    verification: boolean;
+  };
+
+  // User-submitted Step 1 details (never overwritten by provider biodata)
+  submittedDetails?: IKycSubmittedDetails | null;
 
   // Uploaded Document & Media Details
   idType?: KycIdType | null;
@@ -138,6 +160,7 @@ const KycSchema = new Schema<IKYCSchema>(
       enum: [
         "intro",
         "tasks",
+        "details",
         "doc-select",
         "document",
         "selfie",
@@ -149,9 +172,23 @@ const KycSchema = new Schema<IKYCSchema>(
     },
     currentStep: { type: Number, default: 1 },
     stepsCompleted: {
+      personalDetails: { type: Boolean, default: false },
       document: { type: Boolean, default: false },
       selfie: { type: Boolean, default: false },
       verification: { type: Boolean, default: false },
+    },
+
+    // User-submitted Step 1 details (no country field — country is captured at sign-up)
+    submittedDetails: {
+      firstName: { type: String, default: null },
+      lastName: { type: String, default: null },
+      dateOfBirth: { type: String, default: null },
+      address: {
+        street: { type: String, default: null },
+        city: { type: String, default: null },
+        state: { type: String, default: null },
+        postalCode: { type: String, default: null },
+      },
     },
 
     // Uploaded Document & Media Details

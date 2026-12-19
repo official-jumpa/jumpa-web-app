@@ -18,7 +18,18 @@ import { ScreenHeader } from "@/components/ui/screen-header";
 import { TransferPinSheet } from "@/components/transfer/transfer-pin-sheet";
 import { TransferSuccess } from "@/components/transfer/transfer-success";
 import { ResultSheet } from "@/components/ui/result-sheet";
+import { useOfframpAllowance } from "@/hooks/use-offramp-allowance";
+import { useOfframpRate } from "@/hooks/use-offramp-rate";
 import { getAssetLogo } from "@/lib/assets";
+import {
+  cashOutFeeRows,
+  FEES_FROM_AMOUNT,
+  nairaForTokens,
+  planNairaCashOut,
+  planTokenCashOut,
+  tokensForNaira,
+  UNLIMITED,
+} from "@/lib/offramp-quote";
 import { FIAT_DECIMALS } from "@/lib/token-amount";
 import { COUNTRIES, titleCaseName } from "@/lib/transfer";
 import { calculateNgnWithdrawalFee } from "@/lib/ngn-account";
@@ -77,16 +88,8 @@ export function BankTransferView({
   });
   const [amount, setAmount] = useState("");
 
-  // Live offramp rate & crypto balance
-  const [offrampRate, setOfframpRate] = useState<number>(1450);
   const [cryptoBalance, setCryptoBalance] = useState<number>(0);
   const [ngnBalance, setNgnBalance] = useState<number>(0);
-  // On-chain balance less the gas sponsor's fee; null until loaded or where no fee applies.
-  const [allowance, setAllowance] = useState<{
-    balance: number;
-    fee: number;
-    max: number;
-  } | null>(null);
 
   const isFiatWithdrawal =
     form.network === "Nigeria Bank" || form.asset === "NGN";
@@ -105,6 +108,15 @@ export function BankTransferView({
     OFFRAMP_NETWORK_CONFIGS[selectedNetwork]?.chain || "base";
   const selectedChain =
     rawSelectedChain === "eth" ? "ethereum" : rawSelectedChain;
+  const offrampAsset = isFiatWithdrawal
+    ? undefined
+    : `${selectedChain}:${selectedAsset.toLowerCase()}`;
+
+  // Plain and after-fee rates, so the figures here match the payout.
+  const rate = useOfframpRate(offrampAsset);
+  const rates = rate.rates;
+  // On-chain balance less the gas sponsor's fee; null until loaded or where no fee applies.
+  const allowance = useOfframpAllowance(offrampAsset);
 
   // Fetch live NGN balance for FossaPay fiat withdrawals
   useEffect(() => {
@@ -174,58 +186,6 @@ export function BankTransferView({
     };
   }, [selectedAsset, selectedChain, isFiatWithdrawal]);
 
-  // Fetch how much can be cashed out once the sponsor fee is held back
-  useEffect(() => {
-    setAllowance(null);
-    if (isFiatWithdrawal) return;
-    let isMounted = true;
-    const assetKey = `${selectedChain}:${selectedAsset.toLowerCase()}`;
-    fetch(
-      `/api/v1/exchange/offramp/allowance?asset=${encodeURIComponent(assetKey)}`,
-    )
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json) => {
-        if (isMounted && json?.data) setAllowance(json.data);
-      })
-      .catch(() => {
-        // the server re-checks on submit
-      });
-    return () => {
-      isMounted = false;
-    };
-  }, [selectedAsset, selectedChain, isFiatWithdrawal]);
-
-  // Fetch live Switch offramp rate for selected asset & chain
-  useEffect(() => {
-    if (isFiatWithdrawal) return;
-    let isMounted = true;
-    async function loadRate() {
-      try {
-        const assetKey = `${selectedChain}:${selectedAsset.toLowerCase()}`;
-        const res = await fetch("/api/v1/exchange/quote", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            amount: 10,
-            asset: assetKey,
-            direction: "offramp",
-          }),
-        });
-        if (!res.ok) return;
-        const data = await res.json();
-        if (isMounted && data.rate) {
-          setOfframpRate(Number(data.rate));
-        }
-      } catch {
-        // keep default rate
-      }
-    }
-    loadRate();
-    return () => {
-      isMounted = false;
-    };
-  }, [selectedAsset, selectedChain, isFiatWithdrawal]);
-
   const rawTypedNumber = parseFloat(amount) || 0;
 
   const isInternal = Boolean(form.isInternal);
@@ -254,44 +214,69 @@ export function BankTransferView({
   const networkFee = allowance?.fee ?? 0;
   const spendableCrypto = allowance?.max ?? cryptoBalance;
 
-  // Bidirectional conversions for crypto offramp
-  const numCryptoAmount =
-    currencyMode === "crypto"
-      ? rawTypedNumber
-      : offrampRate > 0
-        ? // Capped so rounding a naira MAX up never asks for more than can be sent.
-          Math.min(
-            Number((rawTypedNumber / offrampRate).toFixed(2)),
-            spendableCrypto,
-          )
-        : 0;
+  // Fees go on top. Where the balance can't cover them, a token amount sends all
+  // it can with the fees out of the amount; a naira amount stays exact and is capped.
+  const plan =
+    isFiatWithdrawal || !rates
+      ? null
+      : currencyMode === "crypto"
+        ? planTokenCashOut(rawTypedNumber, rates, {
+            balance: tokenBalance,
+            spendable: spendableCrypto,
+          })
+        : planNairaCashOut(rawTypedNumber, rates, spendableCrypto);
+  // The same figures without the balance, so an amount over it still shows its price.
+  const priced =
+    plan ??
+    (isFiatWithdrawal || !rates
+      ? null
+      : currencyMode === "crypto"
+        ? planTokenCashOut(rawTypedNumber, rates, UNLIMITED)
+        : planNairaCashOut(rawTypedNumber, rates, UNLIMITED.spendable));
 
-  const targetFiatAmount =
-    currencyMode === "fiat"
-      ? rawTypedNumber
-      : Math.floor(rawTypedNumber * offrampRate);
+  // Tokens paid to the provider and the naira the bank gets; zero until the rate is in.
+  const numCryptoAmount = priced?.send ?? 0;
+  const targetFiatAmount = priced?.bankGets ?? 0;
+
+  const rateLabel = rates
+    ? `1 ${selectedAsset} ≈ ₦${rates.plain.toLocaleString(undefined, { maximumFractionDigits: 2 })}`
+    : "—";
 
       // balance and asset
   const displayBalance = isFiatWithdrawal
     ? `₦${ngnBalance.toLocaleString()}`
     : `${tokenBalance.toFixed(2)} ${selectedAsset}`;
 
+  // Undefined for a cash-out until the rate is in: there is no naira ceiling to show yet.
   const maxFiatSpendable = isFiatWithdrawal
     ? calculateMaxSpendableNgn(ngnBalance, isInternal)
-    : Math.floor(spendableCrypto * offrampRate);
-
-  const lowBalanceError =
-    networkFee > 0
-      ? `Insufficient balance. A ${networkFee} ${selectedAsset} network fee is added to this cash-out, so you can send up to ${
-          currencyMode === "crypto"
-            ? `${spendableCrypto} ${selectedAsset}`
-            : `₦${maxFiatSpendable.toLocaleString()}`
-        }.`
+    : rates
+      ? nairaForTokens(spendableCrypto, rates.net)
       : undefined;
-  const feeRows =
-    networkFee > 0
-      ? [{ label: "Network fee", value: `${networkFee} ${selectedAsset}` }]
-      : [];
+  // Proceed waits for the rate, since every figure on the review comes from it.
+  const rateBlocked = isFiatWithdrawal
+    ? undefined
+    : rate.loading
+      ? "Getting the latest rate. One moment."
+      : rate.error;
+
+  // MAX is the whole balance: fees it can't cover come out of the amount.
+  const maxCryptoAmount = spendableCrypto > 0 ? tokenBalance : 0;
+  const hasFees = networkFee > 0 || Boolean(rates?.feeIncluded);
+  const lowBalanceError =
+    currencyMode === "crypto"
+      ? networkFee > 0 && spendableCrypto <= 0
+        ? `Insufficient balance. The ${networkFee} ${selectedAsset} network fee is more than your balance.`
+        : undefined
+      : hasFees && maxFiatSpendable !== undefined
+        ? `Insufficient balance. Fees are added to this cash-out, so you can send up to ₦${maxFiatSpendable.toLocaleString()}.`
+        : undefined;
+
+  const feeRows = isFiatWithdrawal
+    ? []
+    : cashOutFeeRows(priced, networkFee, selectedAsset);
+  // Said under the headline, so fees taken from the amount are never a surprise.
+  const fromAmountNote = plan?.feesFromAmount ? ` · ${FEES_FROM_AMOUNT}` : "";
 
   // Smooth mode toggle with live conversion
   const handleCurrencyModeChange = (newMode: "crypto" | "fiat") => {
@@ -300,15 +285,15 @@ export function BankTransferView({
       setCurrencyMode(newMode);
       return;
     }
-    const currentVal = parseFloat(amount);
-    if (newMode === "fiat") {
-      const converted = Math.floor(currentVal * offrampRate);
-      setAmount(converted > 0 ? String(converted) : "");
-    } else {
-      const converted =
-        offrampRate > 0 ? Number((currentVal / offrampRate).toFixed(2)) : 0;
-      setAmount(converted > 0 ? String(converted) : "");
-    }
+    // Naira: what the bank was shown getting. Tokens: the amount before fees, so a
+    // round trip lands on the same naira. Cleared while there is no rate.
+    const converted =
+      newMode === "fiat"
+        ? targetFiatAmount
+        : rates
+          ? tokensForNaira(rawTypedNumber, rates.plain)
+          : 0;
+    setAmount(converted > 0 ? String(converted) : "");
     setCurrencyMode(newMode);
   };
 
@@ -341,7 +326,7 @@ export function BankTransferView({
             value:
               currencyMode === "fiat"
                 ? `₦${targetFiatAmount.toLocaleString()} ${fiatCurrency}`
-                : `${numCryptoAmount} ${selectedAsset}`,
+                : `${rawTypedNumber} ${selectedAsset}`,
           },
           ...feeRows,
         ]
@@ -352,10 +337,7 @@ export function BankTransferView({
             label: "You receive",
             value: `₦${targetFiatAmount.toLocaleString()} ${fiatCurrency}`,
           },
-          {
-            label: "Rate",
-            value: `1 ${selectedAsset} ≈ ₦${offrampRate.toLocaleString()}`,
-          },
+          { label: "Rate", value: rateLabel },
           ...feeRows,
           ...(form.routing ? [{ label: "Routing", value: form.routing }] : []),
           ...(form.note ? [{ label: "Narration", value: form.note }] : []),
@@ -429,14 +411,21 @@ export function BankTransferView({
 
     // Crypto offramp execution via Switch
     const assetKey = `${selectedChain}:${selectedAsset.toLowerCase()}`;
+    // The review only opens with a plan; this covers one that went away under it.
+    if (!plan) {
+      setErrorMessage("Check the amount and try again.");
+      setSheet(null);
+      setIsSubmitting(false);
+      return;
+    }
 
     try {
       const res = await fetch("/api/v1/exchange/offramp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          cryptoAmount: numCryptoAmount,
-          fiatAmount: targetFiatAmount,
+          cryptoAmount: plan.send,
+          fiatAmount: plan.bankGets,
           cryptoToken: selectedAsset,
           asset: assetKey,
           holderName: form.name.trim(),
@@ -534,17 +523,21 @@ export function BankTransferView({
         : rawTypedNumber > 0
           ? `Fee: ₦${fiatFee}`
           : "Standard bank transfer fee applies"
-      : currencyMode === "crypto"
-        ? `1 ${selectedAsset} ≈ ₦${offrampRate.toLocaleString()}${
-            numCryptoAmount > 0
-              ? ` (≈ ₦${targetFiatAmount.toLocaleString()})`
-              : ""
-          }`
-        : `1 ${selectedAsset} ≈ ₦${offrampRate.toLocaleString()}${
-            targetFiatAmount > 0
-              ? ` (≈ ${numCryptoAmount} ${selectedAsset})`
-              : ""
-          }`;
+      : !rates
+        ? rate.loading
+          ? "Getting rate…"
+          : "Rate unavailable"
+        : // The conversion once there is an amount, else the rate; both don't fit beside the balance.
+          currencyMode === "crypto"
+          ? numCryptoAmount > 0
+            ? `≈ ₦${targetFiatAmount.toLocaleString()}`
+            : rateLabel
+          : targetFiatAmount > 0
+            ? `≈ ${numCryptoAmount} ${selectedAsset}`
+            : rateLabel;
+    // Naira mode prices the balance, so there is no ceiling to check before the rate is in.
+    const fiatModeWithoutRate =
+      !isFiatWithdrawal && currencyMode === "fiat" && !rates;
 
     return (
       <>
@@ -564,18 +557,21 @@ export function BankTransferView({
           balance={
             isFiatWithdrawal
               ? `₦${ngnBalance.toLocaleString()}`
-              : currencyMode === "crypto"
-                ? displayBalance
-                : `₦${maxFiatSpendable.toLocaleString()} (${displayBalance})`
+              : currencyMode === "fiat" && maxFiatSpendable !== undefined
+                ? `₦${maxFiatSpendable.toLocaleString()}`
+                : displayBalance
           }
           maxAmount={
             isFiatWithdrawal
               ? maxFiatSpendable
               : currencyMode === "crypto"
-                ? spendableCrypto
+                ? maxCryptoAmount
                 : maxFiatSpendable
           }
+          checkBalance={!fiatModeWithoutRate}
           lowBalanceError={isFiatWithdrawal ? undefined : lowBalanceError}
+          blocked={rateBlocked}
+          onBlocked={rate.error ? rate.retry : undefined}
           inputPrefix={
             isFiatWithdrawal || currencyMode === "fiat" ? "₦" : undefined
           }
@@ -635,14 +631,14 @@ export function BankTransferView({
             headline={
               isFiatWithdrawal || currencyMode === "fiat"
                 ? `₦${rawTypedNumber.toLocaleString()}`
-                : `${numCryptoAmount} ${selectedAsset}`
+                : `${rawTypedNumber} ${selectedAsset}`
             }
             headlineNote={
               isFiatWithdrawal
                 ? undefined
                 : currencyMode === "fiat"
                   ? `≈ ${numCryptoAmount} ${selectedAsset}`
-                  : `≈ ₦${targetFiatAmount.toLocaleString()}`
+                  : `≈ ₦${targetFiatAmount.toLocaleString()}${fromAmountNote}`
             }
             onConfirm={() => setSheet("pin")}
             onClose={() => setSheet(null)}

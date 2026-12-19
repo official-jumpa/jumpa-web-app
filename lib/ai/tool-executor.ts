@@ -28,8 +28,10 @@ import { findPaystackBank, validateAccountNumber } from "@/lib/paystack";
 import {
   describeOfframpShortfall,
   getOfframpAllowance,
+  type OfframpAllowance,
   offrampSenderAddress,
 } from "@/lib/chains/offramp-transfer";
+import { chatCashOutFeeNote, planTokenCashOut } from "@/lib/offramp-quote";
 import {
   describeCashOutInFlight,
   findCashOutInFlight,
@@ -60,6 +62,7 @@ import { getOnrampNairaPerToken } from "@/lib/functions/onrampFunctions";
 import {
   getCentiivBuyRate,
   getCentiivSellRate,
+  getOfframpRates,
   getSwitchBuyRate,
   getSwitchSellRate,
   jumpaSwitchFeeAside,
@@ -2700,6 +2703,7 @@ export async function executeTool(
         }
 
         // Check wallet balance to provide a clear error if insufficient
+        let knownBalance: number | undefined;
         try {
           let balances = await getCachedWalletBalances(userId);
           const targetChain = targetAsset.split(":")[0]?.toLowerCase();
@@ -2731,6 +2735,7 @@ export async function executeTool(
             tokenObj = getTokenForChain(balances);
             currentBal = tokenObj ? Number(tokenObj.balance) || 0 : 0;
           }
+          if (tokenObj) knownBalance = currentBal;
 
           const chainLabel = targetChain.charAt(0).toUpperCase() + targetChain.slice(1);
           console.log(
@@ -2762,11 +2767,12 @@ export async function executeTool(
 
         // Leave room for the network fee: a full balance sends what's left after it, a larger amount stops before Switch opens an order
         let feeNote = "";
+        let allowance: OfframpAllowance | null = null;
         if (!isStellar) {
           const sender = await Wallet.findOne({ userId })
             .select("address addresses")
             .lean<{ address?: string; addresses?: Record<string, string> }>();
-          const allowance = sender
+          allowance = sender
             ? await getOfframpAllowance(
                 targetAsset,
                 offrampSenderAddress(targetAsset, sender),
@@ -2776,22 +2782,40 @@ export async function executeTool(
                 return null;
               })
             : null;
-          if (allowance && amount > allowance.max) {
-            // The balance as formatBalance shows it, so "all of it" still counts after rounding down
-            const shownBalance = Math.floor(allowance.balance * 100) / 100;
-            const wholeBalance = cleanCrypto > 0 && amount >= shownBalance;
-            if (!wholeBalance || allowance.max <= 0) {
-              return {
-                toolName: name,
-                summaryForAI: `${describeOfframpShortfall(allowance)} Keep every figure bold in your reply and offer to cash out that amount instead.`,
-                cardHint: { type: "none" },
-                requiresConfirmation: false,
-              };
-            }
-            amount = allowance.max;
-            useExactOutput = false;
-            feeNote = ` The **${allowance.fee} ${targetToken}** network fee was taken off their full balance, so **${amount} ${targetToken}** is being cashed out. Tell them this.`;
+        }
+
+        // A token amount converts at the plain rate with fees on top; without a quote or balance it goes as typed
+        const planBalance = isStellar ? knownBalance : allowance?.balance;
+        const planSpendable = isStellar ? knownBalance : allowance?.max;
+        if (cleanCrypto > 0 && planBalance !== undefined && planSpendable !== undefined) {
+          const rates = await getOfframpRates(targetAsset, cleanCrypto);
+          const plan = rates
+            ? planTokenCashOut(cleanCrypto, rates, { balance: planBalance, spendable: planSpendable })
+            : null;
+          if (plan) {
+            console.log(
+              `[ToolExecutor] [User: ${userId}] offramp_ngn fees ${plan.feesFromAmount ? "from amount" : "on top"}: asked ${cleanCrypto}, sending ${plan.send} ${targetToken}`,
+            );
+            amount = plan.send;
+            feeNote = chatCashOutFeeNote(cleanCrypto, plan, allowance?.fee ?? 0, targetToken);
           }
+        }
+
+        if (allowance && amount > allowance.max) {
+          // The balance as formatBalance shows it, so "all of it" still counts after rounding down
+          const shownBalance = Math.floor(allowance.balance * 100) / 100;
+          const wholeBalance = cleanCrypto > 0 && amount >= shownBalance;
+          if (!wholeBalance || allowance.max <= 0) {
+            return {
+              toolName: name,
+              summaryForAI: `${describeOfframpShortfall(allowance)} Keep every figure bold in your reply and offer to cash out that amount instead.`,
+              cardHint: { type: "none" },
+              requiresConfirmation: false,
+            };
+          }
+          amount = allowance.max;
+          useExactOutput = false;
+          feeNote = ` The **${allowance.fee} ${targetToken}** network fee was taken off their full balance, so **${amount} ${targetToken}** is being cashed out. Tell them this.`;
         }
 
         // 4. Initiate offramp order using the verified account name

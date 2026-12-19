@@ -1,5 +1,6 @@
 import { environment } from "@/lib/environment";
 import { getCentiivQuote } from "@/lib/functions/centiivFunctions";
+import { type OfframpRates, offrampRates } from "@/lib/offramp-quote";
 import { SwitchService } from "@/lib/switch";
 
 /*
@@ -62,6 +63,38 @@ export async function getCentiivSellRate(): Promise<number | null> {
   });
   const naira = Number(quote.estimatedReceivableAmount);
   return naira > 0 ? round2(naira / SELL_SAMPLE_TOKENS) : null;
+}
+
+/** Plain and after-fee rates from a quote for cashing out `tokens` of `asset`; null when there is none. */
+export async function getOfframpRates(
+  asset: string,
+  tokens: number,
+): Promise<OfframpRates | null> {
+  try {
+    if (asset.toLowerCase().includes("stellar")) {
+      const quote = await getCentiivQuote({
+        fromAsset: "USDC",
+        toAsset: "NGN",
+        amount: tokens,
+      });
+      return offrampRates(
+        {
+          rate: quote.rate,
+          destination: { amount: quote.estimatedReceivableAmount },
+        },
+        tokens,
+      );
+    }
+    const quote = await SwitchService.getOfframpQuote(tokens, asset);
+    return quote.success && quote.data
+      ? offrampRates(quote.data, tokens)
+      : null;
+  } catch (err) {
+    console.warn(
+      `[RampRates] Cash-out quote for ${asset} failed: ${(err as Error)?.message || err}`,
+    );
+    return null;
+  }
 }
 
 /** " (this includes Jumpa's 1% service fee)" for Switch prices, or "" when the fee is off. */

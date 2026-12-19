@@ -18,7 +18,8 @@
     "test:referrals": "node --import tsx --test --test-concurrency=1 lib/referrals/*.test.ts",
     "test:sep24": "node --import tsx --test lib/chains/stellar/sep24.test.ts",
     "test:kyc": "node --import tsx --test lib/ai/kyc-liveness.test.ts",
-    "test:statement": "node --import tsx --test lib/statement-email.test.ts lib/statement-pdf.test.ts"
+    "test:statement": "node --import tsx --test lib/statement-email.test.ts lib/statement-pdf.test.ts",
+    "test:offramp": "node --import tsx --test lib/offramp-quote.test.ts"
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",

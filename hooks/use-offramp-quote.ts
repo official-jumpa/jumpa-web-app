@@ -9,6 +9,8 @@ export type OfframpQuote = {
   received?: number;
   /** Naira per 1 token. */
   rate?: number;
+  /** Tokens `received` was quoted for; it lags the field while a new quote loads. */
+  amount?: number;
   loading: boolean;
   error?: string;
 };
@@ -43,6 +45,7 @@ export function useOfframpQuote(amount: number, asset: string): OfframpQuote {
           loading: false,
           received,
           rate: raw > 0 && raw < 1 ? 1 / raw : raw,
+          amount,
         });
       } catch (err) {
         if (controller.signal.aborted) return;

@@ -12,6 +12,7 @@ import { FieldError } from "@/components/ui/field-error";
 import { Notice, NoticeAction } from "@/components/ui/notice";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { Select, type SelectOption } from "@/components/ui/select";
+import { useOfframpAllowance } from "@/hooks/use-offramp-allowance";
 import { useOfframpQuote } from "@/hooks/use-offramp-quote";
 import { CHAINS } from "@/lib/blockchain";
 import { invalidateClientBalances } from "@/lib/client-events";
@@ -22,6 +23,14 @@ import {
   formatStable,
   type NairaToken,
 } from "@/lib/naira-deposit";
+import {
+  cashOutFeeRows,
+  FEES_FROM_AMOUNT,
+  type FeeRow,
+  offrampRates,
+  planTokenCashOut,
+  UNLIMITED,
+} from "@/lib/offramp-quote";
 import { formatAmount, sanitiseAmount } from "@/lib/transfer";
 
 type Sheet = "review" | "pin" | null;
@@ -81,6 +90,13 @@ function pickInitialChain(
 const AMOUNT_TEXT =
   "w-full min-w-0 bg-transparent text-base leading-4 font-medium text-jumpa-black";
 
+/** The rate and fee lines under the two amounts. */
+const FOOT_LINE =
+  "flex items-center justify-between gap-3 px-2.5 text-2xs leading-4 text-jumpa-black/50";
+
+/** A token amount as sent: grouped, never rounded up past what the wallet holds. */
+const formatTokens = (amount: number) => formatAmount(String(amount));
+
 /**
  * Convert Crypto to Naira: matches NairaDepositView's layout and SwapView's
  * chain-driven token/balance model, selling USDC/USDT into the user's Jumpa Naira account.
@@ -106,6 +122,8 @@ export function CryptoToNairaView({
   const [pinError, setPinError] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [creditedNaira, setCreditedNaira] = useState(0);
+  // The fee rows as confirmed, for the receipt.
+  const [paid, setPaid] = useState<FeeRow[]>([]);
 
   const activeTokens = CHAIN_TOKENS[chain];
   const tokenOptions = assetOptions(activeTokens);
@@ -116,6 +134,30 @@ export function CryptoToNairaView({
   const cryptoNum = Number(amount) || 0;
 
   const quote = useOfframpQuote(cryptoNum, asset);
+  // A wallet without its own gas pays a network fee in the token, on top of the amount.
+  const allowance = useOfframpAllowance(asset);
+  const networkFee = allowance?.fee ?? 0;
+  const tokenBalance = allowance ? allowance.balance : availableNum;
+  const spendable = allowance ? allowance.max : availableNum;
+
+  // Per-token rates from the last quote, which still price the field while a new one loads.
+  const rates =
+    cryptoNum > 0 && quote.amount
+      ? offrampRates(
+          { rate: quote.rate, destination: { amount: quote.received } },
+          quote.amount,
+        )
+      : null;
+  // Fees go on top; where the balance can't cover them they come out of the amount.
+  const plan = rates
+    ? planTokenCashOut(cryptoNum, rates, { balance: tokenBalance, spendable })
+    : null;
+  // The same figures without the balance, so an amount over it still shows its price.
+  const priced =
+    plan ?? (rates ? planTokenCashOut(cryptoNum, rates, UNLIMITED) : null);
+  const feeRows = cashOutFeeRows(priced, networkFee, token);
+  // The rate before the service fee, which is shown beside it.
+  const rateLabel = rates ? `1 ${token} = ${formatNaira(rates.plain)}` : "—";
   const hasBankAccount = Boolean(
     nairaAccount?.hasAccount &&
       nairaAccount.accountNumber &&
@@ -143,20 +185,23 @@ export function CryptoToNairaView({
     setError(undefined);
   };
 
-  const insufficientBalance = cryptoNum > 0 && cryptoNum > availableNum;
+  // The whole balance can be converted: fees it can't cover come out of the amount.
+  const insufficientBalance = cryptoNum > 0 && cryptoNum > tokenBalance;
+  const feeOverBalance = cryptoNum > 0 && networkFee > 0 && spendable <= 0;
   const formError =
     quote.error ??
     (insufficientBalance
-      ? `Insufficient ${token} balance on ${CHAINS[chain]?.name ?? chain} (${formatStable(availableNum)} ${token} available).`
-      : undefined);
+      ? `Insufficient ${token} balance on ${CHAINS[chain]?.name ?? chain} (${formatStable(tokenBalance)} ${token} available).`
+      : feeOverBalance
+        ? `Insufficient ${token} balance. The ${formatTokens(networkFee)} ${token} network fee is more than your balance.`
+        : undefined);
 
   const canContinue =
     hasBankAccount &&
     cryptoNum > 0 &&
-    !insufficientBalance &&
     !quote.loading &&
     !formError &&
-    Boolean(quote.received && quote.received > 0);
+    Boolean(plan && plan.bankGets > 0);
 
   const handleContinue = () => {
     if (!hasBankAccount) {
@@ -173,7 +218,7 @@ export function CryptoToNairaView({
   };
 
   const handlePinComplete = async (pin: string) => {
-    if (isProcessing || !hasBankAccount || !nairaAccount) return;
+    if (isProcessing || !hasBankAccount || !nairaAccount || !plan) return;
     setIsProcessing(true);
     setPinError(false);
     setError(undefined);
@@ -183,8 +228,8 @@ export function CryptoToNairaView({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          cryptoAmount: cryptoNum,
-          fiatAmount: quote.received,
+          cryptoAmount: plan.send,
+          fiatAmount: plan.bankGets,
           cryptoToken: token,
           asset,
           holderName: nairaAccount.accountName,
@@ -211,7 +256,8 @@ export function CryptoToNairaView({
       }
 
       invalidateClientBalances();
-      setCreditedNaira(quote.received ?? 0);
+      setCreditedNaira(plan.bankGets);
+      setPaid(feeRows);
       setSheet(null);
       setStage("done");
     } catch (err) {
@@ -239,6 +285,9 @@ export function CryptoToNairaView({
               label="Converted"
               value={`${formatStable(cryptoNum)} ${token}`}
             />
+            {paid.map((row) => (
+              <DetailRow key={row.label} label={row.label} value={row.value} />
+            ))}
             <DetailRow label="Network" value={CHAINS[chain]?.name ?? chain} />
             <DetailRow
               label="Destination"
@@ -281,10 +330,10 @@ export function CryptoToNairaView({
             options={tokenOptions}
             onSymbolChange={handleTokenChange}
             onMax={
-              availableNum > 0
+              spendable > 0
                 ? () => {
                     setError(undefined);
-                    setAmount(String(availableNum));
+                    setAmount(String(tokenBalance));
                   }
                 : undefined
             }
@@ -324,26 +373,42 @@ export function CryptoToNairaView({
                 quote.loading && "opacity-40",
               )}
             >
-              {quote.received === undefined
-                ? "₦0.00"
-                : formatNaira(quote.received)}
+              {priced ? formatNaira(priced.bankGets) : "₦0.00"}
             </span>
           </QuoteLeg>
         </div>
 
         <span className="-mb-px block h-px w-full bg-jumpa-neutral-200" />
 
-        <p className="flex items-center justify-between gap-3 px-2.5 text-[10px] leading-4 text-jumpa-black/50">
-          <span>
-            Rate{" "}
-            <b className="font-bold text-jumpa-black">
-              {quote.rate ? `1 ${token} = ${formatNaira(quote.rate)}` : "—"}
-            </b>
-          </span>
-          <span>
-            Fee <b className="font-bold text-jumpa-black">Included</b>
-          </span>
-        </p>
+        <div className="flex flex-col gap-1">
+          <p className={FOOT_LINE}>
+            <span>
+              Rate <b className="font-bold text-jumpa-black">{rateLabel}</b>
+            </span>
+            <span>
+              Fees{" "}
+              <b className="font-bold text-jumpa-black">
+                {plan?.feesFromAmount ? "Taken from the amount" : "Added on top"}
+              </b>
+            </span>
+          </p>
+          <p className={FOOT_LINE}>
+            <span>
+              Service fee{" "}
+              <b className="font-bold text-jumpa-black">
+                {priced ? `${formatTokens(priced.serviceFee)} ${token}` : "—"}
+              </b>
+            </span>
+            {networkFee > 0 ? (
+              <span>
+                Network fee{" "}
+                <b className="font-bold text-jumpa-black">
+                  {formatTokens(networkFee)} {token}
+                </b>
+              </span>
+            ) : null}
+          </p>
+        </div>
       </div>
 
       {formError ? (
@@ -392,8 +457,8 @@ export function CryptoToNairaView({
 
       {sheet === "review" ? (
         <ReviewSheet
-          headline={quote.received ? formatNaira(quote.received) : "₦0.00"}
-          headlineNote={`Converting ${formatStable(cryptoNum)} ${token} on ${CHAINS[chain]?.name ?? chain}`}
+          headline={plan ? formatNaira(plan.bankGets) : "₦0.00"}
+          headlineNote={`Converting ${formatStable(cryptoNum)} ${token} on ${CHAINS[chain]?.name ?? chain}${plan?.feesFromAmount ? ` · ${FEES_FROM_AMOUNT}` : ""}`}
           onConfirm={() => setSheet("pin")}
           onClose={() => setSheet(null)}
         >
@@ -403,12 +468,10 @@ export function CryptoToNairaView({
               value={`${formatStable(cryptoNum)} ${token}`}
             />
             <DetailRow label="Network" value={CHAINS[chain]?.name ?? chain} />
-            <DetailRow
-              label="Rate"
-              value={
-                quote.rate ? `1 ${token} = ${formatNaira(quote.rate)}` : "—"
-              }
-            />
+            <DetailRow label="Rate" value={rateLabel} />
+            {feeRows.map((row) => (
+              <DetailRow key={row.label} label={row.label} value={row.value} />
+            ))}
             <DetailRow
               label="Destination"
               value={`${nairaAccount?.bankName ?? ""} · ${nairaAccount?.accountNumber ?? ""}`}

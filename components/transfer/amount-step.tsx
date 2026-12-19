@@ -41,6 +41,8 @@ export function AmountStep({
   rate,
   caption,
   ctaLabel = "Proceed",
+  blocked,
+  onBlocked,
   currencyMode,
   currencyOptions,
   onCurrencyModeChange,
@@ -86,6 +88,10 @@ export function AmountStep({
   caption?: ReactNode;
   /** Every flow reads "Proceed"; only the receipts override it. */
   ctaLabel?: string;
+  /** Holds Proceed back with this message, e.g. while the rate the review needs is missing. */
+  blocked?: string;
+  /** Called when Proceed is held back, so the flow can retry what it is waiting on. */
+  onBlocked?: () => void;
   /** Currency mode selector state */
   currencyMode?: "crypto" | "fiat";
   currencyOptions?: readonly { value: "crypto" | "fiat"; label: string }[];
@@ -94,6 +100,8 @@ export function AmountStep({
   onReview: () => void;
 }) {
   const [error, setError] = useState<string>();
+  // Shows `blocked` live, so the message clears itself once the flow is ready.
+  const [heldBack, setHeldBack] = useState(false);
 
   const places = decimals ?? decimalsFor(symbol);
   const size = CHIP_SIZE[chips.length > 3 ? "dense" : "roomy"];
@@ -116,6 +124,7 @@ export function AmountStep({
 
   const change = (next: string) => {
     setError(undefined);
+    setHeldBack(false);
     onAmountChange(next);
   };
 
@@ -137,6 +146,11 @@ export function AmountStep({
         lowBalanceError ??
           `Insufficient balance. You have ${balance} available`,
       );
+    if (blocked) {
+      setHeldBack(true);
+      onBlocked?.();
+      return;
+    }
     onReview();
   };
 
@@ -283,7 +297,7 @@ export function AmountStep({
         >
           {ctaLabel}
         </button>
-        <CanvasError>{error}</CanvasError>
+        <CanvasError>{error ?? (heldBack ? blocked : undefined)}</CanvasError>
         {caption ? (
           <p className="w-62.75 text-center text-[10px] leading-3.5 font-medium text-jumpa-primary-50">
             {caption}

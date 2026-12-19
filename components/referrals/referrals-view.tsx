@@ -13,7 +13,7 @@ import {
   SettingRule,
   SettingSection,
 } from "@/components/settings/setting-section";
-import { SettingsHeader } from "@/components/settings/settings-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { Button } from "@/components/ui/button";
 import { PartyBellIcon } from "@/components/ui/icons/party-bell";
 import { UsersIcon } from "@/components/ui/icons/users";
@@ -116,7 +116,7 @@ export function ReferralsView({
 
   return (
     <div className="flex flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+21px)] pb-12">
-      <SettingsHeader back="/profile/settings" title="Referrals" />
+      <ScreenHeader back="/profile/settings" title="Referrals" titleWeight="medium" />
 
       <section className="mt-6 flex flex-col gap-2">
         <EarningsCard

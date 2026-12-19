@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AuthHeader } from "@/components/auth/auth-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { AuthHeading, AuthScreen } from "@/components/auth/auth-screen";
 import { VerifyCodeForm } from "@/components/auth/verify-code-form";
 import { pageMetadata } from "@/lib/seo";
@@ -19,7 +19,7 @@ export default async function VerifyCodePage() {
 
   return (
     <AuthScreen
-      header={<AuthHeader backHref={SIGN_UP_FLOW.email} />}
+      header={<ScreenHeader back={SIGN_UP_FLOW.email} brand />}
       className="[--auth-pb:11px]"
     >
       <AuthHeading title="Enter verification code">

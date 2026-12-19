@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import { AuthHeader } from "@/components/auth/auth-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { AuthHeading, AuthScreen } from "@/components/auth/auth-screen";
 import { Button } from "@/components/ui/button";
 import { pageMetadata } from "@/lib/seo";
@@ -19,7 +19,7 @@ export default async function BiometricsPage() {
 
   return (
     <AuthScreen
-      header={<AuthHeader backHref="/sign-up/pin/confirm" />}
+      header={<ScreenHeader back="/sign-up/pin/confirm" brand />}
       footer={
         <div className="mt-8 flex flex-col gap-2.5">
           <Button

@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useState } from "react";
 import { type Address, getAddress, isAddressEqual } from "viem";
 import { RecipientStep } from "@/components/send/jumpa/recipient-step";
-import { SettingsHeader } from "@/components/settings/settings-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { AmountScreen } from "@/components/transfer/amount-screen";
 import { DetailList, DetailRow } from "@/components/transfer/detail-list";
 import { FIELD_INPUT, Field, PasteAction } from "@/components/transfer/field";
@@ -12,7 +12,6 @@ import { OptionRow } from "@/components/transfer/option-row";
 import { PairPill } from "@/components/transfer/pair-pill";
 import { RecipientTag } from "@/components/transfer/recipient-tag";
 import { ReviewSheet } from "@/components/transfer/review-sheet";
-import { TransferHeader } from "@/components/transfer/transfer-header";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
 import { CircleInformationIcon } from "@/components/ui/icons/circle-information";
@@ -136,7 +135,7 @@ export function SendFlow({
   if ((stage === "address" || !to) && by === "tag") {
     return (
       <div className="flex min-h-dvh flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
-        <SettingsHeader size="lg" title="Send to Jumpa user" onBack={onLeave} />
+        <ScreenHeader titleStyle="lg" titleWeight="medium" title="Send to Jumpa user" onBack={onLeave} />
         <SendTagForm
           own={address}
           initial={tag}
@@ -153,7 +152,7 @@ export function SendFlow({
   if (stage === "address" || !to) {
     return (
       <div className="flex min-h-dvh flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
-        <TransferHeader back={MINI_APP_PATH} onBack={onLeave} title="Send" />
+        <ScreenHeader back={MINI_APP_PATH} onBack={onLeave} title="Send" titleStyle="lg" titleWeight="medium" />
         <SendAddressForm
           own={address}
           initial={to}

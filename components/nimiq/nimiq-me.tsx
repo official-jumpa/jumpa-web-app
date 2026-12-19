@@ -15,7 +15,7 @@ import {
   SettingRule,
   SettingSection,
 } from "@/components/settings/setting-section";
-import { SettingsHeader } from "@/components/settings/settings-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { SupportOptionList } from "@/components/support/support-options";
 import { FileIcon } from "@/components/ui/icons/file";
 import { ShieldCheckIcon } from "@/components/ui/icons/shield-check";
@@ -51,10 +51,11 @@ export function NimiqMe({
 
   return (
     <div className="flex flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+21px)] pb-6">
-      <SettingsHeader
+      <ScreenHeader
         back={MINI_APP_PATH}
         onBack={onBack}
         title="Your wallet"
+        titleWeight="medium"
       />
 
       <div className="mt-5.25 flex items-center gap-5.5">

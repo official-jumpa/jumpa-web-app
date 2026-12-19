@@ -10,6 +10,7 @@ import { KycDocumentStep } from "@/components/kyc/kyc-document-step";
 import { KycIntro } from "@/components/kyc/kyc-intro";
 import { KycTasks } from "@/components/kyc/kyc-tasks";
 import { LeaveConfirmSheet } from "@/components/kyc/leave-confirm-sheet";
+import { useGoBack } from "@/components/ui/back-link";
 import { JumpaLoader } from "@/components/ui/jumpa-loader";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { KYC_DOCUMENTS, type KycDocument, type KycTask } from "@/lib/kyc";
@@ -72,6 +73,7 @@ export function KycView({
   initialKycData?: InitialKycData | null;
 }) {
   const router = useRouter();
+  const goBackFromKyc = useGoBack("/home");
   const searchParams = useSearchParams();
 
   const isFailedInitial =
@@ -261,9 +263,9 @@ export function KycView({
       return;
     }
 
-    // If pending, verified, or on intro, leave freely
+    // If pending, verified, or on intro, return to previous screen (or /home on direct load)
     if (stage === "intro" || isPendingVerification || verified) {
-      router.push("/home");
+      goBackFromKyc();
       return;
     }
 

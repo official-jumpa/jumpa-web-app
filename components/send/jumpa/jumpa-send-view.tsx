@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useRef, useState } from "react";
 import { NetworkSheet } from "@/components/assets/network-sheet";
-import { SettingsHeader } from "@/components/settings/settings-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { AssetSheet } from "@/components/send/jumpa/asset-sheet";
 import { type AmountField, JumpaAmountForm } from "@/components/send/jumpa/jumpa-amount-form";
 import { RecipientStep } from "@/components/send/jumpa/recipient-step";
@@ -254,7 +254,7 @@ export function JumpaSendView() {
     <div ref={formRef} className={SCREEN}>
       {stage === "amount" && recipient ? (
         <>
-          <SettingsHeader size="lg" title={TITLE} onBack={() => setStage("recipient")} />
+          <ScreenHeader titleStyle="lg" titleWeight="medium" title={TITLE} onBack={() => setStage("recipient")} />
           <JumpaAmountForm
             recipient={recipient}
             asset={asset}
@@ -283,7 +283,7 @@ export function JumpaSendView() {
         </>
       ) : (
         <>
-          <SettingsHeader size="lg" title={TITLE} back="/home" />
+          <ScreenHeader titleStyle="lg" titleWeight="medium" title={TITLE} back="/home" />
           <RecipientStep
             query={query}
             onQueryChange={(value) => {

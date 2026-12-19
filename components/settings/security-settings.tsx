@@ -9,7 +9,7 @@ import {
   SettingRule,
   SettingSection,
 } from "@/components/settings/setting-section";
-import { SettingsHeader } from "@/components/settings/settings-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { DialpadCircleIcon } from "@/components/ui/icons/dialpad-circle";
 import { KeyIcon } from "@/components/ui/icons/key";
 import { LockIcon } from "@/components/ui/icons/lock";
@@ -32,7 +32,7 @@ export function SecuritySettings() {
 
   return (
     <div className="px-4.5 pt-[calc(env(safe-area-inset-top)+21px)] pb-12">
-      <SettingsHeader back={settingsHref()} title="Security" />
+      <ScreenHeader back={settingsHref()} title="Security" titleWeight="medium" />
 
       <div className="mt-4.25 flex flex-col gap-4">
         <SettingSection label="PINs">

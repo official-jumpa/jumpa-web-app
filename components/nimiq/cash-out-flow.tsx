@@ -8,7 +8,7 @@ import { DetailList, DetailRow } from "@/components/transfer/detail-list";
 import { PairPill } from "@/components/transfer/pair-pill";
 import { RecipientTag } from "@/components/transfer/recipient-tag";
 import { ReviewSheet } from "@/components/transfer/review-sheet";
-import { TransferHeader } from "@/components/transfer/transfer-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { FieldError } from "@/components/ui/field-error";
 import { LoadingModal } from "@/components/ui/loading-modal";
 import { ResultSheet } from "@/components/ui/result-sheet";
@@ -137,10 +137,12 @@ export function CashOutFlow({
   if (stage === "bank") {
     return (
       <div className="flex min-h-dvh flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
-        <TransferHeader
+        <ScreenHeader
           back={MINI_APP_PATH}
           onBack={onLeave}
           title="Cash out"
+          titleStyle="lg"
+          titleWeight="medium"
         />
         <CashOutBankForm
           value={bank}

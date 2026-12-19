@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { AuthHeader } from "@/components/auth/auth-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { AuthHeading, AuthScreen } from "@/components/auth/auth-screen";
 import { EmailAuthForm } from "@/components/auth/email-auth-form";
 import { SocialSignUp } from "@/components/auth/social-sign-up";
@@ -20,7 +20,7 @@ export default async function SignInPage() {
 
   return (
     <AuthScreen
-      header={<AuthHeader backHref="/onboarding" />}
+      header={<ScreenHeader back="/onboarding" brand />}
       className="[--auth-gap:22px] [--auth-pb:36px]"
     >
       <div className="flex flex-col items-center gap-6">

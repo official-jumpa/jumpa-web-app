@@ -20,7 +20,7 @@ import {
   SettingRule,
   SettingSection,
 } from "@/components/settings/setting-section";
-import { SettingsHeader } from "@/components/settings/settings-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { ChevronDownIcon } from "@/components/ui/icons/chevron-down";
 import { CornerUpRightIcon } from "@/components/ui/icons/corner-up-right";
 import { GlobeIcon } from "@/components/ui/icons/globe";
@@ -176,10 +176,11 @@ export function ProfileView({
   return (
     // No nav clearance here — `BottomNav` renders its own spacer.
     <div className="flex flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+21px)] pb-6">
-      <SettingsHeader
+      <ScreenHeader
         back="/home"
         title="Your Profile"
-        size="lg"
+        titleStyle="lg"
+        titleWeight="medium"
         action={<SettingsGearLink />}
       />
 

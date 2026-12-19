@@ -114,7 +114,7 @@ export function AutoLockModal({ onUnlock }: AutoLockModalProps) {
       <div className="flex h-full w-full max-w-app flex-col justify-between px-5.5 pt-[calc(env(safe-area-inset-top)+28px)] pb-[calc(env(safe-area-inset-bottom)+24px)]">
         {/* Top Header */}
         <div className="flex flex-col items-center">
-          <div className="mb-6 flex items-center justify-center">
+          <div className="mb-9 flex items-center justify-center">
             <Image
               src="/logo/wordmark/purple.png"
               alt="Jumpa"

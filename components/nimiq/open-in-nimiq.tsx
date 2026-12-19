@@ -1,7 +1,7 @@
 import { QRCodeSVG } from "qrcode.react";
 import type { ReactNode } from "react";
 import { CopyButton } from "@/components/auth/copy-button";
-import { BackLink } from "@/components/ui/back-link";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { Button } from "@/components/ui/button";
 import {
   NIMIQ_MINI_APP_ADDRESS,
@@ -25,7 +25,7 @@ function Step({ n, children }: { n: number; children: ReactNode }) {
 export function OpenInNimiq({ dailyUsd }: { dailyUsd: number }) {
   return (
     <NimiqNotice
-      back={<BackLink href="/" variant="corner" label="Back" />}
+      back={<ScreenHeader back="/" />}
       art={null}
       title="Open Jumpa in Nimiq Pay"
       body={

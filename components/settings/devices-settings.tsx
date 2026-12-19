@@ -5,7 +5,7 @@ import Link from "next/link";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { AccountSheet } from "@/components/settings/account-sheet";
 import { settingsHref } from "@/components/settings/sections";
-import { SettingsHeader } from "@/components/settings/settings-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { Button } from "@/components/ui/button";
 import { LogOutIcon } from "@/components/ui/icons/log-out";
 import { deviceName, formatSignIn, type SessionItem } from "@/lib/sessions";
@@ -108,7 +108,7 @@ export function DevicesSettings() {
 
   return (
     <div className="flex min-h-dvh flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+21px)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
-      <SettingsHeader size="lg" back={settingsHref("security")} title="Devices" />
+      <ScreenHeader titleStyle="lg" titleWeight="medium" back={settingsHref("security")} title="Devices" />
 
       {notice ? (
         <p

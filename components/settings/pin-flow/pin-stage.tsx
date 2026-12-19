@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { AuthHeading } from "@/components/auth/auth-screen";
-import { SettingsHeader } from "@/components/settings/settings-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 
 /**
  * Shell every step of a PIN flow sits in. The steps change in local state at
@@ -24,7 +24,7 @@ export function PinStage({
 }) {
   return (
     <div className="flex min-h-dvh flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+21px)] pb-[calc(24px+env(safe-area-inset-bottom))]">
-      <SettingsHeader title={title} onBack={onBack} />
+      <ScreenHeader title={title} titleWeight="medium" onBack={onBack} />
 
       <main className="flex flex-1 flex-col pt-6">
         <AuthHeading title={heading}>{description}</AuthHeading>

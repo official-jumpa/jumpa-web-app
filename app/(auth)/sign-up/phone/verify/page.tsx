@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AuthHeader } from "@/components/auth/auth-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { AuthHeading, AuthScreen } from "@/components/auth/auth-screen";
 import { PhoneCodeForm } from "@/components/auth/phone-code-form";
 import { pageMetadata } from "@/lib/seo";
@@ -30,7 +30,7 @@ export default async function VerifyPhonePage({
 
   return (
     <AuthScreen
-      header={<AuthHeader backHref={`${SIGN_UP_FLOW.phone}${fromSuffix}`} />}
+      header={<ScreenHeader back={`${SIGN_UP_FLOW.phone}${fromSuffix}`} brand />}
       className="[--auth-pb:11px]"
     >
       <AuthHeading title="Verify your phone number">

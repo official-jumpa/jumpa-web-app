@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { BackButton } from "@/components/ui/back-link";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { Button } from "@/components/ui/button";
 
 export type FlowCta = {
@@ -31,15 +31,13 @@ export function FlowScreen({
 
   return (
     <div className="flex min-h-dvh flex-col px-5 pt-[calc(env(safe-area-inset-top)+1.3125rem)]">
-      <header className="relative -ml-1 flex h-11 items-center justify-between">
-        <BackButton onClick={onBack} variant="round" />
-        {title ? (
-          <h1 className="pointer-events-none absolute inset-x-14 text-center text-lg leading-4 font-medium tracking-jumpa-snug text-jumpa-black">
-            {title}
-          </h1>
-        ) : null}
-        {aside}
-      </header>
+      <ScreenHeader
+        onBack={onBack}
+        title={title}
+        titleStyle="lg"
+        titleWeight="medium"
+        action={aside}
+      />
 
       <div className="flex flex-1 flex-col">{children}</div>
 

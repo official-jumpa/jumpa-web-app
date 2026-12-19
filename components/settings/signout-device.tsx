@@ -6,7 +6,7 @@ import { useAuthContext } from "@/components/auth/AuthGuard";
 import { KEYPAD_PANEL, NumericKeypad } from "@/components/auth/numeric-keypad";
 import { PinDisplay } from "@/components/auth/pin-display";
 import { settingsHref } from "@/components/settings/sections";
-import { SettingsHeader } from "@/components/settings/settings-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
 import { LoadingModal } from "@/components/ui/loading-modal";
@@ -70,9 +70,10 @@ export function SignoutDevice() {
 
   return (
     <div className="flex min-h-dvh flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+21px)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
-      <SettingsHeader
+      <ScreenHeader
         back={settingsHref("devices")}
         title="Signout from this device"
+        titleWeight="medium"
       />
 
       <div className="mt-3 flex flex-col gap-8">

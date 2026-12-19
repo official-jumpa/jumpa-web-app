@@ -8,7 +8,7 @@ import {
   SettingRule,
   SettingSection,
 } from "@/components/settings/setting-section";
-import { SettingsHeader } from "@/components/settings/settings-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { Toggle } from "@/components/settings/toggle";
 import { BellAltIcon } from "@/components/ui/icons/bell-alt";
 import type { IUserPreference } from "@/models/UserPreference";
@@ -95,7 +95,7 @@ export function NotificationSettings({
 
   return (
     <div className="px-4.5 pt-[calc(env(safe-area-inset-top)+21px)] pb-12">
-      <SettingsHeader back={settingsHref()} title="Notifications" />
+      <ScreenHeader back={settingsHref()} title="Notifications" titleWeight="medium" />
 
       <div className="mt-4.25 flex flex-col gap-7.25">
         <SettingSection label="General">

@@ -7,7 +7,7 @@ import { useAuthContext } from "@/components/auth/AuthGuard";
 import { ProfilePhotoSheet } from "@/components/profile/profile-photo-sheet";
 import { SettingsGearLink } from "@/components/profile/settings-gear-link";
 import { useUserProfile } from "@/components/profile/user-profile-provider";
-import { SettingsHeader } from "@/components/settings/settings-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
 import { CameraIcon } from "@/components/ui/icons/camera";
@@ -189,10 +189,11 @@ export function EditProfile({
 
   return (
     <div className="flex min-h-dvh flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+21px)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
-      <SettingsHeader
+      <ScreenHeader
         back={profileHref()}
         title="Edit Profile"
-        size="lg"
+        titleStyle="lg"
+        titleWeight="medium"
         action={<SettingsGearLink />}
       />
 

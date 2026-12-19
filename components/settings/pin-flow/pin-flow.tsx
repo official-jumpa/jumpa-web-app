@@ -105,7 +105,7 @@ export function PinFlow({ name }: { name: PinFlowName }) {
     const previous = PREVIOUS[stage];
     clearError();
     if (previous) setStage(previous);
-    else router.push(BACK);
+    else router.replace(BACK);
   };
 
   const step = useCallback(

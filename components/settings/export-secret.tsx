@@ -7,7 +7,7 @@ import { CopyButton } from "@/components/auth/copy-button";
 import { InfoNote } from "@/components/auth/info-note";
 import { WordChip, WordGrid } from "@/components/auth/word-chip";
 import { settingsHref } from "@/components/settings/sections";
-import { SettingsHeader } from "@/components/settings/settings-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { TransferPinSheet } from "@/components/transfer/transfer-pin-sheet";
 import { Button } from "@/components/ui/button";
 import { CheckIcon } from "@/components/ui/icons/check";
@@ -97,7 +97,7 @@ export function ExportSecret({ kind }: { kind: ExportKind }) {
 
   return (
     <div className="flex min-h-dvh flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+21px)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
-      <SettingsHeader back={SECURITY} title={copy.bar} />
+      <ScreenHeader back={SECURITY} title={copy.bar} titleWeight="medium" />
 
       <h1 className="mt-8.5 text-[28px] leading-8 font-semibold text-jumpa-black">
         {copy.heading}

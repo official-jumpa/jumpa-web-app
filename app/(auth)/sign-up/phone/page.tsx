@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AuthHeader } from "@/components/auth/auth-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { AuthHeading, AuthScreen } from "@/components/auth/auth-screen";
 import { PhoneForm } from "@/components/auth/phone-form";
 import { pageMetadata } from "@/lib/seo";
@@ -33,7 +33,7 @@ export default async function SignUpPhonePage({
 
   return (
     <AuthScreen
-      header={<AuthHeader backHref={backHref} />}
+      header={<ScreenHeader back={backHref} brand />}
       className="[--auth-gap:22px] [--auth-pb:36px]"
     >
       <div className="flex w-full flex-col gap-6">

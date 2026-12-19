@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { SettingsHeader } from "@/components/settings/settings-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { Button } from "@/components/ui/button";
 import {
   currentTierLevel,
@@ -186,7 +186,7 @@ export function KycTiers({ kycVerified }: { kycVerified: boolean }) {
 
   return (
     <div className="flex min-h-dvh flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+21px)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
-      <SettingsHeader back={profileHref()} title="Verification" size="lg" />
+      <ScreenHeader back={profileHref()} title="Verification" titleStyle="lg" titleWeight="medium" />
 
       <TierHero current={current} />
 

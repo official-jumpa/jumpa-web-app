@@ -6,7 +6,7 @@ import {
   SettingRule,
   SettingSection,
 } from "@/components/settings/setting-section";
-import { SettingsHeader } from "@/components/settings/settings-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { StatementRequestTrigger } from "@/components/settings/statement-request-trigger";
 import { BadgeDollarIcon } from "@/components/ui/icons/badge-dollar";
 import { BellAltIcon } from "@/components/ui/icons/bell-alt";
@@ -18,7 +18,7 @@ import { UsersIcon } from "@/components/ui/icons/users";
 export function SettingsIndex() {
   return (
     <div className="px-4.5 pt-[calc(env(safe-area-inset-top)+21px)] pb-12">
-      <SettingsHeader back="/profile" title="Settings" />
+      <ScreenHeader back="/profile" title="Settings" titleWeight="medium" />
 
       <div className="mt-4.25 flex flex-col gap-8.5">
         <SettingSection label="Profile Information">

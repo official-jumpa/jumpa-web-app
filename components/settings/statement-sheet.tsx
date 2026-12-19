@@ -6,7 +6,7 @@ import { settingsHref } from "@/components/settings/sections";
 import { Toggle } from "@/components/settings/toggle";
 import { TransferPinSheet } from "@/components/transfer/transfer-pin-sheet";
 import { TransferSuccess } from "@/components/transfer/transfer-success";
-import { BackButton, BackLink } from "@/components/ui/back-link";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/ui/date-field";
 import { FieldError } from "@/components/ui/field-error";
@@ -279,16 +279,13 @@ export function StatementSheet({
 
   return (
     <div className="flex min-h-dvh flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+21px)] pb-[calc(24px+env(safe-area-inset-bottom))]">
-      <header className="flex h-11 items-center gap-6">
-        {onBack ? (
-          <BackButton onClick={onBack} variant="corner" label="Back" />
-        ) : (
-          <BackLink href={back} variant="corner" label="Back" />
-        )}
-        <h1 className="text-lg leading-4.5 font-medium text-jumpa-black">
-          {title}
-        </h1>
-      </header>
+      <ScreenHeader
+        back={back}
+        onBack={onBack}
+        title={title}
+        titleStyle="lg"
+        titleWeight="medium"
+      />
 
       <main className="mt-6 flex flex-1 flex-col gap-8">
         {/* Currency Scope */}

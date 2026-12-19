@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import { AuthHeader } from "@/components/auth/auth-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { AuthScreen } from "@/components/auth/auth-screen";
 import { Button } from "@/components/ui/button";
 import { guardAuthPage } from "@/lib/auth/auth-page-guard";
@@ -18,7 +18,7 @@ export default async function SignUpDonePage() {
 
   return (
     <AuthScreen
-      header={<AuthHeader backHref="/sign-up/pin/confirm" />}
+      header={<ScreenHeader back="/sign-up/pin/confirm" brand />}
       className="[--auth-pb:40px]"
       footer={
         <Button

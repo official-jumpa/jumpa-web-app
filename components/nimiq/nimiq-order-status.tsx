@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { TransferHeader } from "@/components/transfer/transfer-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { TransferSuccess } from "@/components/transfer/transfer-success";
 import { Button } from "@/components/ui/button";
 import { JumpaLoader } from "@/components/ui/jumpa-loader";
@@ -241,10 +241,12 @@ export function NimiqOrderStatus({
 
   return (
     <div className="flex min-h-dvh flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
-      <TransferHeader
+      <ScreenHeader
         back={MINI_APP_PATH}
         onBack={onHome}
         title={names.screen}
+        titleStyle="lg"
+        titleWeight="medium"
       />
 
       <div className="flex flex-1 flex-col items-center justify-center gap-6 py-8 text-center">

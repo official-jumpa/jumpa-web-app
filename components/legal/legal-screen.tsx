@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { LegalToc } from "@/components/legal/legal-toc";
-import { SupportHeader } from "@/components/support/support-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import {
   LEGAL_CONTACT,
   LEGAL_DOCUMENTS,
@@ -25,23 +25,17 @@ export function LegalScreen({ doc }: { doc: LegalDoc }) {
 
   return (
     <div className="mx-auto w-full max-w-app px-4.5 pb-16 md:max-w-[760px] md:px-10 md:pb-24 lg:max-w-[1060px]">
-      <SupportHeader
+      <ScreenHeader
+        sticky
         back="/"
         gutter="wide"
-        action={
-          <Image
-            src="/logo/wordmark/purple.png"
-            alt="Jumpa"
-            width={96}
-            height={20}
-            className="h-5 w-24 object-contain"
-          />
+        brand
+        center={
+          <p className="truncate text-base leading-4.5 font-semibold text-jumpa-black">
+            {document.title}
+          </p>
         }
-      >
-        <p className="text-[13px] leading-4 font-medium text-jumpa-black">
-          Legal
-        </p>
-      </SupportHeader>
+      />
 
       <header className="mt-4 flex flex-col gap-3 border-b border-jumpa-neutral-100 pb-7 md:mt-8 md:pb-9">
         <h1 className="text-[26px] leading-8 font-semibold text-jumpa-black md:text-[34px] md:leading-10">

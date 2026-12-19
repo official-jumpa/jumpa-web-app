@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { SupportHeader } from "@/components/support/support-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { ChevronRightIcon } from "@/components/ui/icons/chevron-right";
 import { FileIcon } from "@/components/ui/icons/file";
 import { ShieldCheckIcon } from "@/components/ui/icons/shield-check";
@@ -21,23 +21,17 @@ const ICON = {
 export function LegalIndex() {
   return (
     <div className="mx-auto w-full max-w-app px-4.5 pb-12 md:max-w-[760px] md:px-10 md:pb-20">
-      <SupportHeader
+      <ScreenHeader
+        sticky
         back="/"
         gutter="wide"
-        action={
-          <Image
-            src="/logo/wordmark/purple.png"
-            alt="Jumpa"
-            width={96}
-            height={20}
-            className="h-5 w-24 object-contain"
-          />
+        brand
+        center={
+          <p className="text-base leading-4.5 font-semibold text-jumpa-black">
+            Legal
+          </p>
         }
-      >
-        <p className="text-[13px] leading-4 font-medium text-jumpa-black">
-          Legal
-        </p>
-      </SupportHeader>
+      />
 
       <header className="mt-4 flex flex-col gap-2 md:mt-8">
         <h1 className="text-[26px] leading-8 font-semibold text-jumpa-black md:text-[34px] md:leading-10">

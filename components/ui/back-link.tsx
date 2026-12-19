@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
-import { hasInAppHistory } from "@/lib/nav-history";
+import { resolveBackTarget } from "@/lib/nav-history";
 
 /** Clean left chevron for screen navigation — replaces the curved undo-style arrow. */
 function BackChevron({ className }: { className?: string }) {
@@ -75,12 +75,12 @@ export function BackLink({
   return (
     <Link
       prefetch
+      replace
       href={href}
       aria-label={label ? undefined : "Go back"}
       onClick={(event) => {
-        if (!hasInAppHistory()) return;
         event.preventDefault();
-        router.back();
+        router.replace(resolveBackTarget(href));
       }}
       className={cn(
         GLASS_SURFACE,
@@ -101,15 +101,14 @@ export function BackLink({
 
 /**
  * The back convention as a callback, for a close button that leaves the screen.
- * Pushing `href` instead would put the screen being left *ahead* of its own
- * parent, so the parent's own Back would return to it — a loop.
+ * Only pops history when the previous in-app entry is actually `href`; otherwise
+ * replaces with `href` so a parent screen can never loop back into its child.
  */
 export function useGoBack(href: string): () => void {
   const router = useRouter();
 
   return () => {
-    if (hasInAppHistory()) router.back();
-    else router.replace(href);
+    router.replace(resolveBackTarget(href));
   };
 }
 

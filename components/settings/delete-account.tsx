@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 import { useAuthContext } from "@/components/auth/AuthGuard";
 import { settingsHref } from "@/components/settings/sections";
-import { SettingsHeader } from "@/components/settings/settings-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { TransferPinSheet } from "@/components/transfer/transfer-pin-sheet";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
@@ -104,10 +104,10 @@ export function DeleteAccount({
   return (
     <div className="flex min-h-dvh flex-col bg-jumpa-white px-5 pt-[calc(env(safe-area-inset-top)+21px)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
       <div className="-mx-1">
-        <SettingsHeader
+        <ScreenHeader
           back={settingsHref()}
           title="Delete account"
-          size="strong"
+          titleStyle="strong"
         />
       </div>
 

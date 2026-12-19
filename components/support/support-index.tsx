@@ -1,5 +1,5 @@
 import { SupportOptionList } from "@/components/support/support-options";
-import { SettingsHeader } from "@/components/settings/settings-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 
 /**
  * The chooser as a screen, for a direct load and for the Settings row. The
@@ -8,7 +8,7 @@ import { SettingsHeader } from "@/components/settings/settings-header";
 export function SupportIndex() {
   return (
     <div className="px-4.5 pt-[calc(env(safe-area-inset-top)+21px)] pb-12">
-      <SettingsHeader back="/profile/settings" title="Help & Support" />
+      <ScreenHeader back="/profile/settings" title="Help & Support" titleWeight="medium" />
 
       <div className="mt-6">
         <SupportOptionList />

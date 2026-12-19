@@ -1,26 +1,21 @@
-import Image from "next/image";
 import { FaqList } from "@/components/support/faq-list";
-import { SupportHeader } from "@/components/support/support-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
+import { supportHref } from "@/lib/support";
 
 /** `/support?view=faqs`. */
 export function FaqScreen() {
   return (
     <div className="px-4.5 pb-12">
-      <SupportHeader
-        action={
-          <Image
-            src="/logo/wordmark/purple.png"
-            alt="Jumpa"
-            width={96}
-            height={20}
-            className="h-5 w-24 object-contain"
-          />
+      <ScreenHeader
+        sticky
+        back={supportHref()}
+        brand
+        center={
+          <h1 className="text-base leading-4.5 font-semibold text-jumpa-black">
+            Jumpa FAQs
+          </h1>
         }
-      >
-        <h1 className="text-[13px] leading-4 font-medium text-jumpa-black">
-          Jumpa FAQs
-        </h1>
-      </SupportHeader>
+      />
 
       <div className="mt-4">
         <FaqList />

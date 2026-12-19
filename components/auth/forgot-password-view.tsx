@@ -8,7 +8,7 @@ import { InfoNote } from "@/components/auth/info-note";
 import { PinDisplay } from "@/components/auth/pin-display";
 import { KEYPAD_PANEL, NumericKeypad } from "@/components/auth/numeric-keypad";
 import { SuccessSheet } from "@/components/auth/success-sheet";
-import { BackButton } from "@/components/ui/back-link";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
 import { LockIcon } from "@/components/ui/icons/lock";
@@ -374,19 +374,7 @@ export function ForgotPasswordView({
 
   return (
     <AuthScreen
-      header={
-        <header className="flex h-11 items-center justify-between">
-          <BackButton onClick={handleBack} />
-          <Image
-            src="/logo/wordmark/purple.png"
-            alt="Jumpa"
-            width={96}
-            height={20}
-            priority
-            className="h-5 w-24"
-          />
-        </header>
-      }
+      header={<ScreenHeader onBack={handleBack} brand />}
       className="[--auth-gap:22px] [--auth-pb:28px]"
     >
       {/* STEP 1: EMAIL ENTRY */}

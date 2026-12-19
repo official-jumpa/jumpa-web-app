@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { SupportHeader } from "@/components/support/support-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { Button } from "@/components/ui/button";
 import { CheckIcon } from "@/components/ui/icons/check";
 import { HeadsetIcon } from "@/components/ui/icons/headset";
@@ -81,11 +81,15 @@ export function SupportMessages() {
 
   return (
     <div className="flex min-h-dvh flex-col px-4.5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
-      <SupportHeader>
-        <h1 className="text-sm leading-4 font-semibold text-jumpa-black">
-          Your messages
-        </h1>
-      </SupportHeader>
+      <ScreenHeader
+        sticky
+        back={supportHref()}
+        center={
+          <h1 className="text-sm leading-4 font-semibold text-jumpa-black">
+            Your messages
+          </h1>
+        }
+      />
 
       <div className="mt-4 flex flex-1 flex-col gap-4">
         {load.state === "loading" ? (

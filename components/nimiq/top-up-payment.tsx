@@ -2,7 +2,7 @@
 
 import { RampNotes } from "@/components/chat/ramp-parts";
 import { BankTicket } from "@/components/receive/bank-ticket";
-import { TransferHeader } from "@/components/transfer/transfer-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
 import { formatNaira, formatStable } from "@/lib/naira-deposit";
@@ -37,7 +37,7 @@ export function TopUpPayment({
 
   return (
     <div className="flex min-h-dvh flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
-      <TransferHeader back={MINI_APP_PATH} onBack={onHome} title="Top up" />
+      <ScreenHeader back={MINI_APP_PATH} onBack={onHome} title="Top up" titleStyle="lg" titleWeight="medium" />
 
       <div className="flex flex-col items-center gap-2 pt-8 text-center">
         <p className="text-sm leading-5 text-jumpa-neutral-500">Send exactly</p>

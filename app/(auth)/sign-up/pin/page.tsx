@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AuthHeader } from "@/components/auth/auth-header";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { AuthHeading, AuthScreen } from "@/components/auth/auth-screen";
 import { PinForm } from "@/components/auth/pin-form";
 import { pageMetadata } from "@/lib/seo";
@@ -19,7 +19,7 @@ export default async function SetPinPage() {
 
   return (
     <AuthScreen
-      header={<AuthHeader backHref={SIGN_UP_FLOW.confirmPassword} />}
+      header={<ScreenHeader back={SIGN_UP_FLOW.confirmPassword} brand />}
       className="[--auth-pb:11px]"
     >
       <AuthHeading title="Set transaction PIN">

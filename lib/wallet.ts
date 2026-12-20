@@ -9,7 +9,7 @@ export interface UserAccountInfo {
 
 export const ACCOUNT: UserAccountInfo = {
   firstName: "User",
-  avatar: "/images/home/avatar-illustration.webp",
+  avatar: "/images/home/avatar-profile.png",
   verified: true,
   balance: "0.00",
 };

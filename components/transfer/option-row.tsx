@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ComponentType, ReactNode, SVGProps } from "react";
+import { ChevronRightIcon } from "@/components/ui/icons/chevron-right";
 import { SOON, SoonTag } from "@/components/ui/soon-tag";
 import { cn } from "@/lib/cn";
 
@@ -12,6 +13,7 @@ export function OptionRow({
   onClick,
   href,
   soon,
+  chevron,
 }: {
   Icon?: ComponentType<SVGProps<SVGSVGElement>>;
   /** Anything that replaces the purple tile — an avatar, a bank mark. */
@@ -22,6 +24,8 @@ export function OptionRow({
   href?: string;
   /** Muted and inert, with a Soon tag on the tile, for a way that isn't live yet. */
   soon?: boolean;
+  /** A light trailing chevron that marks the row as tappable. */
+  chevron?: boolean;
 }) {
   const body = (
     <>
@@ -38,6 +42,9 @@ export function OptionRow({
           {caption}
         </span>
       </span>
+      {chevron ? (
+        <ChevronRightIcon className="ml-auto size-5 shrink-0 text-jumpa-neutral-270" />
+      ) : null}
     </>
   );
 

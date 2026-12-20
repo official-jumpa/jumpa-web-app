@@ -3,8 +3,6 @@ import { AssetPicker } from "@/components/assets/asset-picker";
 import { CryptoToNairaView } from "@/components/receive/crypto-to-naira-view";
 import type { NairaAccountSummary } from "@/components/receive/naira-bank-details-card";
 import { NairaDepositView } from "@/components/receive/naira-deposit-view";
-import { ReceiveOptionList } from "@/components/transfer/receive-options";
-import { ScreenHeader } from "@/components/ui/screen-header";
 import { environment } from "@/lib/environment";
 import { getUserNgnAccount } from "@/lib/functions/ngnFunctions";
 import { getCachedAuthSession } from "@/lib/functions/permissionFunctions";
@@ -25,9 +23,7 @@ export async function generateMetadata({
   searchParams,
 }: ReceivePageProps): Promise<Metadata> {
   const { rail } = await searchParams;
-  if (rail === "crypto") return { title: "Deposit Crypto" };
-  if (rail === "fiat") return { title: "Deposit Naira" };
-  return { title: "Add Money" };
+  return { title: rail === "crypto" ? "Deposit Crypto" : "Deposit Naira" };
 }
 
 function normalizeChainKey(network?: string): string | null {
@@ -40,11 +36,15 @@ function normalizeChainKey(network?: string): string | null {
   return null;
 }
 
-/** Fiat or crypto, then the rail's own screen — one route, not three. */
+/**
+ * One route, two rails. The chooser lives in the home sheet, so a visit with
+ * no (or an unknown) `rail` falls back to the first one, fiat.
+ */
 export default async function ReceivePage({ searchParams }: ReceivePageProps) {
-  const { rail, token } = await searchParams;
+  const { rail: railParam, token } = await searchParams;
+  const rail = railParam === "crypto" ? "crypto" : "fiat";
 
-  if (rail === "fiat" || rail === "crypto") {
+  {
     const session = await getCachedAuthSession();
     const userId = session?.user?.id;
 
@@ -96,7 +96,7 @@ export default async function ReceivePage({ searchParams }: ReceivePageProps) {
       }
 
       const assets = await walletAssets(userId);
-      return <AssetPicker assets={assets} mode="crypto" back="/receive" />;
+      return <AssetPicker assets={assets} mode="crypto" back="/home" />;
     }
 
     const symbol = token?.toUpperCase();
@@ -124,7 +124,7 @@ export default async function ReceivePage({ searchParams }: ReceivePageProps) {
         <AssetPicker
           assets={tokens}
           mode="naira"
-          back="/receive"
+          back="/home"
           nairaAccount={nairaAccount}
         />
       );
@@ -152,13 +152,4 @@ export default async function ReceivePage({ searchParams }: ReceivePageProps) {
       />
     );
   }
-
-  return (
-    <div className="flex min-h-dvh flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
-      <ScreenHeader back="/home" title="Add Money" round />
-      <div className="mt-8">
-        <ReceiveOptionList />
-      </div>
-    </div>
-  );
 }

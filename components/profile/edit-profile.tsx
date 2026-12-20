@@ -20,16 +20,6 @@ const NICKNAME_MAX = 30;
 const BOX =
   "flex h-14 items-center justify-between gap-3 rounded-panel border bg-jumpa-surface px-4";
 
-function initials(name: string | null): string {
-  if (!name) return "";
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((word) => word[0]?.toUpperCase() ?? "")
-    .join("");
-}
-
 function nicknameProblem(value: string, had: boolean): string | undefined {
   const trimmed = value.trim();
   if (!trimmed) return had ? "Enter a nickname." : undefined;
@@ -226,9 +216,9 @@ export function EditProfile({
               alt=""
               className="size-26 rounded-full object-cover"
             />
-          ) : shownImage ? (
+          ) : (
             <Image
-              src={shownImage}
+              src={shownImage || ACCOUNT.avatar}
               alt=""
               width={208}
               height={208}
@@ -236,19 +226,6 @@ export function EditProfile({
               unoptimized
               className="size-26 rounded-full object-cover"
             />
-          ) : (
-            <span className="relative flex size-26 items-center justify-center overflow-hidden rounded-full bg-jumpa-avatar">
-              <Image
-                src={ACCOUNT.avatar}
-                alt=""
-                width={208}
-                height={208}
-                className="absolute inset-x-[1.5px] top-0.75 bottom-0 rounded-full object-cover opacity-20"
-              />
-              <span className="relative text-[34px] leading-[1.3] font-bold text-jumpa-primary-950">
-                {initials(name)}
-              </span>
-            </span>
           )}
           <button
             type="button"

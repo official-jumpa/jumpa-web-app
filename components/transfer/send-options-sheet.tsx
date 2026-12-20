@@ -1,16 +1,15 @@
 "use client";
 
-import { CloseButton } from "@/components/transfer/close-button";
+import { ChooserSheet } from "@/components/transfer/chooser-sheet";
 import {
+  SEND_OPTIONS,
   type SendOption,
-  SendOptionList,
 } from "@/components/transfer/send-options";
-import { SheetPortal } from "@/components/ui/sheet-portal";
 
 /** Raised by Send on the home hero. */
 export function SendOptionsSheet({
   onClose,
-  options,
+  options = SEND_OPTIONS,
   onNavigate,
 }: {
   onClose: () => void;
@@ -18,17 +17,11 @@ export function SendOptionsSheet({
   onNavigate?: (href: string) => void;
 }) {
   return (
-    <SheetPortal onClose={onClose}>
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg leading-normal font-medium text-jumpa-black">
-          How do you want to send?
-        </h2>
-        <CloseButton onClick={onClose} label="Close" size="sm" />
-      </div>
-
-      <div className="mt-3">
-        <SendOptionList options={options} onNavigate={onNavigate} />
-      </div>
-    </SheetPortal>
+    <ChooserSheet
+      title="Send money"
+      options={options}
+      onClose={onClose}
+      onNavigate={onNavigate}
+    />
   );
 }

@@ -1,73 +1,33 @@
-import Link from "next/link";
-import type { ComponentType, SVGProps } from "react";
+import type { ChooserOption } from "@/components/transfer/chooser-sheet";
 import { BankIcon } from "@/components/ui/icons/bank";
-import { ChevronRightIcon } from "@/components/ui/icons/chevron-right";
 import { CoinFrontIcon } from "@/components/ui/icons/coin-front";
 
 export type ReceiveOptionId = "fiat" | "crypto";
 
-export type ReceiveOption = {
-  id: ReceiveOptionId;
-  Icon: ComponentType<SVGProps<SVGSVGElement>>;
-  title: string;
-  href: string;
-};
+export type ReceiveOption = ChooserOption & { id: ReceiveOptionId };
 
-/** The two ways money comes in. Order and copy come from the design. */
+/** The two ways money comes in. */
 export const RECEIVE_OPTIONS: ReceiveOption[] = [
   {
     id: "fiat",
     Icon: BankIcon,
-    title: "Deposit Naira",
+    title: "Naira",
+    caption: "Bank transfer to your account",
     href: "/receive?rail=fiat",
   },
   {
     id: "crypto",
     Icon: CoinFrontIcon,
-    title: "Deposit Crypto",
+    title: "Crypto",
+    caption: "USDC or USDT, Stellar, Solana, Base",
     href: "/receive?rail=crypto",
   },
 ];
 
-/** Row shell, shared so the screen and the sheet cannot drift. The picked mark
- *  is an inset ring rather than a border, so selecting costs no layout. */
+/** Row shell for the receipt sheet's picker. The picked mark is an inset
+ *  ring rather than a border, so selecting costs no layout. */
 export const RECEIVE_ROW =
   "tap flex w-full items-center justify-between gap-2 rounded-lg px-3 py-4 active:scale-[0.99]";
 export const RECEIVE_ROW_RESTING = "bg-jumpa-neutral-50";
 export const RECEIVE_ROW_PICKED =
   "bg-jumpa-primary-100 inset-ring-1 inset-ring-jumpa-primary-600";
-
-export function ReceiveOptionBody({
-  option: { Icon, title },
-}: {
-  option: ReceiveOption;
-}) {
-  return (
-    <>
-      <span className="flex items-center gap-2">
-        <Icon className="size-6 shrink-0 text-jumpa-primary-600" />
-        <span className="text-sm font-medium text-jumpa-black">{title}</span>
-      </span>
-      <ChevronRightIcon className="size-6 shrink-0 text-jumpa-black" />
-    </>
-  );
-}
-
-/** The chooser as a list of links, for the standalone Add Money screen. */
-export function ReceiveOptionList() {
-  return (
-    <ul className="flex w-full flex-col gap-2">
-      {RECEIVE_OPTIONS.map((option) => (
-        <li key={option.id}>
-          <Link
-            prefetch
-            href={option.href}
-            className={`${RECEIVE_ROW} ${RECEIVE_ROW_RESTING}`}
-          >
-            <ReceiveOptionBody option={option} />
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-}

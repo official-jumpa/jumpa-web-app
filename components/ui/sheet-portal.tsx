@@ -20,6 +20,14 @@ const LOOK = {
     strip: "-mx-4.5 px-4.5 pt-4 pb-3",
     handle: "h-1.5 w-30 bg-jumpa-neutral-75",
   },
+  /** `default` with a darker, clearly visible grab handle. */
+  chooser: {
+    scrim: "bg-jumpa-black/60",
+    radius: "rounded-t-[32px]",
+    panel: "px-4.5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]",
+    strip: "-mx-4.5 px-4.5 pt-4 pb-3",
+    handle: "h-1.5 w-30 bg-jumpa-neutral-265",
+  },
   account: {
     scrim: "bg-jumpa-ink/55",
     radius: "rounded-t-[32px]",

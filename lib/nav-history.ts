@@ -2,12 +2,18 @@
 
 /**
  * Tracks the in-app navigation stack (pathname + search) so multi-entry
- * screens (like `/rates` or `/kyc`, whose fallback is `/home`) know which
- * screen opened them — without ever relying on fragile `router.back()` calls
- * that desync with browser history and cause infinite loops.
+ * screens (like `/rates`, `/kyc`, `/privacy`) return to the screen that opened
+ * them — without ever relying on fragile `router.back()` calls or bouncing back
+ * into child screens or redirect-gated routes.
  */
 const MAX_STACK = 50;
-const stack: string[] = [];
+/** Entries replaced faster than this are treated as redirect hops, not real screens. */
+const REDIRECT_HOP_MS = 800;
+
+/** Routes that immediately redirect unverified users to `/kyc` — never step back into them from `/kyc`. */
+const KYC_GATED_PATHS = new Set(["/ngn-account", "/usd-account"]);
+
+const stack: { url: string; at: number }[] = [];
 
 function normalizeUrl(url: string): string {
   if (!url) return "/";
@@ -21,6 +27,10 @@ function normalizeUrl(url: string): string {
   } catch {
     return url;
   }
+}
+
+function pathnameOf(url: string): string {
+  return url.split("?")[0] || "/";
 }
 
 /** True if `candidate` is a deeper child route or query-param sub-screen of `current`. */
@@ -37,20 +47,28 @@ function isChildOf(candidate: string, current: string): boolean {
   return false;
 }
 
-/** Called on every route/query change by AppColumn. */
+/** Called on every route/query change by NavHistoryTracker. */
 export function recordVisit(url: string): void {
   const normalized = normalizeUrl(url);
+  const now = Date.now();
   const top = stack[stack.length - 1];
-  if (top === normalized) return;
+  if (top?.url === normalized) return;
 
   // Unwind if returning to an earlier screen already on the stack
-  const existingIdx = stack.lastIndexOf(normalized);
+  const existingIdx = stack.findIndex((item) => item.url === normalized);
   if (existingIdx !== -1) {
     stack.splice(existingIdx + 1);
     return;
   }
 
-  stack.push(normalized);
+  // If the previous screen redirected immediately (<800ms), replace that hop
+  // so pressing Back skips the redirect gate instead of looping into it.
+  if (top && now - top.at < REDIRECT_HOP_MS && stack.length >= 2) {
+    stack[stack.length - 1] = { url: normalized, at: now };
+    return;
+  }
+
+  stack.push({ url: normalized, at: now });
   if (stack.length > MAX_STACK) {
     stack.shift();
   }
@@ -62,30 +80,30 @@ export function hasInAppHistory(): boolean {
 
 /**
  * Computes the deterministic destination URL for a Back action:
- * - For hierarchical screens with a specific parent `fallbackHref` (anything other than `/home`),
- *   ALWAYS navigates directly to `fallbackHref` (zero chance of bouncing back into a child screen).
- * - For multi-entry screens whose fallback is `/home` (e.g. `/rates`, `/kyc`),
- *   returns the screen that opened it (e.g. `/profile` or `/profile/settings`) if safe,
- *   otherwise falls back to `/home`.
+ * - For hierarchical screens with an explicit non-root parent (anything other than "/" or "/home"),
+ *   ALWAYS navigates straight up to `fallbackHref`.
+ * - For multi-entry screens with a root fallback ("/" or "/home"), walks backward through the stack
+ *   to find the nearest safe screen (skipping self, child screens, and redirect-gated routes like
+ *   `/ngn-account` when leaving `/kyc`).
  */
 export function resolveBackTarget(fallbackHref: string): string {
   const fallback = normalizeUrl(fallbackHref);
-  const current = stack[stack.length - 1] ?? "";
+  const current = stack[stack.length - 1]?.url ?? "";
+  const currentPath = pathnameOf(current);
 
-  // Hierarchical screens with an explicit non-root parent (anything other than "/" or "/home")
-  // or top-level `/profile` always step straight up to `fallback`.
   const isRootFallback = fallback === "/home" || fallback === "/";
-  if (!isRootFallback || current === "/profile") {
+  if (!isRootFallback || currentPath === "/profile") {
     return fallback;
   }
 
-  // Multi-entry screen with a root fallback ("/" or "/home"): return to the screen that opened it
-  // (e.g. "/legal" -> "/privacy" -> back to "/legal"; "/profile/settings" -> "/rates" -> back to "/profile/settings").
-  if (stack.length >= 2) {
-    const previous = stack[stack.length - 2];
-    if (previous && previous !== current && !isChildOf(previous, current)) {
-      return previous;
+  for (let i = stack.length - 2; i >= 0; i -= 1) {
+    const candidate = stack[i].url;
+    if (!candidate || candidate === current) continue;
+    if (isChildOf(candidate, current)) continue;
+    if (currentPath === "/kyc" && KYC_GATED_PATHS.has(pathnameOf(candidate))) {
+      continue;
     }
+    return candidate;
   }
 
   return fallback;

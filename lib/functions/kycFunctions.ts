@@ -16,7 +16,13 @@ import {
   type KycStatus,
 } from "@/models/KYCSchema";
 import { User } from "@/models/User";
-import { isKycRecordVerified } from "@/lib/kyc";
+import {
+  getEditablePersonalFields,
+  getPersonalDetailValues,
+  isKycRecordVerified,
+  PERSONAL_DETAIL_FIELDS,
+  type PersonalDetailValues,
+} from "@/lib/kyc";
 import { getCountryNameFromCode } from "@/lib/location";
 import { checkReferralSoon } from "@/lib/referrals/progress";
 import { formatOneLineError } from "@/lib/utils/api-best-practices";
@@ -210,6 +216,58 @@ export async function saveKycSubmittedDetails(
       },
     },
     { returnDocument: "after", upsert: true, runValidators: true },
+  ).lean<IKYCSchema>();
+
+  invalidateKycCache(userId);
+  return updated ?? null;
+}
+
+/**
+ * Fill-once backfill for a verified user. Writes only the personal details that
+ * are still empty, never touches `status`, `stage` or `isCompleted`, and leaves
+ * provider biodata (`details`) alone. The update filter re-checks that every
+ * target field is still empty, so two racing requests cannot overwrite each
+ * other. Returns null when nothing is editable or a field was filled meanwhile.
+ */
+export async function saveMissingPersonalDetails(
+  userId: string,
+  incoming: PersonalDetailValues,
+): Promise<IKYCSchema | null> {
+  await connectDB();
+
+  const current = await KYCSchema.findOne({ userId }).lean<IKYCSchema>();
+  if (!current) return null;
+
+  const editable = getEditablePersonalFields(current);
+  if (editable.length === 0) return null;
+
+  const set: Record<string, string | boolean> = {};
+  const stillEmpty: Record<string, unknown>[] = [];
+  const merged = getPersonalDetailValues(current);
+
+  for (const field of editable) {
+    const value = incoming[field]?.trim();
+    if (!value) return null;
+    const path =
+      field === "street" ||
+      field === "city" ||
+      field === "state" ||
+      field === "postalCode"
+        ? `submittedDetails.address.${field}`
+        : `submittedDetails.${field}`;
+    set[path] = value;
+    stillEmpty.push({ [path]: { $in: [null, ""] } });
+    merged[field] = value;
+  }
+
+  if (PERSONAL_DETAIL_FIELDS.every((field) => merged[field])) {
+    set["stepsCompleted.personalDetails"] = true;
+  }
+
+  const updated = await KYCSchema.findOneAndUpdate(
+    { userId, status: { $ne: "pending" }, $and: stillEmpty },
+    { $set: set },
+    { returnDocument: "after" },
   ).lean<IKYCSchema>();
 
   invalidateKycCache(userId);

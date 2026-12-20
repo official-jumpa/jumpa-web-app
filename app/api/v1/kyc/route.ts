@@ -7,11 +7,16 @@ import {
   KYC_UNDERAGE_REJECTION_REASON,
   resetKycDraft,
   saveKycSubmittedDetails,
+  saveMissingPersonalDetails,
   setCachedKycRecord,
 } from "@/lib/functions/kycFunctions";
 import { requireAuth } from "@/lib/functions/permissionFunctions";
+import { getEditablePersonalFields, isKycRecordVerified } from "@/lib/kyc";
 import { handleExternalApiError } from "@/lib/utils/api-best-practices";
-import { kycDetailsSchema } from "@/lib/validations/kyc.validation";
+import {
+  kycBackfillSchema,
+  kycDetailsSchema,
+} from "@/lib/validations/kyc.validation";
 import { formatZodError } from "@/lib/validations/validation-helper";
 
 /**
@@ -167,12 +172,8 @@ export async function PATCH(req: NextRequest) {
     if (!auth.ok) return auth.response;
 
     const current = await getOrCreateKycRecord(auth.userId);
-    if (
-      current.isCompleted ||
-      current.status === "approved" ||
-      current.status === "verified" ||
-      current.status === "pending"
-    ) {
+    const editable = getEditablePersonalFields(current);
+    if (editable.length === 0) {
       return NextResponse.json(
         {
           success: false,
@@ -183,6 +184,54 @@ export async function PATCH(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => ({}));
+
+    // Verified user: fill-once. Only the empty fields are written, and every one of them is required.
+    if (isKycRecordVerified(current)) {
+      const parsed = kycBackfillSchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json(formatZodError(parsed.error), { status: 400 });
+      }
+      const missing = editable.filter((field) => !parsed.data[field]);
+      if (missing.length > 0) {
+        return NextResponse.json(
+          { error: "Complete all the missing details to continue", missing },
+          { status: 400 },
+        );
+      }
+      if (editable.includes("dateOfBirth")) {
+        const ageCheck = checkMinimumKycAge(parsed.data.dateOfBirth as string);
+        if (ageCheck.underAge) {
+          return NextResponse.json(
+            { error: KYC_UNDERAGE_REJECTION_REASON },
+            { status: 400 },
+          );
+        }
+      }
+
+      const saved = await saveMissingPersonalDetails(auth.userId, {
+        firstName: parsed.data.firstName ?? "",
+        lastName: parsed.data.lastName ?? "",
+        dateOfBirth: parsed.data.dateOfBirth ?? "",
+        street: parsed.data.street ?? "",
+        city: parsed.data.city ?? "",
+        state: parsed.data.state ?? "",
+        postalCode: parsed.data.postalCode ?? "",
+      });
+      if (!saved) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Verification details cannot be edited right now",
+          },
+          { status: 409 },
+        );
+      }
+      return NextResponse.json(
+        { success: true, kyc: toClientKycDto(saved) },
+        { status: 200 },
+      );
+    }
+
     const parsed = kycDetailsSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(formatZodError(parsed.error), { status: 400 });

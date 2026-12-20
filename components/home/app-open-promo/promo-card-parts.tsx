@@ -84,3 +84,41 @@ export function PromoHaze() {
     </>
   );
 }
+
+/** Crisp transparent circular USD coin badge (no opaque background box). */
+export function PromoUsdCoin({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      fill="none"
+      aria-hidden="true"
+      className={cn("pointer-events-none absolute", className)}
+    >
+      <defs>
+        <linearGradient id="jumpaCoinOuter" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#B86BFF" />
+          <stop offset="55%" stopColor="#7C14F5" />
+          <stop offset="100%" stopColor="#4C0B9E" />
+        </linearGradient>
+        <linearGradient id="jumpaCoinInner" x1="14" y1="12" x2="50" y2="52" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFFFFF" />
+          <stop offset="100%" stopColor="#EFE5FF" />
+        </linearGradient>
+      </defs>
+      <circle cx="32" cy="32" r="30" fill="url(#jumpaCoinOuter)" />
+      <circle cx="32" cy="32" r="23.5" fill="url(#jumpaCoinInner)" />
+      <circle
+        cx="32"
+        cy="32"
+        r="21"
+        stroke="#8F12FF"
+        strokeOpacity="0.22"
+        strokeWidth="1.5"
+      />
+      <path
+        d="M33.6 19.5V22.2C36.8 22.6 39 24.4 39.3 27.1H35.5C35.2 25.8 34.1 25 32.3 25C30.3 25 29.1 25.9 29.1 27.2C29.1 28.5 30.2 29.2 32.8 29.8C36.7 30.7 39.6 32.1 39.6 35.8C39.6 38.9 37.3 41 33.6 41.5V44.5H30.8V41.5C27.2 41.1 24.7 39.1 24.4 36.1H28.3C28.6 37.6 30 38.6 32.2 38.6C34.4 38.6 35.7 37.7 35.7 36.2C35.7 34.8 34.6 34 31.8 33.3C27.9 32.4 25.2 31 25.2 27.5C25.2 24.6 27.4 22.6 30.8 22.2V19.5H33.6Z"
+        fill="#7C14F5"
+      />
+    </svg>
+  );
+}

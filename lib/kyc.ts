@@ -114,3 +114,65 @@ export const KYC_VERIFIED_FILTER = {
     { stage: "completed" },
   ],
 } satisfies QueryFilter<IKYCSchema>;
+
+/** The personal details a profile must carry before ramps and cards can be opened. */
+export const PERSONAL_DETAIL_FIELDS = [
+  "firstName",
+  "lastName",
+  "dateOfBirth",
+  "street",
+  "city",
+  "state",
+  "postalCode",
+] as const;
+
+export type PersonalDetailField = (typeof PERSONAL_DETAIL_FIELDS)[number];
+export type PersonalDetailValues = Record<PersonalDetailField, string>;
+
+type PersonalDetailsRecord = Pick<IKYCSchema, "submittedDetails" | "details"> &
+  Partial<Pick<IKYCSchema, "isCompleted" | "status" | "stage">>;
+
+const clean = (value?: string | null): string =>
+  typeof value === "string" ? value.trim() : "";
+
+/** Submitted details win; provider biodata fills what the user never typed. */
+export function getPersonalDetailValues(
+  record: PersonalDetailsRecord | null | undefined,
+): PersonalDetailValues {
+  const s = record?.submittedDetails;
+  const d = record?.details;
+  return {
+    firstName: clean(s?.firstName) || clean(d?.firstName),
+    lastName: clean(s?.lastName) || clean(d?.lastName),
+    dateOfBirth: clean(s?.dateOfBirth) || clean(d?.dateOfBirth),
+    street: clean(s?.address?.street) || clean(d?.address?.street),
+    city: clean(s?.address?.city) || clean(d?.address?.city),
+    state: clean(s?.address?.state) || clean(d?.address?.state),
+    postalCode: clean(s?.address?.postalCode) || clean(d?.address?.postalCode),
+  };
+}
+
+/** True when any of the 7 personal details is empty. */
+export function hasMissingPersonalDetails(
+  record: PersonalDetailsRecord | null | undefined,
+): boolean {
+  const values = getPersonalDetailValues(record);
+  return PERSONAL_DETAIL_FIELDS.some((field) => !values[field]);
+}
+
+/**
+ * Which fields the user may still write. A verified user's data is locked, so
+ * only empty fields can be filled (once); a pending review locks everything;
+ * anyone not yet verified can edit all of it.
+ */
+export function getEditablePersonalFields(
+  record: PersonalDetailsRecord | null | undefined,
+): PersonalDetailField[] {
+  if (!record) return [...PERSONAL_DETAIL_FIELDS];
+  if (record.status === "pending") return [];
+  if (isKycRecordVerified(record)) {
+    const values = getPersonalDetailValues(record);
+    return PERSONAL_DETAIL_FIELDS.filter((field) => !values[field]);
+  }
+  return [...PERSONAL_DETAIL_FIELDS];
+}

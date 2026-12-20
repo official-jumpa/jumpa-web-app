@@ -5,20 +5,42 @@ import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useAuthContext } from "@/components/auth/AuthGuard";
 import { ProfilePhotoSheet } from "@/components/profile/profile-photo-sheet";
+import {
+  PERSONAL_DETAIL_LABELS,
+  PersonalDetailsSection,
+} from "@/components/profile/personal-details-section";
 import { SettingsGearLink } from "@/components/profile/settings-gear-link";
 import { useUserProfile } from "@/components/profile/user-profile-provider";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { Button } from "@/components/ui/button";
+import { CountryFlag } from "@/components/ui/country-flag";
 import { FieldError } from "@/components/ui/field-error";
 import { CameraIcon } from "@/components/ui/icons/camera";
+import { CircleInformationIcon } from "@/components/ui/icons/circle-information";
+import { getCountryFlagCode } from "@/lib/countries";
 import { profileHref } from "@/lib/profile";
+import type {
+  PersonalDetailField,
+  PersonalDetailValues,
+} from "@/lib/kyc";
 import { AVATAR_ACCEPT, avatarProblem } from "@/lib/profile-photo";
 import { ACCOUNT } from "@/lib/wallet";
 
 const NICKNAME_MAX = 30;
 
-const BOX =
-  "flex h-14 items-center justify-between gap-3 rounded-panel border bg-jumpa-surface px-4";
+const LABEL_CLS = "pl-1 text-xs leading-4 font-medium text-jumpa-grey-500";
+
+const PILL_BASE =
+  "flex h-12.5 w-full items-center justify-between gap-2.5 rounded-pill border border-[#ebe4f7] bg-[#faf8ff] px-4 shadow-[0_1px_2px_rgba(23,12,46,0.03)] transition-[border-color,background-color,box-shadow] duration-150";
+
+const PILL_EDITABLE =
+  "focus-within:border-jumpa-primary-600 focus-within:bg-jumpa-white focus-within:shadow-[0_0_0_3px_rgba(143,18,255,0.10)]";
+
+const PILL_ERR =
+  "border-jumpa-danger bg-jumpa-white focus-within:border-jumpa-danger focus-within:shadow-[0_0_0_3px_rgba(220,38,38,0.10)]";
+
+const INPUT_CLS =
+  "h-full min-w-0 flex-1 bg-transparent text-[15px] leading-5 font-medium text-jumpa-neutral-900 outline-none placeholder:font-normal placeholder:text-jumpa-neutral-400";
 
 function nicknameProblem(value: string, had: boolean): string | undefined {
   const trimmed = value.trim();
@@ -27,6 +49,16 @@ function nicknameProblem(value: string, had: boolean): string | undefined {
     return `Keep it to ${NICKNAME_MAX} characters.`;
   }
   return undefined;
+}
+
+function isAtLeast18(dob: string): boolean {
+  const birth = new Date(dob);
+  if (Number.isNaN(birth.getTime())) return false;
+  const today = new Date();
+  let age = today.getFullYear() - birth.getFullYear();
+  const m = today.getMonth() - birth.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age -= 1;
+  return age >= 18;
 }
 
 /** One labelled row; the box is whatever control the field needs. */
@@ -41,15 +73,14 @@ function ProfileField({
   error?: string;
   children: ReactNode;
 }) {
-  const labelClass = "text-sm leading-4.5 font-medium text-jumpa-grey-450";
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-1.5">
       {htmlFor ? (
-        <label htmlFor={htmlFor} className={labelClass}>
+        <label htmlFor={htmlFor} className={LABEL_CLS}>
           {label}
         </label>
       ) : (
-        <span className={labelClass}>{label}</span>
+        <span className={LABEL_CLS}>{label}</span>
       )}
       {children}
       <FieldError>{error}</FieldError>
@@ -63,11 +94,15 @@ export function EditProfile({
   nickname: savedNickname,
   country: savedCountry,
   image: savedImage,
+  personalDetails,
+  editablePersonalFields,
 }: {
   name: string | null;
   nickname: string | null;
   country: string | null;
   image: string | null;
+  personalDetails: PersonalDetailValues;
+  editablePersonalFields: PersonalDetailField[];
 }) {
   const router = useRouter();
   const auth = useAuthContext();
@@ -76,6 +111,11 @@ export function EditProfile({
   const cameraInput = useRef<HTMLInputElement>(null);
 
   const [nickname, setNickname] = useState(savedNickname ?? "");
+  const [personalDraft, setPersonalDraft] =
+    useState<PersonalDetailValues>(personalDetails);
+  const [personalErrors, setPersonalErrors] = useState<
+    Partial<Record<PersonalDetailField, string>>
+  >({});
   const [photo, setPhoto] = useState<{ file: File; url: string } | null>(null);
   const [photoSheet, setPhotoSheet] = useState(false);
   // Removal waits for Save, like a new photo does.
@@ -97,6 +137,9 @@ export function EditProfile({
 
   const nicknameError = nicknameProblem(nickname, Boolean(savedNickname));
   const nicknameChanged = nickname.trim() !== (savedNickname ?? "");
+  const personalChanged = editablePersonalFields.some(
+    (field) => personalDraft[field].trim() !== personalDetails[field].trim(),
+  );
 
   const onPhoto = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -131,13 +174,41 @@ export function EditProfile({
       document.getElementById("nickname")?.focus();
       return;
     }
-    if (!photo && !removing && !nicknameChanged) {
+
+    if (personalChanged) {
+      const nextPersonalErrors: Partial<Record<PersonalDetailField, string>> =
+        {};
+      for (const field of editablePersonalFields) {
+        if (!personalDraft[field].trim()) {
+          nextPersonalErrors[field] =
+            `Enter your ${PERSONAL_DETAIL_LABELS[field].toLowerCase()}`;
+        }
+      }
+      if (
+        editablePersonalFields.includes("dateOfBirth") &&
+        personalDraft.dateOfBirth &&
+        !isAtLeast18(personalDraft.dateOfBirth)
+      ) {
+        nextPersonalErrors.dateOfBirth = "You must be at least 18 years old";
+      }
+      if (Object.keys(nextPersonalErrors).length > 0) {
+        setPersonalErrors(nextPersonalErrors);
+        const firstBad = editablePersonalFields.find(
+          (f) => nextPersonalErrors[f],
+        );
+        if (firstBad) document.getElementById(`personal-${firstBad}`)?.focus();
+        return;
+      }
+    }
+
+    if (!photo && !removing && !nicknameChanged && !personalChanged) {
       router.replace(profileHref());
       return;
     }
 
     setPending(true);
     setErrors({});
+    setPersonalErrors({});
     try {
       if (photo) {
         const body = new FormData();
@@ -158,6 +229,27 @@ export function EditProfile({
         auth?.updateUser?.({ image: null });
       }
 
+      if (personalChanged) {
+        const body: Partial<PersonalDetailValues> = {};
+        for (const field of editablePersonalFields) {
+          body[field] = personalDraft[field].trim();
+        }
+        const res = await fetch("/api/v1/kyc", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(
+            (json.error || "Could not save your personal details").replace(
+              /\.+$/,
+              "",
+            ),
+          );
+        }
+      }
+
       const updates: { nickname?: string } = {};
       if (nicknameChanged) updates.nickname = nickname.trim();
       if (Object.keys(updates).length > 0) await updateProfile(updates);
@@ -176,6 +268,7 @@ export function EditProfile({
 
   const openPicker = () => setPhotoSheet(true);
   const shownImage = removing ? null : savedImage;
+  const countryFlagCode = getCountryFlagCode(savedCountry);
 
   return (
     <div className="flex min-h-dvh flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+21px)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
@@ -252,10 +345,10 @@ export function EditProfile({
         ) : null}
       </div>
 
-      <div className="mt-6.5 flex flex-col gap-5">
+      <div className="mt-6 flex flex-col gap-3.5">
         <ProfileField label="Display name">
-          <div className={`${BOX} border-jumpa-lavender-200`}>
-            <span className="truncate text-sm leading-none tracking-jumpa-snug text-jumpa-ink">
+          <div className={PILL_BASE}>
+            <span className="truncate text-[15px] leading-5 font-medium text-jumpa-neutral-900">
               {name || "Not set"}
             </span>
           </div>
@@ -267,10 +360,8 @@ export function EditProfile({
           error={errors.nickname}
         >
           <div
-            className={`${BOX} focus-within:border-jumpa-primary-600 ${
-              errors.nickname
-                ? "border-jumpa-danger"
-                : "border-jumpa-lavender-200"
+            className={`${PILL_BASE} ${
+              errors.nickname ? PILL_ERR : PILL_EDITABLE
             }`}
           >
             <input
@@ -288,7 +379,7 @@ export function EditProfile({
               placeholder="Add a nickname"
               autoComplete="nickname"
               aria-invalid={Boolean(errors.nickname)}
-              className="h-full min-w-0 flex-1 bg-transparent text-sm leading-none tracking-jumpa-snug text-jumpa-ink outline-none placeholder:text-jumpa-neutral-425"
+              className={INPUT_CLS}
             />
             {nickname.trim() && !nicknameError ? (
               <span className="shrink-0 text-xs leading-none font-medium text-jumpa-primary-600">
@@ -299,15 +390,43 @@ export function EditProfile({
         </ProfileField>
 
         <ProfileField label="Country">
-          <div className={`${BOX} border-jumpa-lavender-200`}>
-            <span className="truncate text-sm leading-none tracking-jumpa-snug text-jumpa-ink">
-              {savedCountry || "Not set"}
+          <div className={PILL_BASE}>
+            <span className="flex min-w-0 items-center gap-2.5">
+              {countryFlagCode ? (
+                <CountryFlag code={countryFlagCode} className="size-5.5" />
+              ) : null}
+              <span className="truncate text-[15px] leading-5 font-medium text-jumpa-neutral-900">
+                {savedCountry || "Not set"}
+              </span>
             </span>
           </div>
         </ProfileField>
       </div>
 
+      <PersonalDetailsSection
+        values={personalDraft}
+        editable={editablePersonalFields}
+        errors={personalErrors}
+        disabled={pending}
+        onChange={(field, value) => {
+          setPersonalDraft((prev) => ({ ...prev, [field]: value }));
+          setPersonalErrors((prev) => ({ ...prev, [field]: undefined }));
+          setErrors((prev) => ({ ...prev, save: undefined }));
+        }}
+      />
+
       <div className="mt-auto flex flex-col gap-3 pt-6">
+        {editablePersonalFields.length > 0 ? (
+          <div className="flex items-start gap-2 rounded-2xl border border-[#ebe4f7] bg-[#faf8ff] px-3.5 py-2.5 text-xs leading-4.5 text-jumpa-grey-500">
+            <CircleInformationIcon
+              aria-hidden="true"
+              className="mt-0.5 size-4 shrink-0 text-jumpa-primary-600"
+            />
+            <span>
+              Once saved, your personal details cannot be edited again. If you need to change them later, contact our support team
+            </span>
+          </div>
+        ) : null}
         <FieldError>{errors.save}</FieldError>
         <Button
           variant="brandAccent"

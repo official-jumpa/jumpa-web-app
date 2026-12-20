@@ -47,6 +47,12 @@ export const kycDetailsSchema = z.object({
 
 export type KycDetailsInput = z.infer<typeof kycDetailsSchema>;
 
+/**
+ * Backfill for a verified user: any field may be absent because locked fields
+ * are never written. The route still requires every *editable* field.
+ */
+export const kycBackfillSchema = kycDetailsSchema.partial();
+
 export const kycStageSchema = z.object({
   stage: z.enum([
     "intro",

@@ -47,6 +47,7 @@ export const SCHEMA_IDS = {
   gas: { prefix: "gas", length: 16, description: "Sponsored gas top-ups and the fee owed for each" },
   rrwd: { prefix: "rrwd", length: 16, description: "Referral rewards (one per referral and side)" },
   rclm: { prefix: "rclm", length: 16, description: "Referral earnings claims into the Naira balance" },
+  ads: { prefix: "ads", length: 8, description: "In-app promo ad events (impression, click, dismiss)" },
 
   // ── Utility Entities
   cardref: { prefix: "cardref", length: 12, description: "Card references" },

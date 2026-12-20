@@ -10,6 +10,10 @@ import {
   findWalletForUser,
 } from "@/lib/functions/walletFunctions";
 import { getKycRecordByUserId } from "@/lib/functions/kycFunctions";
+import {
+  getEditablePersonalFields,
+  getPersonalDetailValues,
+} from "@/lib/kyc";
 import { ProfileView } from "@/components/profile/profile-view";
 import { isProfileView, PROFILE_VIEWS } from "@/lib/profile";
 
@@ -38,6 +42,7 @@ export default async function ProfilePage({ searchParams }: ProfilePageProps) {
     [key: string]: string | undefined;
   } | null = null;
   let initialKycVerified = false;
+  let kycRecord: Awaited<ReturnType<typeof getKycRecordByUserId>> = null;
 
   try {
     const session = await getCachedAuthSession();
@@ -55,6 +60,7 @@ export default async function ProfilePage({ searchParams }: ProfilePageProps) {
           kyc?.status === "approved" ||
           kyc?.stage === "completed",
       );
+      kycRecord = kyc;
 
       // Only the profile itself shows the wallet.
       const wallet = view
@@ -86,6 +92,8 @@ export default async function ProfilePage({ searchParams }: ProfilePageProps) {
           null
         }
         image={initialUser?.image ?? null}
+        personalDetails={getPersonalDetailValues(kycRecord)}
+        editablePersonalFields={getEditablePersonalFields(kycRecord)}
       />
     );
   }

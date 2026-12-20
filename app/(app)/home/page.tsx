@@ -38,6 +38,8 @@ export default async function HomePage() {
 
   if (userId) {
     try {
+    // One KYC read feeds both the KYC badge and the promo eligibility check.
+    const kycPromise = getKycRecordByUserId(userId);
     const [
       balancesResult,
       savingsUsdcResult,
@@ -52,10 +54,10 @@ export default async function HomePage() {
       getUserActiveUsdcSavings(userId),
       getUserActiveNgnSavings(userId),
       queryUserTransactions({ userId, limit: 5 }),
-      getKycRecordByUserId(userId),
+      kycPromise,
       getUserNgnAccount(userId),
       getUserNotifications(userId, { unreadOnly: true, limit: 1 }),
-      getHomePromos(userId),
+      kycPromise.then((kyc) => getHomePromos(userId, kyc)),
     ]);
 
     if (balancesResult.status === "fulfilled" && balancesResult.value) {

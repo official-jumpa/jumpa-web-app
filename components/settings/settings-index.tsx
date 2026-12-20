@@ -1,62 +1,108 @@
+"use client";
+
+import { useState } from "react";
+import {
+  AUTO_LOCK_OPTIONS,
+  useAutoLock,
+} from "@/components/auth/auto-lock-provider";
 import { AccountActions } from "@/components/settings/account-actions";
+import { AutoLockSheet } from "@/components/settings/auto-lock-sheet";
 import { settingsHref } from "@/components/settings/sections";
-import { SettingLink } from "@/components/settings/setting-row";
+import { SettingAction, SettingLink } from "@/components/settings/setting-row";
 import {
   SettingCard,
   SettingRule,
   SettingSection,
 } from "@/components/settings/setting-section";
+import { DialpadCircleIcon } from "@/components/ui/icons/dialpad-circle";
+import { KeyIcon } from "@/components/ui/icons/key";
+import { LockIcon } from "@/components/ui/icons/lock";
+import { MobileIcon } from "@/components/ui/icons/mobile";
 import { ScreenHeader } from "@/components/ui/screen-header";
-import { StatementRequestTrigger } from "@/components/settings/statement-request-trigger";
-import { BadgeDollarIcon } from "@/components/ui/icons/badge-dollar";
-import { BellAltIcon } from "@/components/ui/icons/bell-alt";
-import { HeartAltIcon } from "@/components/ui/icons/heart-alt";
-import { ShieldCheckIcon } from "@/components/ui/icons/shield-check";
-import { UsersIcon } from "@/components/ui/icons/users";
 
-/** The settings landing. Every row below opens a section of this same route. */
+/**
+ * The settings landing: Security (PINs, Devices, Wallet Security) + Account Actions.
+ * Everyday account tools (rates, statements, referrals, notifications, support) live on /profile.
+ */
 export function SettingsIndex() {
+  const [autoLockOpen, setAutoLockOpen] = useState(false);
+  const { timeoutSetting, updateTimeoutSetting } = useAutoLock();
+
+  const currentOption = AUTO_LOCK_OPTIONS.find(
+    (opt) => opt.id === timeoutSetting,
+  );
+
   return (
     <div className="px-4.5 pt-[calc(env(safe-area-inset-top)+21px)] pb-12">
       <ScreenHeader back="/profile" title="Settings" titleWeight="medium" />
 
-      <div className="mt-4.25 flex flex-col gap-8.5">
-        <SettingSection label="Profile Information">
+      <div className="mt-4.25 flex flex-col gap-4">
+        <SettingSection label="PINs">
           <SettingCard>
             <SettingLink
-              href="/rates"
-              icon={BadgeDollarIcon}
-              label="Currency Rates"
+              href={settingsHref("transaction-pin")}
+              icon={DialpadCircleIcon}
+              label="Change Transaction PIN"
             />
             <SettingRule />
-            <StatementRequestTrigger />
+            <SettingLink
+              href={settingsHref("forgot-transaction-pin")}
+              icon={DialpadCircleIcon}
+              label="Forgot Transaction PIN?"
+            />
+          </SettingCard>
+
+          <SettingCard>
+            <SettingLink
+              href={settingsHref("login-pin")}
+              icon={DialpadCircleIcon}
+              label="Change Login PIN"
+            />
             <SettingRule />
             <SettingLink
-              href="/referrals"
-              icon={UsersIcon}
-              label="Your Referrals"
+              href={settingsHref("forgot-login-pin")}
+              icon={DialpadCircleIcon}
+              label="Forgot Login PIN?"
             />
           </SettingCard>
         </SettingSection>
 
-        <SettingSection label="Preferences">
+        <AutoLockSheet
+          isOpen={autoLockOpen}
+          onClose={() => setAutoLockOpen(false)}
+          currentTimeout={timeoutSetting}
+          onSelect={updateTimeoutSetting}
+        />
+
+        <SettingSection label="Devices">
+          <SettingCard>
+            <SettingAction
+              onClick={() => setAutoLockOpen(true)}
+              icon={LockIcon}
+              label="Auto-Lock"
+              value={currentOption?.label ?? "15 minutes"}
+            />
+            <SettingRule />
+            <SettingLink
+              href={settingsHref("devices")}
+              icon={MobileIcon}
+              label="See where you're logged in"
+            />
+          </SettingCard>
+        </SettingSection>
+
+        <SettingSection label="Wallet Security">
           <SettingCard>
             <SettingLink
-              href={settingsHref("notifications")}
-              icon={BellAltIcon}
-              label="Notifications"
+              href={settingsHref("private-key")}
+              icon={KeyIcon}
+              label="Export Private Key"
             />
             <SettingRule />
             <SettingLink
-              href={settingsHref("security")}
-              icon={ShieldCheckIcon}
-              label="Security"
-            />
-            <SettingRule />
-            <SettingLink
-              href="/support"
-              icon={HeartAltIcon}
-              label="Help & Support"
+              href={settingsHref("seed-phrase")}
+              icon={KeyIcon}
+              label="Export Seed Phrase"
             />
           </SettingCard>
         </SettingSection>

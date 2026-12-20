@@ -10,6 +10,7 @@ import { EditNicknameSheet } from "@/components/profile/edit-nickname-sheet";
 import { SettingsGearLink } from "@/components/profile/settings-gear-link";
 import { CountryFlag } from "@/components/ui/country-flag";
 import { SheetPortal } from "@/components/ui/sheet-portal";
+import { settingsHref } from "@/components/settings/sections";
 import {
   SettingAction,
   SettingLink,
@@ -20,11 +21,14 @@ import {
   SettingRule,
   SettingSection,
 } from "@/components/settings/setting-section";
+import { StatementRequestTrigger } from "@/components/settings/statement-request-trigger";
 import { ScreenHeader } from "@/components/ui/screen-header";
+import { BadgeDollarIcon } from "@/components/ui/icons/badge-dollar";
+import { BellAltIcon } from "@/components/ui/icons/bell-alt";
 import { ChevronDownIcon } from "@/components/ui/icons/chevron-down";
 import { CornerUpRightIcon } from "@/components/ui/icons/corner-up-right";
 import { GlobeIcon } from "@/components/ui/icons/globe";
-import { PartyBellIcon } from "@/components/ui/icons/party-bell";
+import { HeartAltIcon } from "@/components/ui/icons/heart-alt";
 import { PenLineIcon } from "@/components/ui/icons/pen-line";
 import { PhoneIcon } from "@/components/ui/icons/phone";
 import { ShieldUserIcon } from "@/components/ui/icons/shield-user";
@@ -136,9 +140,14 @@ export function ProfileView({
   // Fallbacks while loading or if data is empty
   const currentNickname =
     profile?.nickname ?? authUser?.nickname ?? initialUser?.nickname ?? null;
-  const displayName =
-    currentNickname || profile?.name || user?.name || profile?.jumpaTag || user?.jumpaTag || ACCOUNT.firstName;
   const displayEmail = profile?.email || user?.email || "";
+  const displayName =
+    currentNickname ||
+    profile?.name ||
+    user?.name ||
+    profile?.jumpaTag ||
+    user?.jumpaTag ||
+    (displayEmail ? displayEmail.split("@")[0] : ACCOUNT.firstName);
   const currentTag = profile?.jumpaTag || user?.jumpaTag || null;
   const referralCode = (user?.referralCode || "JUMPA").toUpperCase();
   const country = getCanonicalCountryName(user?.country);
@@ -246,7 +255,7 @@ export function ProfileView({
       </Link>
 
       <div className="mt-4 flex flex-col gap-4">
-        <SettingSection label="Your profile Information">
+        <SettingSection label="Profile Information">
           <SettingCard className="pb-4">
             {country ? (
               <>
@@ -305,11 +314,49 @@ export function ProfileView({
               value={currentNickname || "Tap to set"}
               onClick={() => setEditingNickname(true)}
             />
-            <SettingRule />
           </SettingCard>
         </SettingSection>
 
-        <SettingSection label="Your wallet Information">
+        <SettingSection label="Account & Preferences">
+          <SettingCard>
+            <SettingLink
+              href="/rates"
+              icon={BadgeDollarIcon}
+              label="Currency Rates"
+            />
+            <SettingRule />
+            <StatementRequestTrigger />
+            <SettingRule />
+            <SettingRow
+              icon={UsersIcon}
+              label="Referral Code"
+              value={referralCode}
+              action={
+                <Link
+                  prefetch={false}
+                  href="/referrals"
+                  className="shrink-0 rounded-pill bg-jumpa-primary-50 px-3 py-1 text-[11px] leading-4 font-semibold text-jumpa-primary-600 tap active:scale-95"
+                >
+                  View referrals
+                </Link>
+              }
+            />
+            <SettingRule />
+            <SettingLink
+              href={settingsHref("notifications")}
+              icon={BellAltIcon}
+              label="Notifications"
+            />
+            <SettingRule />
+            <SettingLink
+              href="/support"
+              icon={HeartAltIcon}
+              label="Help & Support"
+            />
+          </SettingCard>
+        </SettingSection>
+
+        <SettingSection label="Wallet Information">
           <SettingCard>
             {/* Default Stellar Address */}
             <SettingRow
@@ -408,20 +455,6 @@ export function ProfileView({
                 )}
               </>
             )}
-            <SettingRule />
-            <SettingRow
-              icon={UsersIcon}
-              label="Your Referral Code"
-              value={referralCode}
-              action={<CopyButton value={referralCode} />}
-            />
-            <SettingRule />
-            <SettingLink
-              href="/referrals"
-              icon={PartyBellIcon}
-              label="Invite friends to Jumpa and earn rewards"
-              brand
-            />
           </SettingCard>
         </SettingSection>
       </div>

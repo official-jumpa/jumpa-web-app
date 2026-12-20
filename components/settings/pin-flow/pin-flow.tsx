@@ -40,7 +40,7 @@ const PREVIOUS: Partial<Record<Stage, Stage>> = {
   confirm: "create",
 };
 
-const BACK = settingsHref("security");
+const BACK = settingsHref();
 
 /**
  * Every PIN screen under Settings: changing the login or transaction PIN, and

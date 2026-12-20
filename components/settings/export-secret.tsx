@@ -27,7 +27,7 @@ import {
 /** Stands in for the words until the PIN unlocks them. */
 const LOCKED_WORDS = Array.from({ length: 12 }, () => "••••");
 
-const SECURITY = settingsHref("security");
+const SECURITY = settingsHref();
 
 /**
  * Export Private Key and Export Seed Phrase.

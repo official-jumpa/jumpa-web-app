@@ -111,18 +111,17 @@ export function AutoLockModal({ onUnlock }: AutoLockModalProps) {
       aria-label="Screen Lock"
       className="fixed inset-0 z-[9999] flex justify-center bg-jumpa-white animate-in fade-in duration-200"
     >
-      <div className="flex h-full w-full max-w-app flex-col justify-between px-5.5 pt-[calc(env(safe-area-inset-top)+28px)] pb-[calc(env(safe-area-inset-bottom)+24px)]">
+      <div className="flex h-full w-full max-w-app flex-col px-5.5 pt-[calc(env(safe-area-inset-top)+44px)] pb-[calc(env(safe-area-inset-bottom)+24px)]">
         {/* Top Header */}
         <div className="flex flex-col items-center">
-          <div className="mb-9 flex items-center justify-center">
+          <div className="mb-7 flex items-center justify-center">
             <Image
               src="/logo/wordmark/purple.png"
               alt="Jumpa"
               width={106}
               height={22}
               priority
-              style={{ width: "auto", height: "auto" }}
-              className="h-5.5 w-auto"
+              className="h-6 w-auto"
             />
           </div>
 
@@ -136,8 +135,8 @@ export function AutoLockModal({ onUnlock }: AutoLockModalProps) {
           </div>
         </div>
 
-        {/* Middle Code Box & Status */}
-        <div className="my-auto flex w-full flex-col gap-4">
+        {/* PIN Input & Actions — grouped directly under the heading */}
+        <div className="mt-8 flex w-full flex-col gap-3">
           <PinDisplay
             length={PASSWORD_LENGTH}
             value={code.value}
@@ -146,40 +145,48 @@ export function AutoLockModal({ onUnlock }: AutoLockModalProps) {
             onValueChange={handleSet}
           />
 
-          {error ? (
-            <p role="alert" className="text-center text-xs font-medium text-jumpa-danger">
-              {error.replace(/\.+$/, "")}
-            </p>
-          ) : submitting ? (
-            <p className="animate-pulse text-center text-xs text-jumpa-grey-500">
-              Unlocking...
-            </p>
-          ) : null}
-
-          <div className="flex w-full items-center justify-between px-1 pt-1">
+          <div className="flex w-full items-center justify-between px-1">
             <Link
               href="/forgot-password"
-              className="cursor-pointer text-[13px] font-semibold text-jumpa-primary-600 transition-colors hover:text-jumpa-primary-700"
+              className="cursor-pointer py-1 text-[13px] font-semibold text-jumpa-primary-600 transition-colors hover:text-jumpa-primary-700"
             >
               Forgot password?
             </Link>
             <button
               type="button"
               onClick={handleSignOut}
-              className="cursor-pointer text-[13px] font-medium text-jumpa-grey-500 transition-colors hover:text-jumpa-danger"
+              className="cursor-pointer py-1 text-[13px] font-medium text-jumpa-grey-500 transition-colors hover:text-jumpa-danger"
             >
               Sign out
             </button>
           </div>
+
+          {/* Fixed-height status slot prevents vertical layout shift */}
+          <div className="flex min-h-5 items-center justify-center">
+            {error ? (
+              <p
+                role="alert"
+                className="text-center text-xs font-medium text-jumpa-danger"
+              >
+                {error.replace(/\.+$/, "")}
+              </p>
+            ) : submitting ? (
+              <p className="animate-pulse text-center text-xs text-jumpa-grey-500">
+                Unlocking...
+              </p>
+            ) : null}
+          </div>
         </div>
 
         {/* Bottom Numeric Keypad */}
-        <NumericKeypad
-          onDigit={handleDigit}
-          onBackspace={handleBackspace}
-          disabled={submitting}
-          className={KEYPAD_PANEL}
-        />
+        <div className="mt-auto pt-6">
+          <NumericKeypad
+            onDigit={handleDigit}
+            onBackspace={handleBackspace}
+            disabled={submitting}
+            className={KEYPAD_PANEL}
+          />
+        </div>
       </div>
     </div>
   );

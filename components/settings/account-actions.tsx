@@ -7,7 +7,6 @@ import { settingsHref } from "@/components/settings/sections";
 import { SettingAction } from "@/components/settings/setting-row";
 import {
   SettingCard,
-  SettingRule,
   SettingSection,
 } from "@/components/settings/setting-section";
 import { LogOutIcon } from "@/components/ui/icons/log-out";
@@ -41,14 +40,16 @@ export function AccountActions() {
 
   return (
     <>
+      <SettingCard>
+        <SettingAction
+          icon={LogOutIcon}
+          label="Log Out"
+          onClick={() => setOpen(true)}
+        />
+      </SettingCard>
+
       <SettingSection label="Danger Zone">
         <SettingCard>
-          <SettingAction
-            icon={LogOutIcon}
-            label="Log Out"
-            onClick={() => setOpen(true)}
-          />
-          <SettingRule />
           <SettingAction
             icon={TrashAltIcon}
             label="Delete Account"

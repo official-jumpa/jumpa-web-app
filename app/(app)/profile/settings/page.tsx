@@ -5,6 +5,7 @@ import { PinFlow } from "@/components/settings/pin-flow/pin-flow";
 import {
   isSettingsSection,
   SETTINGS_SECTIONS,
+  settingsHref,
 } from "@/components/settings/sections";
 import { SecuritySettings } from "@/components/settings/security-settings";
 import { DeleteAccount } from "@/components/settings/delete-account";
@@ -48,7 +49,8 @@ export default async function SettingsPage({
   if (!section) return <SettingsIndex />;
   if (!isSettingsSection(section)) notFound();
 
-  if (section === "security") return <SecuritySettings />;
+  // Security now lives at the root of /profile/settings; old links redirect cleanly.
+  if (section === "security") redirect(settingsHref());
   if (section === "devices") return <DevicesSettings />;
   if (section === "signout") return <SignoutDevice />;
   if (section === "delete") {

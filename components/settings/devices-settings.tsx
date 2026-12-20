@@ -108,7 +108,7 @@ export function DevicesSettings() {
 
   return (
     <div className="flex min-h-dvh flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+21px)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
-      <ScreenHeader titleStyle="lg" titleWeight="medium" back={settingsHref("security")} title="Devices" />
+      <ScreenHeader titleStyle="lg" titleWeight="medium" back={settingsHref()} title="Devices" />
 
       {notice ? (
         <p

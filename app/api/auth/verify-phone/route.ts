@@ -1,8 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/functions/permissionFunctions";
 import {
-  sendMyazaPhoneOtp,
-  verifyMyazaPhoneOtp,
+  sendTodenPhoneOtp,
+  verifyTodenPhoneOtp,
   skipPhoneVerification,
 } from "@/lib/functions/kycFunctions";
 import { formatZodError } from "@/lib/validations/validation-helper";
@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
     const data = validation.data;
 
     if (data.action === "send") {
-      const result = await sendMyazaPhoneOtp({
+      const result = await sendTodenPhoneOtp({
         phone: data.phone,
         userId: auth.userId,
       });
@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (data.action === "verify") {
-      const result = await verifyMyazaPhoneOtp({
+      const result = await verifyTodenPhoneOtp({
         phone: data.phone,
         code: data.code,
         challengeId: data.challengeId,

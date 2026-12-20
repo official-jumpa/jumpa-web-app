@@ -249,14 +249,10 @@ export const auth = betterAuth({
           const referrerCode = normalizeReferralCode((user as any).referredBy);
           if (referrerCode) {
             try {
-              // Codes are stored uppercase; legacy lowercase `ref-` codes need the
-              // case-insensitive pass, which is safe because the code is [A-Z0-9-] only.
-              const referrer =
-                (await User.findOne({ referralCode: referrerCode }, "_id").lean()) ??
-                (await User.findOne(
-                  { referralCode: new RegExp(`^${referrerCode}$`, "i") },
-                  "_id",
-                ).lean());
+              const referrer = await User.findOne(
+                { referralCode: referrerCode },
+                "_id",
+              ).lean();
               if (referrer && referrer._id !== user.id) {
                 await Referral.create({
                   referrerId: referrer._id,

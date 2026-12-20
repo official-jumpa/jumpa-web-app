@@ -110,7 +110,7 @@ export async function getOrCreateKycRecord(
           selfie: false,
           verification: false,
         },
-        provider: "myaza",
+        provider: "toden",
       },
     },
     { upsert: true, returnDocument: "after", setDefaultsOnInsert: true },
@@ -520,7 +520,7 @@ export async function stageKycVerification(
  * Checks if a pending KYC record has passed its cooldown (`resolveAt`).
  * If still in cooldown, returns the record unchanged.
  * Once `now >= resolveAt`, atomically promotes any staged `pendingOutcome` (or
- * polls Myaza if none was staged) to `approved` or `failed`, syncs the user
+ * polls Toden if none was staged) to `approved` or `failed`, syncs the user
  * profile, triggers referrals, and sends an in-app notification.
  */
 export async function finalizePendingKyc(
@@ -636,28 +636,28 @@ export async function finalizePendingKyc(
     return await KYCSchema.findOne({ userId }).lean<IKYCSchema>();
   }
 
-  // Case 2: No staged outcome (provider returned 202 processing initially) — poll Myaza now
+  // Case 2: No staged outcome (provider returned 202 processing initially) — poll Toden now
   if (!record.verificationId) {
     options?.onStillPending?.("no_verification_id");
     return record;
   }
   try {
-    const myazaData = await checkMyazaVerificationStatus(record.verificationId);
-    if (!myazaData) {
+    const todenData = await checkTodenVerificationStatus(record.verificationId);
+    if (!todenData) {
       options?.onStillPending?.("provider_poll_empty_or_error");
       return record;
     }
 
-    const statusStr = String(myazaData.status || "").toLowerCase();
+    const statusStr = String(todenData.status || "").toLowerCase();
     if (
       statusStr === "approved" ||
       statusStr === "verified" ||
       statusStr === "success" ||
       statusStr === "completed" ||
       statusStr === "passed" ||
-      myazaData.success === true
+      todenData.success === true
     ) {
-      const verifiedDetails = parseMyazaBiodata(myazaData);
+      const verifiedDetails = parseTodenBiodata(todenData);
       const { underAge } = checkMinimumKycAge(verifiedDetails.dateOfBirth, now);
       if (underAge) {
         const updated = await completeKycVerification(userId, {
@@ -667,7 +667,7 @@ export async function finalizePendingKyc(
           stage: "failed",
           details: verifiedDetails,
           rejectionReason: KYC_UNDERAGE_REJECTION_REASON,
-          rawResponse: myazaData,
+          rawResponse: todenData,
         });
         await createNotification({
           userId,
@@ -686,7 +686,7 @@ export async function finalizePendingKyc(
         isCompleted: true,
         stage: "completed",
         details: verifiedDetails,
-        rawResponse: myazaData,
+        rawResponse: todenData,
       });
       await syncKycToUserProfile(userId, verifiedDetails);
       await createNotification({
@@ -709,14 +709,14 @@ export async function finalizePendingKyc(
       statusStr === "cancelled" ||
       statusStr === "canceled"
     ) {
-      const errorMsg = kycFailureMessage(myazaData, record.idType);
+      const errorMsg = kycFailureMessage(todenData, record.idType);
       const updated = await completeKycVerification(userId, {
         verificationId: record.verificationId,
         status: "failed",
         isCompleted: false,
         stage: "failed",
         rejectionReason: errorMsg,
-        rawResponse: myazaData,
+        rawResponse: todenData,
       });
       await createNotification({
         userId,
@@ -731,7 +731,7 @@ export async function finalizePendingKyc(
 
     options?.onStillPending?.(`provider_status:${statusStr || "unknown"}`);
   } catch (pollErr) {
-    console.error(`[Myaza] warning: ${formatOneLineError(pollErr)}`);
+    console.error(`[Toden] warning: ${formatOneLineError(pollErr)}`);
     options?.onStillPending?.(`poll_error:${formatOneLineError(pollErr)}`);
   }
 
@@ -795,7 +795,7 @@ export function formatToCanonicalNigerianPhone(input: string): string {
 
 /** Toden's v1 contact verifications; the legacy /api/kyc/contact/send ignores `maxSends`. */
 function contactVerificationsUrl(): string {
-  const base = process.env.MYAZA_TRUST_BASE_URL || "https://api.toden.co/api/kyc";
+  const base = process.env.TODEN_BASE_URL || process.env.MYAZA_TRUST_BASE_URL || "https://api.toden.co/api/kyc";
   return `${new URL(base).origin}/api/v1/contact/verifications`;
 }
 
@@ -825,9 +825,9 @@ function otpErrorMessage(
 }
 
 /**
- * Sends a phone verification SMS OTP via Myaza Trust KYC REST API.
+ * Sends a phone verification SMS OTP via Toden KYC REST API.
  */
-export async function sendMyazaPhoneOtp(params: {
+export async function sendTodenPhoneOtp(params: {
   phone: string;
   userId?: string;
 }): Promise<{
@@ -853,14 +853,14 @@ export async function sendMyazaPhoneOtp(params: {
   }
 
   const apiKey =
-    process.env.MYAZA_TRUST_SECRET_KEY || process.env.MYAZA_TRUST_SANDBOX_KEY;
+    process.env.TODEN_SECRET_KEY || process.env.TODEN_SANDBOX_KEY || process.env.MYAZA_TRUST_SECRET_KEY || process.env.MYAZA_TRUST_SANDBOX_KEY;
   const url = contactVerificationsUrl();
 
   if (!apiKey) {
     throw new Error(" API key is not configured");
   }
 
-  console.log(`[Myaza Phone OTP] Sending to ${canonicalPhone} via ${url}`);
+  console.log(`[Toden Phone OTP] Sending to ${canonicalPhone} via ${url}`);
 
   const res = await fetch(url, {
     method: "POST",
@@ -885,7 +885,7 @@ export async function sendMyazaPhoneOtp(params: {
 
   if (!res.ok || !verification?.id) {
     console.error(
-      `[myaza_otp] send error: ${res.status} ${formatOneLineError(data?.error || data?.message || "no body")}`,
+      `[toden_otp] send error: ${res.status} ${formatOneLineError(data?.error || data?.message || "no body")}`,
     );
     throw new Error(
       otpErrorMessage(data, res.status, "We couldn't send your code. Please try again later."),
@@ -893,7 +893,7 @@ export async function sendMyazaPhoneOtp(params: {
   }
 
   console.log(
-    `[Myaza Phone OTP] Dispatched challenge ${verification.id}, deliveryChannel: ${verification.deliveryChannel}`,
+    `[Toden Phone OTP] Dispatched challenge ${verification.id}, deliveryChannel: ${verification.deliveryChannel}`,
   );
 
   return {
@@ -906,9 +906,9 @@ export async function sendMyazaPhoneOtp(params: {
 }
 
 /**
- * Checks a phone verification OTP code with Myaza Trust KYC API and updates the user record.
+ * Checks a phone verification OTP code with Toden KYC API and updates the user record.
  */
-export async function verifyMyazaPhoneOtp(params: {
+export async function verifyTodenPhoneOtp(params: {
   phone: string;
   code: string;
   challengeId: string;
@@ -932,13 +932,13 @@ export async function verifyMyazaPhoneOtp(params: {
 
   const canonicalPhone = formatToCanonicalNigerianPhone(phone);
   const apiKey =
-    process.env.MYAZA_TRUST_SECRET_KEY || process.env.MYAZA_TRUST_SANDBOX_KEY;
+    process.env.TODEN_SECRET_KEY || process.env.TODEN_SANDBOX_KEY || process.env.MYAZA_TRUST_SECRET_KEY || process.env.MYAZA_TRUST_SANDBOX_KEY;
 
   if (!apiKey) {
     throw new Error("API key is not configured");
   }
 
-  console.log(`[Myaza Phone OTP] Verifying code for challenge ${challengeId}`);
+  console.log(`[Toden Phone OTP] Verifying code for challenge ${challengeId}`);
 
   const res = await fetch(
     `${contactVerificationsUrl()}/${encodeURIComponent(challengeId.trim())}/check`,
@@ -958,7 +958,7 @@ export async function verifyMyazaPhoneOtp(params: {
 
   if (!res.ok || verification?.status !== "verified") {
     console.error(
-      `[myaza_otp] check error: ${res.status} ${formatOneLineError(data?.error || data?.message || verification?.status || "no body")}`,
+      `[toden_otp] check error: ${res.status} ${formatOneLineError(data?.error || data?.message || verification?.status || "no body")}`,
     );
     throw new Error(otpErrorMessage(data, res.status, "Verification code failed"));
   }
@@ -966,7 +966,7 @@ export async function verifyMyazaPhoneOtp(params: {
   // The code proves the number it was sent to, not whichever number the browser submits.
   const digits = (value: string) => value.replace(/\D/g, "");
   if (digits(verification.destination ?? "") !== digits(canonicalPhone)) {
-    console.error(`[myaza_otp] check error: challenge ${challengeId} was sent to another number`);
+    console.error(`[toden_otp] check error: challenge ${challengeId} was sent to another number`);
     throw new Error("This code was sent to a different number. Please request a new code.");
   }
 
@@ -991,7 +991,7 @@ export async function verifyMyazaPhoneOtp(params: {
   await recordUserActivity({
     userId,
     action: "PHONE_NUMBER_VERIFIED",
-    details: { phone: canonicalPhone, provider: "myaza_trust" },
+    details: { phone: canonicalPhone, provider: "toden" },
   }).catch(() => {});
 
   // Send security alert notification
@@ -1005,7 +1005,7 @@ export async function verifyMyazaPhoneOtp(params: {
   }).catch(() => {});
 
   console.log(
-    `[Myaza Phone OTP] User ${userId} successfully verified phone ${canonicalPhone}`,
+    `[Toden Phone OTP] User ${userId} successfully verified phone ${canonicalPhone}`,
   );
 
   return {
@@ -1164,15 +1164,15 @@ export async function isUserKycVerified(userId: string): Promise<boolean> {
 }
 
 /**
- * Queries the latest verification result from Myaza Trust API for an ongoing verification.
+ * Queries the latest verification result from Toden API for an ongoing verification.
  */
-export async function checkMyazaVerificationStatus(
+export async function checkTodenVerificationStatus(
   verificationId: string,
 ): Promise<any> {
   const apiKey =
-    process.env.MYAZA_TRUST_SECRET_KEY || process.env.MYAZA_TRUST_SANDBOX_KEY;
+    process.env.TODEN_SECRET_KEY || process.env.TODEN_SANDBOX_KEY || process.env.MYAZA_TRUST_SECRET_KEY || process.env.MYAZA_TRUST_SANDBOX_KEY;
   const baseUrl =
-    process.env.MYAZA_TRUST_BASE_URL || "https://api.toden.co/api/kyc";
+    process.env.TODEN_BASE_URL || process.env.MYAZA_TRUST_BASE_URL || "https://api.toden.co/api/kyc";
 
   if (!apiKey || !verificationId) return null;
 
@@ -1186,13 +1186,13 @@ export async function checkMyazaVerificationStatus(
 
     if (!res.ok) {
       console.warn(
-        `[checkMyazaVerificationStatus] HTTP ${res.status} for verification ${verificationId}`,
+        `[Toden] HTTP ${res.status} for verification ${verificationId}`,
       );
       return null;
     }
     return await res.json();
   } catch (err: any) {
-    console.warn("[checkMyazaVerificationStatus] Error:", err.message);
+    console.warn("[Toden] Error:", err.message);
     return null;
   }
 }
@@ -1276,9 +1276,9 @@ export function checkMinimumKycAge(
 }
 
 /**
- * Normalizes biodata returned from Myaza verification results.
+ * Normalizes biodata returned from Toden verification results.
  */
-export function parseMyazaBiodata(data: any): IKycDetails {
+export function parseTodenBiodata(data: any): IKycDetails {
   const resultObj = data?.result || data?.data || data || {};
   const firstName = sanitizeNameText(resultObj.firstName);
   const middleName = sanitizeNameText(resultObj.middleName);
@@ -1318,15 +1318,15 @@ export function parseMyazaBiodata(data: any): IKycDetails {
   };
 }
 
-/** The parts of a Myaza verdict that explain a decline; some arrive nested under `result`/`data`. */
-type MyazaVerdict =
+/** The parts of a Toden verdict that explain a decline; some arrive nested under `result`/`data`. */
+type TodenVerdict =
   | {
       reason?: unknown;
       reasonCode?: unknown;
       message?: unknown;
       error?: unknown;
-      result?: MyazaVerdict;
-      data?: MyazaVerdict;
+      result?: TodenVerdict;
+      data?: TodenVerdict;
     }
   | null
   | undefined;
@@ -1339,12 +1339,12 @@ const KYC_GENERIC_FAILURE =
   "Identity verification could not be completed. Please review your details and try again.";
 
 /**
- * What to tell the user when Myaza declines or fails a verification: our own copy
- * for codes we can act on, then Myaza's `reason` (written for end users), then a
+ * What to tell the user when Toden declines or fails a verification: our own copy
+ * for codes we can act on, then Toden's `reason` (written for end users), then a
  * read of its `message`/`error`.
  */
 export function kycFailureMessage(
-  data: MyazaVerdict,
+  data: TodenVerdict,
   idType?: string | null,
   httpStatus = 200,
 ): string {

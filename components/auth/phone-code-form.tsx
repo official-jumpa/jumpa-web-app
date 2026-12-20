@@ -24,7 +24,7 @@ function formatWait(seconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-/** Phone code entry. Verifies OTP against Myaza Trust via /api/auth/verify-phone. */
+/** Phone code entry. Verifies OTP against Toden via /api/auth/verify-phone. */
 export function PhoneCodeForm({
   nextHref,
   phone,

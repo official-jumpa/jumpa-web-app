@@ -52,10 +52,10 @@ export async function POST(req: NextRequest) {
     const userId = auth.userId;
 
     const apiKey =
-      environment.MYAZA_TRUST_SECRET_KEY || environment.MYAZA_TRUST_SANDBOX_KEY;
-    const baseUrl = environment.MYAZA_TRUST_BASE_URL;
+      environment.TODEN_SECRET_KEY || environment.TODEN_SANDBOX_KEY;
+    const baseUrl = environment.TODEN_BASE_URL;
     if (!apiKey || !baseUrl) {
-      console.error("[Myaza] Missing API credentials");
+      console.error("[Toden] Missing API credentials");
       return NextResponse.json(
         { error: "Verification upload service is temporarily unavailable." },
         { status: 503 },
@@ -233,29 +233,29 @@ export async function POST(req: NextRequest) {
     }
 
     // Credit protection:
-    // - NEVER forward document_back to Myaza (they don't need it).
-    // - NEVER forward NIN document_front to Myaza (NIN is verified by number + selfie only).
+    // - NEVER forward document_back to Toden (they don't need it).
+    // - NEVER forward NIN document_front to Toden (NIN is verified by number + selfie only).
     // - Forward ONLY selfie, or document_front for driver's license / passport.
-    const shouldForwardToMyaza =
+    const shouldForwardToToden =
       normalizedType === "selfie" ||
       (normalizedType === "document_front" && idType !== "nin");
 
     let providerMediaId: string | null = null;
 
-    if (shouldForwardToMyaza) {
+    if (shouldForwardToToden) {
       const safeFilename =
         originalName && originalName.includes(".")
           ? originalName.replace(/\.jpe?g$/i, ".jpeg")
           : `upload_${Date.now()}.${extension}`;
 
       const uploadBlob = new Blob([buffer], { type: mimeType });
-      const myazaFormData = new FormData();
-      myazaFormData.append("file", uploadBlob, safeFilename);
-      myazaFormData.append("type", normalizedType);
-      myazaFormData.append("mimeType", mimeType);
+      const todenFormData = new FormData();
+      todenFormData.append("file", uploadBlob, safeFilename);
+      todenFormData.append("type", normalizedType);
+      todenFormData.append("mimeType", mimeType);
 
       console.log(
-        `[Myaza] Uploading media for userId=${userId}: type=${normalizedType}, mimeType=${mimeType}, size=${file.size} bytes, filename=${safeFilename}`,
+        `[Toden] Uploading media for userId=${userId}: type=${normalizedType}, mimeType=${mimeType}, size=${file.size} bytes, filename=${safeFilename}`,
       );
 
       let response: Response;
@@ -263,13 +263,13 @@ export async function POST(req: NextRequest) {
         response = await fetch(`${baseUrl}/upload`, {
           method: "POST",
           headers: { Authorization: `Bearer ${apiKey}` },
-          body: myazaFormData,
+          body: todenFormData,
           signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
         });
       } catch (fetchErr: any) {
         const isTimeout = isTimeoutError(fetchErr);
         console.error(
-          `[Myaza] ${isTimeout ? `Upload timed out after ${UPLOAD_TIMEOUT_MS}ms` : "Network failure"}:`,
+          `[Toden] ${isTimeout ? `Upload timed out after ${UPLOAD_TIMEOUT_MS}ms` : "Network failure"}:`,
           fetchErr,
         );
         return NextResponse.json(
@@ -290,7 +290,7 @@ export async function POST(req: NextRequest) {
       }
 
       console.log(
-        `[Myaza] response [HTTP ${response.status}]: ${formatOneLineError(data)}`,
+        `[Toden] response [HTTP ${response.status}]: ${formatOneLineError(data)}`,
       );
 
       if (!response.ok || !data?.mediaId) {
@@ -304,7 +304,7 @@ export async function POST(req: NextRequest) {
         }
 
         return handleExternalApiError({
-          provider: "Myaza",
+          provider: "Toden",
           action: "upload",
           status: response.status,
           rawError: data,
@@ -314,7 +314,7 @@ export async function POST(req: NextRequest) {
       providerMediaId = data.mediaId;
     }
 
-    // Persist storage URL + optional Myaza media ID to user's KYC record in MongoDB
+    // Persist storage URL + optional Toden media ID to user's KYC record in MongoDB
     await saveKycMedia(userId, {
       type: normalizedType,
       mediaId: providerMediaId,
@@ -373,7 +373,7 @@ export async function POST(req: NextRequest) {
     });
   } catch (error: any) {
     return handleExternalApiError({
-      provider: "Myaza",
+      provider: "Toden",
       action: "upload",
       status: 500,
       rawError: error,

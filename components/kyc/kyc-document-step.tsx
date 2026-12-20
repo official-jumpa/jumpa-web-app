@@ -314,7 +314,7 @@ export function KycDocumentStep({
         setFrontFile(null);
       }
 
-      // Upload back if required and newly picked (stored in Vercy/DB only, never sent to Myaza)
+      // Upload back if required and newly picked (stored in Vercy/DB only, never sent to Toden)
       if (document.needsBack && backFile) {
         const backRes = await uploadSingleSide(backFile, "document_back");
         if (backRes.photoUrl) nextBackUrl = backRes.photoUrl;

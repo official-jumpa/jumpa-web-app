@@ -114,7 +114,7 @@ export interface IKYCSchema {
   details?: IKycDetails | null;
 
   // Provider & Audit Information
-  provider: string; // e.g. "myaza"
+  provider: string; // e.g. "toden"
   verificationId?: string | null;
   attemptCount?: number;
   rejectionReason?: string | null;
@@ -228,7 +228,7 @@ const KycSchema = new Schema<IKYCSchema>(
     },
 
     // Provider & Audit Information
-    provider: { type: String, default: "myaza" },
+    provider: { type: String, default: "toden" },
     verificationId: { type: String, default: null },
     attemptCount: { type: Number, default: 0 },
     rejectionReason: { type: String, default: null },

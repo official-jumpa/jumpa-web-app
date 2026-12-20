@@ -19,7 +19,7 @@ export interface IReferral {
   referrerId: string;
   referrerCode: string;
   referredUserId: string;
-  /** Legacy flat point; still read by the admin dashboard. */
+  /** Legacy flat point; still read by the dashboard. */
   points: number;
   status: ReferralStatus;
   kycVerifiedAt?: Date | null;

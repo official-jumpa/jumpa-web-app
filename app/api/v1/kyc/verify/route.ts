@@ -9,7 +9,7 @@ import {
   getOrCreateKycRecord,
   KYC_UNDERAGE_REJECTION_REASON,
   kycFailureMessage,
-  parseMyazaBiodata,
+  parseTodenBiodata,
   stageKycVerification,
   syncKycToUserProfile,
 } from "@/lib/functions/kycFunctions";
@@ -26,7 +26,7 @@ import { KYCSchema } from "@/models/KYCSchema";
 
 const VERIFY_TIMEOUT_MS = 15000; // 15s budget for identity matching
 
-const MYAZA_TYPE_MAP: Record<string, string> = {
+const TODEN_TYPE_MAP: Record<string, string> = {
   nin: "nin",
   licence: "drivers-license",
   passport: "passport",
@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
     } = validation.data;
 
     // [GEMINI_KYC_DISABLED] Gemini required a document photo for all ID types including NIN;
-    // Toden (Myaza) verifies NIN by ID number + selfie only, and requires documentFront for licence/passport.
+    // Toden verifies NIN by ID number + selfie only, and requires documentFront for licence/passport.
     // if (!docMediaId) {
     //   return NextResponse.json(
     //     { error: "Please upload a clear photo of your ID document before continuing." },
@@ -99,7 +99,7 @@ export async function POST(req: NextRequest) {
     }
 
     const isDev = !environment.IS_PRODUCTION;
-    const MYAZA_DEV_SANDBOX_IDS: Record<string, string> = {
+    const TODEN_DEV_SANDBOX_IDS: Record<string, string> = {
       nin: "00000000001",
       licence: "TST00000001",
       passport: "A00000001",
@@ -110,7 +110,7 @@ export async function POST(req: NextRequest) {
       // In test/sandbox environment, prefill backend test ID unless the caller specifically
       // sent an alternate canned test ID scenario (e.g. ...00000002 for Not Found, ...00000007 for Expired)
       if (!DEFAULT_SANDBOX_IDS.has(effectiveIdNumber)) {
-        effectiveIdNumber = MYAZA_DEV_SANDBOX_IDS[idType] || "00000000001";
+        effectiveIdNumber = TODEN_DEV_SANDBOX_IDS[idType] || "00000000001";
       }
     } else if (DEFAULT_SANDBOX_IDS.has(effectiveIdNumber)) {
       return NextResponse.json(
@@ -120,17 +120,17 @@ export async function POST(req: NextRequest) {
     }
 
     const apiKey =
-      environment.MYAZA_TRUST_SECRET_KEY || environment.MYAZA_TRUST_SANDBOX_KEY;
-    const baseUrl = environment.MYAZA_TRUST_BASE_URL;
+      environment.TODEN_SECRET_KEY || environment.TODEN_SANDBOX_KEY;
+    const baseUrl = environment.TODEN_BASE_URL;
     if (!apiKey || !baseUrl) {
-      console.error("[Myaza] Missing API credentials");
+      console.error("[Toden] Missing API credentials");
       return NextResponse.json(
         { error: "Identity verification service is temporarily unavailable." },
         { status: 503 },
       );
     }
 
-    const myazaIdType = MYAZA_TYPE_MAP[idType] || idType;
+    const todenIdType = TODEN_TYPE_MAP[idType] || idType;
 
     const kycRecord = await getOrCreateKycRecord(userId);
 
@@ -216,8 +216,8 @@ export async function POST(req: NextRequest) {
     const requestId = `kyc_${userId}_${attemptCount}`;
 
     // Assemble media payload:
-    // - NIN is number-only + selfie on Myaza
-    // - License/passport send documentFront + selfie ONLY (never forward documentBack to Myaza)
+    // - NIN is number-only + selfie on Toden
+    // - License/passport send documentFront + selfie ONLY (never forward documentBack to Toden)
     const mediaIdsPayload: Record<string, string> = {
       selfie: selfieMediaId,
     };
@@ -229,7 +229,7 @@ export async function POST(req: NextRequest) {
     // Verified against source government databases (NIN) or Document Intelligence (License/Passport)
     const verifyPayload = {
       country: "NG",
-      idType: myazaIdType,
+      idType: todenIdType,
       idNumber: effectiveIdNumber,
       externalUserId: userId,
       mediaIds: mediaIdsPayload,
@@ -240,7 +240,7 @@ export async function POST(req: NextRequest) {
     };
 
     console.log(
-      `[Myaza] Submitting verification for ${userId}: ${formatOneLineError(verifyPayload)}`,
+      `[Toden] Submitting verification for ${userId}: ${formatOneLineError(verifyPayload)}`,
     );
 
     let response: Response;
@@ -267,12 +267,12 @@ export async function POST(req: NextRequest) {
       }
 
       console.log(
-        `[Myaza] Upstream response [HTTP ${response.status}]: ${formatOneLineError(data)}`,
+        `[Toden] Upstream response [HTTP ${response.status}]: ${formatOneLineError(data)}`,
       );
     } catch (fetchErr: any) {
       const isTimeout = isTimeoutError(fetchErr);
       console.error(
-        `[Myaza] ${isTimeout ? `Verification timed out after ${VERIFY_TIMEOUT_MS}ms` : "Network exception"}:`,
+        `[Toden] ${isTimeout ? `Verification timed out after ${VERIFY_TIMEOUT_MS}ms` : "Network exception"}:`,
         fetchErr,
       );
       return NextResponse.json(
@@ -305,13 +305,13 @@ export async function POST(req: NextRequest) {
         response.status === 202);
 
     if (isApproved) {
-      const verifiedDetails = parseMyazaBiodata(data);
+      const verifiedDetails = parseTodenBiodata(data);
       const ageCheck = checkMinimumKycAge(verifiedDetails.dateOfBirth);
 
       if (ageCheck.underAge) {
         await completeKycVerification(userId, {
           verificationId,
-          provider: "myaza",
+          provider: "toden",
           status: "failed",
           isCompleted: false,
           stage: "failed",
@@ -325,7 +325,7 @@ export async function POST(req: NextRequest) {
           action: "KYC_SUBMITTED",
           details: {
             verificationId,
-            provider: "myaza",
+            provider: "toden",
             idType,
             status: "failed",
             reason: "underage",
@@ -346,7 +346,7 @@ export async function POST(req: NextRequest) {
 
       await completeKycVerification(userId, {
         verificationId,
-        provider: "myaza",
+        provider: "toden",
         status: "approved",
         isCompleted: true,
         stage: "completed",
@@ -359,7 +359,7 @@ export async function POST(req: NextRequest) {
       logUserActivity({
         userId,
         action: "KYC_SUBMITTED",
-        details: { verificationId, provider: "myaza", idType, status: "approved" },
+        details: { verificationId, provider: "toden", idType, status: "approved" },
         req,
       }).catch(() => {});
 
@@ -386,7 +386,7 @@ export async function POST(req: NextRequest) {
         action: "KYC_SUBMITTED",
         details: {
           verificationId,
-          provider: "myaza",
+          provider: "toden",
           idType,
           status: "pending",
           resolveAt: staged?.resolveAt,
@@ -411,12 +411,12 @@ export async function POST(req: NextRequest) {
     const userFacingError = kycFailureMessage(data, idType, response.status);
 
     console.error(
-      `[Myaza] Upstream failure | Status: ${response.status} | Payload: ${formatOneLineError(data)}`,
+      `[Toden] Upstream failure | Status: ${response.status} | Payload: ${formatOneLineError(data)}`,
     );
 
     await completeKycVerification(userId, {
       verificationId,
-      provider: "myaza",
+      provider: "toden",
       status: "failed",
       isCompleted: false,
       rejectionReason: userFacingError,
@@ -428,7 +428,7 @@ export async function POST(req: NextRequest) {
       action: "KYC_SUBMITTED",
       details: {
         verificationId,
-        provider: "myaza",
+        provider: "toden",
         idType,
         status: "failed",
         rejectionReason: userFacingError,
@@ -598,7 +598,7 @@ export async function POST(req: NextRequest) {
     */
   } catch (error: any) {
     return handleExternalApiError({
-      provider: "Myaza",
+      provider: "Toden",
       action: "verify",
       status: 500,
       rawError: error,

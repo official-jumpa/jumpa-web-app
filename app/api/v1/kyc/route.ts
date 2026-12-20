@@ -151,7 +151,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(toClientKycDto(kycRecord, includeDetails), { status: 200 });
   } catch (error: any) {
     return handleExternalApiError({
-      provider: "Myaza",
+      provider: "Toden",
       action: "status",
       status: 500,
       rawError: error,
@@ -263,7 +263,7 @@ export async function PATCH(req: NextRequest) {
     );
   } catch (error: any) {
     return handleExternalApiError({
-      provider: "Myaza",
+      provider: "Toden",
       action: "details",
       status: 500,
       rawError: error,
@@ -302,7 +302,7 @@ export async function DELETE() {
     );
   } catch (error: any) {
     return handleExternalApiError({
-      provider: "Myaza",
+      provider: "Toden",
       action: "status",
       status: 500,
       rawError: error,

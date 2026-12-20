@@ -112,6 +112,9 @@ export function AutoLockModal({ onUnlock }: AutoLockModalProps) {
       className="fixed inset-0 z-[9999] flex justify-center bg-jumpa-white animate-in fade-in duration-200"
     >
       <div className="flex h-full w-full max-w-app flex-col px-5.5 pt-[calc(env(safe-area-inset-top)+44px)] pb-[calc(env(safe-area-inset-bottom)+24px)]">
+        {/* Spare height goes above the logo first, up to 88px; the rest goes above the keypad */}
+        <div className="max-h-22 grow" />
+
         {/* Top Header */}
         <div className="flex flex-col items-center">
           <div className="mb-7 flex items-center justify-center">
@@ -179,7 +182,7 @@ export function AutoLockModal({ onUnlock }: AutoLockModalProps) {
         </div>
 
         {/* Bottom Numeric Keypad */}
-        <div className="mt-auto pt-6">
+        <div className="mt-auto pt-3">
           <NumericKeypad
             onDigit={handleDigit}
             onBackspace={handleBackspace}

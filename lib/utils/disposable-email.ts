@@ -1,4 +1,4 @@
-import disposableDomains from "disposable-email-domains";
+import { createRequire } from "node:module";
 
 /**
  * Additional rotating disposable/temp-mail domains observed in production abuse
@@ -27,10 +27,26 @@ const EXTRA_DISPOSABLE_DOMAINS = [
   "mohmal.com",
 ] as const;
 
-const DISPOSABLE_DOMAIN_SET = new Set<string>([
-  ...(disposableDomains as string[]).map((d) => d.toLowerCase().trim()),
-  ...EXTRA_DISPOSABLE_DOMAINS,
-]);
+declare global {
+  var __disposableDomainSet: Set<string> | undefined;
+}
+
+const require = createRequire(import.meta.url);
+
+function getDisposableDomainSet(): Set<string> {
+  if (!globalThis.__disposableDomainSet) {
+    const disposableDomains = require("disposable-email-domains") as string[];
+    const set = new Set<string>();
+    for (const d of disposableDomains) {
+      set.add(d.toLowerCase().trim());
+    }
+    for (const d of EXTRA_DISPOSABLE_DOMAINS) {
+      set.add(d);
+    }
+    globalThis.__disposableDomainSet = set;
+  }
+  return globalThis.__disposableDomainSet;
+}
 
 /**
  * Returns true if the email address uses a known disposable/temporary domain
@@ -45,13 +61,15 @@ export function isDisposableEmail(rawEmail: string): boolean {
   const domain = trimmed.slice(atIndex + 1).replace(/\.+$/, "");
   if (!domain) return false;
 
-  if (DISPOSABLE_DOMAIN_SET.has(domain)) return true;
+  const domainSet = getDisposableDomainSet();
+
+  if (domainSet.has(domain)) return true;
 
   // Check parent domains for subdomain tricks (e.g. abc.yopmail.com)
   const parts = domain.split(".");
   for (let i = 1; i < parts.length - 1; i++) {
     const parent = parts.slice(i).join(".");
-    if (DISPOSABLE_DOMAIN_SET.has(parent)) return true;
+    if (domainSet.has(parent)) return true;
   }
 
   return false;

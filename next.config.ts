@@ -22,6 +22,7 @@ const NO_STORE = "private, no-cache, no-store, max-age=0, must-revalidate";
 
 const nextConfig: NextConfig = {
   agentRules: false,
+  serverExternalPackages: ["disposable-email-domains"],
   experimental: {
     agentUpgrade: false
   },

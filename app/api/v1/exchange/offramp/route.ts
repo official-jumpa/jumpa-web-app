@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/functions/permissionFunctions";
 import { SwitchService } from "@/lib/switch";
-import { resolveBankCode } from "@/lib/switch-banks";
+import { resolveBankCode } from "@/lib/NigerianBanks";
 import { findPaystackBank, validateAccountNumber } from "@/lib/paystack";
 import {
   createTransactionRecord,

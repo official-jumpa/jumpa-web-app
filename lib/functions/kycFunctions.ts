@@ -795,7 +795,7 @@ export function formatToCanonicalNigerianPhone(input: string): string {
 
 /** Toden's v1 contact verifications; the legacy /api/kyc/contact/send ignores `maxSends`. */
 function contactVerificationsUrl(): string {
-  const base = process.env.TODEN_BASE_URL || process.env.MYAZA_TRUST_BASE_URL || "https://api.toden.co/api/kyc";
+  const base = process.env.TODEN_BASE_URL || "https://api.toden.co/api/kyc";
   return `${new URL(base).origin}/api/v1/contact/verifications`;
 }
 
@@ -853,7 +853,7 @@ export async function sendTodenPhoneOtp(params: {
   }
 
   const apiKey =
-    process.env.TODEN_SECRET_KEY || process.env.TODEN_SANDBOX_KEY || process.env.MYAZA_TRUST_SECRET_KEY || process.env.MYAZA_TRUST_SANDBOX_KEY;
+    process.env.TODEN_SECRET_KEY || process.env.TODEN_SANDBOX_KEY;
   const url = contactVerificationsUrl();
 
   if (!apiKey) {
@@ -932,7 +932,7 @@ export async function verifyTodenPhoneOtp(params: {
 
   const canonicalPhone = formatToCanonicalNigerianPhone(phone);
   const apiKey =
-    process.env.TODEN_SECRET_KEY || process.env.TODEN_SANDBOX_KEY || process.env.MYAZA_TRUST_SECRET_KEY || process.env.MYAZA_TRUST_SANDBOX_KEY;
+    process.env.TODEN_SECRET_KEY || process.env.TODEN_SANDBOX_KEY;
 
   if (!apiKey) {
     throw new Error("API key is not configured");
@@ -1170,9 +1170,9 @@ export async function checkTodenVerificationStatus(
   verificationId: string,
 ): Promise<any> {
   const apiKey =
-    process.env.TODEN_SECRET_KEY || process.env.TODEN_SANDBOX_KEY || process.env.MYAZA_TRUST_SECRET_KEY || process.env.MYAZA_TRUST_SANDBOX_KEY;
+    process.env.TODEN_SECRET_KEY || process.env.TODEN_SANDBOX_KEY;
   const baseUrl =
-    process.env.TODEN_BASE_URL || process.env.MYAZA_TRUST_BASE_URL || "https://api.toden.co/api/kyc";
+    process.env.TODEN_BASE_URL || "https://api.toden.co/api/kyc";
 
   if (!apiKey || !verificationId) return null;
 

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/functions/permissionFunctions";
 import { findPaystackBank, validateAccountNumber } from "@/lib/paystack";
-import { supportedBanks } from "@/lib/constants/banks";
+import { supportedBanks } from "@/lib/NigerianBanks";
 import { findNigerianBank } from "@/lib/constants/nigerian-banks";
 import { resolveAccountQuerySchema } from "@/lib/validations/bank.validation";
 import { formatZodError } from "@/lib/validations/validation-helper";

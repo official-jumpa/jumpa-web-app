@@ -37,7 +37,7 @@ import {
   findCashOutInFlight,
 } from "@/lib/functions/transactionFunctions";
 import { SwitchService } from "@/lib/switch";
-import { resolveBankCode } from "@/lib/switch-banks";
+import { resolveBankCode } from "@/lib/NigerianBanks";
 import {
   getCachedWalletBalances,
   type TokenBalanceInfo,

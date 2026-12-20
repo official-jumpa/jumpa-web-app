@@ -19,7 +19,7 @@ import { SegmentedToggle } from "@/components/ui/segmented-toggle";
 import { WithdrawalsPausedNote } from "@/components/send/withdrawals-paused-note";
 import { getAssetLogo } from "@/lib/assets";
 import { MOBILE_NETWORKS, PHONE_NUMBER_MIN } from "@/lib/bills";
-import { supportedBanks } from "@/lib/constants/banks";
+import { supportedBanks } from "@/lib/NigerianBanks";
 import { nigerianBanks } from "@/lib/constants/nigerian-banks";
 import { centiivBanks } from "@/lib/constants/centiiv-banks";
 import {

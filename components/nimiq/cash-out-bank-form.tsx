@@ -13,7 +13,7 @@ import { Combobox } from "@/components/ui/combobox";
 import { FieldError } from "@/components/ui/field-error";
 import { CircleInformationIcon } from "@/components/ui/icons/circle-information";
 import { ShieldCheckIcon } from "@/components/ui/icons/shield-check";
-import { supportedBanks } from "@/lib/constants/banks";
+import { supportedBanks } from "@/lib/NigerianBanks";
 import { nimiqApi } from "@/lib/nimiq/api-client";
 import type { SavedBank } from "@/lib/nimiq/recipients";
 import { ACCOUNT_NUMBER_MIN, titleCaseName } from "@/lib/transfer";

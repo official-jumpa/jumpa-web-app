@@ -1,11 +1,10 @@
-import { supportedBanks } from "@/lib/constants/banks";
+import { resolveBankCode, supportedBanks } from "@/lib/NigerianBanks";
 import { findNigerianBank } from "@/lib/constants/nigerian-banks";
 import {
   aellaBankNameEnquiry,
   isAellaBank,
 } from "@/lib/functions/aellaFunctions";
 import { findPaystackBank, validateAccountNumber } from "@/lib/paystack";
-import { resolveBankCode } from "@/lib/switch-banks";
 import { formatOneLineError } from "@/lib/utils/api-best-practices";
 
 const AELLA_CBN_CODE = "090614";

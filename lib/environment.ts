@@ -259,13 +259,10 @@ export const environment = {
   ADMIN_EMAILS: process.env.ADMIN_EMAILS || "",
 
   // TODEN KYC
-  TODEN_SECRET_KEY:
-    process.env.TODEN_SECRET_KEY || process.env.MYAZA_TRUST_SECRET_KEY || "",
-  TODEN_SANDBOX_KEY:
-    process.env.TODEN_SANDBOX_KEY || process.env.MYAZA_TRUST_SANDBOX_KEY || "",
+  TODEN_SECRET_KEY: process.env.TODEN_SECRET_KEY || "",
+  TODEN_SANDBOX_KEY: process.env.TODEN_SANDBOX_KEY || "",
   TODEN_BASE_URL:
     process.env.TODEN_BASE_URL ||
-    process.env.MYAZA_TRUST_BASE_URL ||
     (process.env.NODE_ENV === "production"
       ? "https://api.toden.co/api/kyc"
       : "https://sandbox-api.toden.co/api/kyc"),

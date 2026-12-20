@@ -8461,3 +8461,31 @@ export function resolveNigerianBank(input: string): NigerianBank | null {
 
   return null;
 }
+
+export interface SupportedBank {
+  name: string;
+  code: string;
+}
+
+/** Paystack/CBN bank list for bank pickers and account resolution. */
+export const supportedBanks: SupportedBank[] = NIGERIAN_BANKS.map((b) => ({
+  name: b.name,
+  code: b.paystackCode || b.cbnCode,
+}));
+
+/** Resolve a Switch bank code from a user-supplied or Paystack bank name. */
+export function resolveBankCode(
+  bankNameInput: string,
+): { code: string; name: string } | null {
+  if (!bankNameInput || typeof bankNameInput !== "string") return null;
+
+  const master = resolveNigerianBank(bankNameInput);
+  if (master && (master.switchCode || master.cbnCode)) {
+    return {
+      code: master.switchCode || master.cbnCode,
+      name: master.name,
+    };
+  }
+
+  return null;
+}

@@ -102,7 +102,6 @@ export function NairaDepositView({
   initialToken,
   addresses,
   balances,
-  nairaBalance,
   nairaAccount,
   withdrawalsPaused = false,
 }: {
@@ -110,8 +109,6 @@ export function NairaDepositView({
   addresses: WalletAddresses;
   /** Plain token amounts the user already holds, for the receive leg. */
   balances: Record<NairaToken, string>;
-  /** Legacy numeric balance prop (superseded by `nairaAccount.balance` when provided). */
-  nairaBalance?: number;
   /** The user's Aella Naira virtual account details + balance. */
   nairaAccount?: NairaAccountSummary | null;
   /** When true, bypasses Aella payout and falls back to external-bank Switch checkout. */
@@ -131,9 +128,7 @@ export function NairaDepositView({
   const hasAellaAccount = Boolean(
     nairaAccount?.hasAccount && nairaAccount.accountNumber,
   );
-  const availableNaira = nairaAccount?.hasAccount
-    ? nairaAccount.balance
-    : (nairaBalance ?? 0);
+  const availableNaira = nairaAccount?.hasAccount ? nairaAccount.balance : 0;
   const useAellaMode = hasAellaAccount && !withdrawalsPaused;
 
   const naira = Number(amount) || 0;
@@ -337,11 +332,7 @@ export function NairaDepositView({
           <QuoteLeg
             label="You send"
             symbol="NGN"
-            balance={
-              hasAellaAccount || nairaBalance !== undefined
-                ? String(availableNaira)
-                : undefined
-            }
+            balance={hasAellaAccount ? String(availableNaira) : undefined}
             options={NAIRA_OPTION}
             onSymbolChange={() => {}}
             locked

@@ -44,7 +44,7 @@ export const updateProfileSchema = z.object({
     .trim()
     .transform((v) =>
       v
-        .replace(/(\.jumpa|@jumpa)$/i, "")
+        .replace(/\.jumpa$/i, "")
         .replace(/^@+/, "")
         .toLowerCase()
         .replace(/[^a-z0-9_]/g, "")

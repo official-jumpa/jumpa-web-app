@@ -1,5 +1,5 @@
 import { connectDB } from "@/lib/db";
-import { extractJumpaHandle, jumpaTagDbVariants } from "@/lib/jumpa-tag";
+import { extractJumpaHandle, formatJumpaTag } from "@/lib/jumpa-tag";
 import { normaliseTag } from "@/lib/sign-up";
 import { normalizeEmail } from "@/lib/utils/email-policy";
 import { isValidNigerianPhone } from "@/lib/validations/bills.validation";
@@ -45,10 +45,9 @@ async function findUser(query: string): Promise<IUser | null> {
     }).lean<IUser>();
   }
 
-  // Tags are stored as "@<handle>.jumpa"; older rows may carry "<handle>@jumpa" or the bare handle.
   const tag = normaliseTag(extractJumpaHandle(raw));
   return tag
-    ? User.findOne({ jumpaTag: { $in: jumpaTagDbVariants(tag) } }).lean<IUser>()
+    ? User.findOne({ jumpaTag: formatJumpaTag(tag) }).lean<IUser>()
     : null;
 }
 
@@ -114,7 +113,7 @@ export async function findJumpaRecipients(query: string, callerId: string): Prom
   }
 
   const tag = normaliseTag(extractJumpaHandle(raw));
-  const words = raw.replace(/^@+/, "").replace(/(\.jumpa|@jumpa)$/i, "").trim();
+  const words = raw.replace(/^@+/, "").replace(/\.jumpa$/i, "").trim();
   if (!tag && !words) return [];
 
   const or: Record<string, unknown>[] = [];

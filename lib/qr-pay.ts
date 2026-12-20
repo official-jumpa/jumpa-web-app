@@ -101,9 +101,8 @@ export function parseQrPayload(raw: string): ParsedQrPayload {
     // Not a URL — check tag / wallet formats below.
   }
 
-  // 2. Bare Jumpa tag: "martins@jumpa", "@barry.jumpa", or "barry.jumpa"
+  // 2. Bare Jumpa tag: "@barry.jumpa", "barry.jumpa", or "@barry"
   if (
-    /^[a-zA-Z0-9._-]+@jumpa$/i.test(text) ||
     /^@?[a-zA-Z0-9._-]+\.jumpa$/i.test(text) ||
     /^@[a-zA-Z0-9._-]{2,40}$/.test(text)
   ) {

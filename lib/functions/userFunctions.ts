@@ -1,5 +1,5 @@
 import { connectDB, getDb } from "@/lib/db";
-import { jumpaTagDbVariants } from "@/lib/jumpa-tag";
+import { formatJumpaTag } from "@/lib/jumpa-tag";
 import { User, type IUser } from "@/models/User";
 import { UserActivityLog, type IUserActivityLog } from "@/models/UserActivityLog";
 import {
@@ -639,11 +639,9 @@ export async function findUserByJumpaTag(
   jumpaTag: string,
 ): Promise<IUser | null> {
   await connectDB();
-  const variants = jumpaTagDbVariants(jumpaTag);
-  if (variants.length === 0) return null;
-  const user = await User.findOne({
-    jumpaTag: { $in: variants },
-  }).lean<IUser>();
+  const canonical = formatJumpaTag(jumpaTag);
+  if (!canonical) return null;
+  const user = await User.findOne({ jumpaTag: canonical }).lean<IUser>();
   return user ?? null;
 }
 

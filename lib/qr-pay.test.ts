@@ -24,8 +24,8 @@ describe("QR Pay payload encode/decode", () => {
     });
   });
 
-  test("normalizes legacy name@jumpa and @tag.jumpa strings to @tag.jumpa", () => {
-    assert.deepEqual(parseQrPayload("martins@jumpa"), {
+  test("decodes bare @tag.jumpa and tag.jumpa strings", () => {
+    assert.deepEqual(parseQrPayload("martins.jumpa"), {
       kind: "jumpa",
       tag: "martins.jumpa",
       handle: "@martins.jumpa",

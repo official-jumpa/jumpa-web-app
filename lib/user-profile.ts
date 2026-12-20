@@ -1,5 +1,5 @@
 import { connectDB } from "@/lib/db";
-import { formatJumpaTag, jumpaTagDbVariants } from "@/lib/jumpa-tag";
+import { formatJumpaTag } from "@/lib/jumpa-tag";
 import { generateReferralCode } from "@/lib/schema-ids";
 import { detectUserCountry } from "@/lib/location";
 import { User, type IUser } from "@/models/User";
@@ -38,7 +38,7 @@ export async function generateUniqueJumpaTag(
   const base = sanitizeHandle(name, email);
   let candidate = formatJumpaTag(base);
 
-  const existing = await User.findOne({ jumpaTag: { $in: jumpaTagDbVariants(base) } });
+  const existing = await User.findOne({ jumpaTag: candidate });
   if (!existing) {
     return candidate;
   }
@@ -46,9 +46,8 @@ export async function generateUniqueJumpaTag(
   // Collision resolution: append 2-3 random digits
   for (let i = 0; i < 10; i++) {
     const suffix = Math.floor(10 + Math.random() * 90);
-    const nextHandle = `${base}${suffix}`;
-    candidate = formatJumpaTag(nextHandle);
-    const taken = await User.findOne({ jumpaTag: { $in: jumpaTagDbVariants(nextHandle) } });
+    candidate = formatJumpaTag(`${base}${suffix}`);
+    const taken = await User.findOne({ jumpaTag: candidate });
     if (!taken) {
       return candidate;
     }

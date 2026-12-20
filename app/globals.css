@@ -353,6 +353,9 @@
      liveness check is watching, so a working camera never looks frozen. */
   --animate-kyc-flash: kyc-flash 360ms var(--ease-jumpa) forwards;
   --animate-kyc-scan: kyc-scan 2600ms var(--ease-jumpa) infinite;
+  /* QR viewfinder beam, down and back up. Animates `translate`, so the
+     carrier's `-translate-y-1/2` rest (beam mid-box) shows with motion off. */
+  --animate-qr-beam: qr-beam 2000ms ease-in-out infinite alternate;
 
   /* One confetti piece on the waitlist celebration. Each carries its own
      `--dx`/`--dy`/`--spin`, so one keyframe scatters the whole burst. */
@@ -575,6 +578,15 @@
     100% {
       transform: translateY(110%);
       opacity: 0;
+    }
+  }
+
+  @keyframes qr-beam {
+    from {
+      translate: 0 -100%;
+    }
+    to {
+      translate: 0 0;
     }
   }
 

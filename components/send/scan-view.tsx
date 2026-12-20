@@ -10,6 +10,7 @@ import {
 } from "@/components/send/qr-confirm-sheet";
 import { QrPayMe } from "@/components/send/qr-pay-me";
 import { QrCodeAltIcon } from "@/components/ui/icons/qr-code-alt";
+import { coverCrop } from "@/lib/camera-crop";
 import type { JumpaRecipient } from "@/lib/jumpa-send";
 import {
   normalizeJumpaTag,
@@ -31,10 +32,13 @@ type BarcodeDetectorCtor = new (options?: {
   formats: string[];
 }) => BarcodeDetectorLike;
 
-type Decode = (
-  video: HTMLVideoElement,
-  canvas: HTMLCanvasElement,
-) => Promise<string | null>;
+/** Reads a QR code from a canvas holding the viewfinder's part of the feed. */
+type Decode = (canvas: HTMLCanvasElement) => Promise<string | null>;
+
+/** The one 2D context of the scan canvas; both decoders and the capture share it. */
+function scanContext(canvas: HTMLCanvasElement) {
+  return canvas.getContext("2d", { willReadFrequently: true });
+}
 
 /**
  * Chromium decodes QR natively; iOS Safari ships no `BarcodeDetector`, so jsQR
@@ -48,9 +52,9 @@ async function createDecoder(): Promise<Decode> {
   if (Detector) {
     try {
       const detector = new Detector({ formats: ["qr_code"] });
-      return async (video) => {
+      return async (canvas) => {
         try {
-          const codes = await detector.detect(video);
+          const codes = await detector.detect(canvas);
           return codes[0]?.rawValue ?? null;
         } catch {
           return null;
@@ -62,23 +66,50 @@ async function createDecoder(): Promise<Decode> {
   }
 
   const { default: jsQR } = await import("jsqr");
-  return async (video, canvas) => {
-    const width = video.videoWidth;
-    const height = video.videoHeight;
-    if (!width || !height) return null;
-
-    canvas.width = width;
-    canvas.height = height;
-    const context = canvas.getContext("2d", { willReadFrequently: true });
+  return async (canvas) => {
+    const context = scanContext(canvas);
     if (!context) return null;
-
-    context.drawImage(video, 0, 0, width, height);
+    const { width, height } = canvas;
     const frame = context.getImageData(0, 0, width, height);
     return (
       jsQR(frame.data, width, height, { inversionAttempts: "dontInvert" })
         ?.data ?? null
     );
   };
+}
+
+/**
+ * Copies the part of the feed inside the viewfinder onto `canvas`, so a code
+ * elsewhere in the camera's view is never read. False until the feed has a size.
+ */
+function captureViewfinder(
+  video: HTMLVideoElement,
+  viewfinder: HTMLElement,
+  canvas: HTMLCanvasElement,
+): boolean {
+  const crop = coverCrop(
+    { width: video.videoWidth, height: video.videoHeight },
+    video.getBoundingClientRect(),
+    viewfinder.getBoundingClientRect(),
+  );
+  const context = crop && scanContext(canvas);
+  if (!crop || !context) return false;
+
+  // Resizing clears the canvas, so only do it when the crop changes.
+  if (canvas.width !== crop.width) canvas.width = crop.width;
+  if (canvas.height !== crop.height) canvas.height = crop.height;
+  context.drawImage(
+    video,
+    crop.left,
+    crop.top,
+    crop.width,
+    crop.height,
+    0,
+    0,
+    crop.width,
+    crop.height,
+  );
+  return true;
 }
 
 /** Decode a QR code from an uploaded Album image using jsQR. */
@@ -125,6 +156,7 @@ export function ScanView({ back = "/home" }: { back?: string }) {
   const [confirmState, setConfirmState] = useState<QrConfirmState | null>(null);
 
   const videoRef = useRef<HTMLVideoElement>(null);
+  const viewfinderRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<MediaStreamTrack | null>(null);
   const albumInputRef = useRef<HTMLInputElement>(null);
   const pausedRef = useRef(false);
@@ -285,10 +317,20 @@ export function ScanView({ back = "/home" }: { back?: string }) {
       const decode = await createDecoder();
       if (stopped) return;
 
+      // One read at a time: the next capture would redraw the canvas mid-decode.
+      let reading = false;
       timer = window.setInterval(async () => {
-        if (stopped || pausedRef.current || !videoRef.current) return;
-        const found = await decode(videoRef.current, canvas);
-        if (found) {
+        const video = videoRef.current;
+        const viewfinder = viewfinderRef.current;
+        if (stopped || reading || pausedRef.current || !video || !viewfinder) {
+          return;
+        }
+        if (!captureViewfinder(video, viewfinder, canvas)) return;
+        reading = true;
+        const found = await decode(canvas).finally(() => {
+          reading = false;
+        });
+        if (found && !stopped) {
           void handleDecodedRaw(found);
         }
       }, SCAN_MS);
@@ -436,15 +478,24 @@ export function ScanView({ back = "/home" }: { back?: string }) {
         <div className="relative z-10 flex flex-1 flex-col items-center justify-between pt-14 pb-[calc(env(safe-area-inset-bottom)+28px)]">
           {/* Center Viewfinder + Flashlight */}
           <div className="flex flex-col items-center">
-            <div className="relative flex size-58 items-center justify-center">
+            {/* Only the feed inside this box is read for a code */}
+            <div
+              ref={viewfinderRef}
+              className="relative flex size-58 items-center justify-center"
+            >
               {/* Four white rounded corner brackets */}
               <span className="absolute top-0 left-0 size-11 rounded-tl-2xl border-t-[3.5px] border-l-[3.5px] border-jumpa-white" />
               <span className="absolute top-0 right-0 size-11 rounded-tr-2xl border-t-[3.5px] border-r-[3.5px] border-jumpa-white" />
               <span className="absolute bottom-0 left-0 size-11 rounded-bl-2xl border-b-[3.5px] border-l-[3.5px] border-jumpa-white" />
               <span className="absolute right-0 bottom-0 size-11 rounded-br-2xl border-r-[3.5px] border-b-[3.5px] border-jumpa-white" />
 
-              {/* Lime scanning beam */}
-              <span className="h-[3px] w-44 animate-pulse rounded-pill bg-[#D8F911] shadow-[0_0_12px_rgba(216,249,17,0.75)]" />
+              {/* Scanning beam on its carrier's bottom edge: the carrier sweeping -100%→0 carries it top to bottom */}
+              <span
+                aria-hidden="true"
+                className="absolute inset-x-7 inset-y-6 -translate-y-1/2 animate-qr-beam"
+              >
+                <span className="absolute inset-x-0 bottom-0 h-0.75 rounded-pill bg-[#D8F911] shadow-[0_0_12px_rgba(216,249,17,0.75)]" />
+              </span>
             </div>
 
             <p className="mt-7 text-center text-sm font-medium text-white/90">

@@ -4,6 +4,8 @@ export interface SessionItem {
   id: string;
   isCurrent: boolean;
   ipAddress: string;
+  /** Resolved "City, Country" (e.g. "Lagos, Nigeria") or "Local device". */
+  location?: string | null;
   userAgent: string;
   os: string;
   browser: string;
@@ -39,5 +41,6 @@ export function deviceName(session: SessionItem): string {
 /** The line under it: when it signed in, and from where. */
 export function deviceTrace(session: SessionItem): string {
   const stamp = formatSignIn(session.createdAt);
-  return session.ipAddress ? `${stamp} · ${session.ipAddress}` : stamp;
+  const place = session.location || session.ipAddress;
+  return place ? `${stamp} · ${place}` : stamp;
 }

@@ -23,7 +23,7 @@ import { normalizeReferralCode } from "@/lib/referrals/rules";
 import { Referral } from "@/models/Referral";
 import { Wallet } from "@/models/Wallet";
 
-import { detectUserCountry } from "./location";
+import { detectRequestLocation, detectUserCountry } from "./location";
 import { recordUserActivity, shouldSendNotification } from "./functions/userFunctions";
 import { createNotification } from "./functions/notificationFunctions";
 import { formatSignInDescription, parseUserAgent } from "./user-agent";
@@ -101,6 +101,24 @@ export const auth = betterAuth({
         after: async (session) => {
           try {
             const userId = session.userId;
+
+            // Resolve & persist login location ("City, Country") on the session doc without blocking login
+            void (async () => {
+              try {
+                const location = await detectRequestLocation(session.ipAddress);
+                if (location) {
+                  await getDb()
+                    .collection("session")
+                    .updateOne(
+                      { _id: session.id as any },
+                      { $set: { location } },
+                    );
+                }
+              } catch {
+                // Non-critical; GET /api/auth/sessions has a lazy fallback.
+              }
+            })();
+
             const wallet = await Wallet.findOne({ userId });
 
             await User.updateOne(

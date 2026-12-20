@@ -131,7 +131,13 @@ export function DevicesSettings() {
             <DeviceCard
               session={current}
               tone="current"
-              status={current?.ipAddress ? `${current.ipAddress} · Active now` : "Active now"}
+              status={
+                current?.location
+                  ? `${current.location} · Active now`
+                  : current?.ipAddress
+                    ? `${current.ipAddress} · Active now`
+                    : "Active now"
+              }
               action={
                 <Link href={settingsHref("signout")} className={`${PILL} ${TONE.current.pill}`}>
                   Signout
@@ -150,7 +156,11 @@ export function DevicesSettings() {
                     <DeviceCard
                       session={session}
                       tone="other"
-                      status={`Last active ${formatSignIn(session.updatedAt)}`}
+                      status={
+                        session.location
+                          ? `${session.location} · Last active ${formatSignIn(session.updatedAt)}`
+                          : `Last active ${formatSignIn(session.updatedAt)}`
+                      }
                       action={
                         <button
                           type="button"

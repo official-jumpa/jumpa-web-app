@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { getDb } from "@/lib/db";
 import { requireActiveUser } from "@/lib/functions/permissionFunctions";
 import {
   getUserActiveSessions,
@@ -6,6 +7,7 @@ import {
   deleteOtherUserSessions,
   logUserActivity,
 } from "@/lib/functions/userFunctions";
+import { resolveIpLocation } from "@/lib/location";
 import { parseUserAgent } from "@/lib/user-agent";
 import { deleteSessionQuerySchema } from "@/lib/validations/user.validation";
 import { formatZodError } from "@/lib/validations/validation-helper";
@@ -24,6 +26,46 @@ export async function GET() {
     const currentToken = session.session?.token;
     const currentId = session.session?.id;
 
+    // Lazily resolve & persist location for any active session still missing it
+    const missingIpSet = new Set<string>();
+    for (const s of rawSessions as any[]) {
+      if (!s.location && typeof s.ipAddress === "string" && s.ipAddress.trim()) {
+        missingIpSet.add(s.ipAddress.trim());
+      }
+    }
+
+    const resolvedByIp = new Map<string, string | null>();
+    if (missingIpSet.size > 0) {
+      await Promise.all(
+        [...missingIpSet].map(async (ip) => {
+          resolvedByIp.set(ip, await resolveIpLocation(ip));
+        }),
+      );
+
+      // Persist resolved locations back onto those session docs (non-blocking)
+      const ops: any[] = [];
+      for (const s of rawSessions as any[]) {
+        if (!s.location && s.ipAddress) {
+          const loc = resolvedByIp.get(String(s.ipAddress).trim());
+          if (loc) {
+            s.location = loc;
+            ops.push({
+              updateOne: {
+                filter: { _id: s._id },
+                update: { $set: { location: loc } },
+              },
+            });
+          }
+        }
+      }
+      if (ops.length > 0) {
+        getDb()
+          .collection("session")
+          .bulkWrite(ops, { ordered: false })
+          .catch(() => {});
+      }
+    }
+
     const sessions = rawSessions.map((s: any) => {
       const isCurrent =
         (currentId && s._id === currentId) ||
@@ -35,6 +77,7 @@ export async function GET() {
         id: s._id,
         isCurrent: Boolean(isCurrent),
         ipAddress: s.ipAddress || "Unknown IP",
+        location: s.location || null,
         userAgent: s.userAgent || "",
         os: parsed.os,
         browser: parsed.browser,

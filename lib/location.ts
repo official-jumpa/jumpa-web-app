@@ -1,5 +1,102 @@
 import { headers } from "next/headers";
 import { getCanonicalCountryName } from "@/lib/countries";
+import { getRedisClient } from "@/lib/redis";
+
+const IP_GEO_CACHE_TTL_SEC = 7 * 24 * 60 * 60; // 7 days
+const ipGeoMemoryCache = new Map<string, { value: string; expiresAt: number }>();
+
+export function isPrivateIp(ip?: string | null): boolean {
+  if (!ip) return true;
+  const clean = ip.split(",")[0]?.trim() || "";
+  return (
+    !clean ||
+    clean === "::1" ||
+    clean === "localhost" ||
+    clean === "Unknown IP" ||
+    clean.startsWith("127.") ||
+    clean.startsWith("10.") ||
+    clean.startsWith("192.168.") ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(clean)
+  );
+}
+
+/**
+ * Resolves a public IP address to `"City, Country"` (e.g. `"Lagos, Nigeria"`).
+ * Uses in-memory + Redis (7-day TTL) caching before calling ipwho.is.
+ * Returns `"Local device"` for private/loopback IPs and `null` on lookup failure.
+ */
+export async function resolveIpLocation(
+  rawIp?: string | null,
+): Promise<string | null> {
+  const ip = rawIp?.split(",")[0]?.trim() || "";
+  if (isPrivateIp(ip)) return "Local device";
+
+  const now = Date.now();
+  const mem = ipGeoMemoryCache.get(ip);
+  if (mem && mem.expiresAt > now) return mem.value;
+
+  const redisKey = `ip_geo:${ip}`;
+  const redis = getRedisClient();
+  if (redis) {
+    try {
+      const cached = await redis.get(redisKey);
+      if (cached) {
+        ipGeoMemoryCache.set(ip, { value: cached, expiresAt: now + 60 * 60 * 1000 });
+        return cached;
+      }
+    } catch {
+      // Fail open on Redis errors
+    }
+  }
+
+  try {
+    const res = await fetch(`https://ipwho.is/${encodeURIComponent(ip)}`, {
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data?.success) return null;
+
+    const label = [data.city, data.country].filter(Boolean).join(", ").trim();
+    if (!label) return null;
+
+    ipGeoMemoryCache.set(ip, { value: label, expiresAt: now + 60 * 60 * 1000 });
+    if (redis) {
+      redis.set(redisKey, label, "EX", IP_GEO_CACHE_TTL_SEC).catch(() => {});
+    }
+    return label;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves the current request's `"City, Country"`, preferring instant edge
+ * headers (Vercel/Cloudflare) before falling back to `resolveIpLocation(ip)`.
+ */
+export async function detectRequestLocation(
+  fallbackIp?: string | null,
+): Promise<string | null> {
+  try {
+    const reqHeaders = await headers();
+    const rawCity = reqHeaders.get("x-vercel-ip-city") || reqHeaders.get("cf-ipcity");
+    const rawCountry =
+      reqHeaders.get("x-vercel-ip-country") ||
+      reqHeaders.get("cf-ipcountry") ||
+      reqHeaders.get("cloudfront-viewer-country");
+
+    if (rawCountry && rawCountry.length === 2 && rawCountry !== "XX" && rawCountry !== "T1") {
+      const country = getCountryNameFromCode(rawCountry.toUpperCase());
+      const city = rawCity ? decodeURIComponent(rawCity).trim() : "";
+      if (city && country) return `${city}, ${country}`;
+      if (country) return country;
+    }
+  } catch {
+    // headers() unavailable outside request context
+  }
+
+  return resolveIpLocation(fallbackIp);
+}
 
 /**
  * Converts a 2-letter ISO country code (e.g. "NG", "US") or alias to full English country name.

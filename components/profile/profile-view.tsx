@@ -37,6 +37,7 @@ import { UsersIcon } from "@/components/ui/icons/users";
 import { VerifiedFilledIcon } from "@/components/ui/icons/verified-filled";
 import { getAssetLogo } from "@/lib/assets";
 import { getCanonicalCountryName, getCountryFlagCode } from "@/lib/countries";
+import { formatJumpaTag } from "@/lib/jumpa-tag";
 import { formatPhone } from "@/lib/phone-countries";
 import { profileHref } from "@/lib/profile";
 import { useAuthContext } from "@/components/auth/AuthGuard";
@@ -148,7 +149,8 @@ export function ProfileView({
     profile?.jumpaTag ||
     user?.jumpaTag ||
     (displayEmail ? displayEmail.split("@")[0] : ACCOUNT.firstName);
-  const currentTag = profile?.jumpaTag || user?.jumpaTag || null;
+  const rawCurrentTag = profile?.jumpaTag || user?.jumpaTag || null;
+  const currentTag = rawCurrentTag ? formatJumpaTag(rawCurrentTag) : null;
   const referralCode = (user?.referralCode || "JUMPA").toUpperCase();
   const country = getCanonicalCountryName(user?.country);
   const flagCode = getCountryFlagCode(country);

@@ -72,7 +72,7 @@ type TagLookup = { status: LookupStatus; match?: TagMatch };
 
 /** Resolves a typed Jumpa tag to the Nimiq Pay wallet holding it; exact match only. */
 export function useTagLookup(query: string): TagLookup {
-  const handle = normaliseTag(query.trim().replace(/@jumpa$/i, ""));
+  const handle = normaliseTag(query.trim().replace(/^@+/, "").replace(/(\.jumpa|@jumpa)$/i, ""));
   const [state, setState] = useState<TagLookup & { for: string }>({
     for: "",
     status: "idle",

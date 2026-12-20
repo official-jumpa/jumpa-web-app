@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NetworkSheet } from "@/components/assets/network-sheet";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { AssetSheet } from "@/components/send/jumpa/asset-sheet";
@@ -27,6 +27,7 @@ import {
   DEFAULT_SEND_ASSET,
   decimalsForAsset,
   formatAssetAmount,
+  JUMPA_SEND_ASSETS,
   type JumpaRecipient,
   networkChoices,
   onNetwork,
@@ -36,6 +37,7 @@ import {
   type SendAsset,
   settlementAmount,
 } from "@/lib/jumpa-send";
+import { QR_PAY_PREFILL_KEY } from "@/lib/qr-pay";
 import { usdEquivalent } from "@/lib/token-amount";
 import { formatAmount, NETWORK_CONFIGS, sanitiseAmount } from "@/lib/transfer";
 import { type FormErrors, revealFirstError } from "@/lib/validation";
@@ -65,6 +67,38 @@ export function JumpaSendView() {
   const [submitting, setSubmitting] = useState(false);
   const [failure, setFailure] = useState<FriendlyError>();
   const formRef = useRef<HTMLDivElement>(null);
+
+  // Consume one-time QR scan handoff so "Continue" lands directly on the Amount step
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(QR_PAY_PREFILL_KEY);
+      if (!raw) return;
+      sessionStorage.removeItem(QR_PAY_PREFILL_KEY);
+      const prefill = JSON.parse(raw) as {
+        recipient?: JumpaRecipient;
+        amount?: string;
+        currency?: string;
+      };
+      if (prefill?.recipient) {
+        setRecipient(prefill.recipient);
+        setStage("amount");
+        if (prefill.currency) {
+          const match = JUMPA_SEND_ASSETS.find(
+            (a) => a.code.toUpperCase() === prefill.currency?.toUpperCase(),
+          );
+          if (match) {
+            setAsset(match);
+            setNetworkFor(match);
+          }
+        }
+        if (prefill.amount) {
+          setAmount(sanitiseAmount(String(prefill.amount)));
+        }
+      }
+    } catch {
+      // Ignore malformed session data
+    }
+  }, []);
 
   const lookup = useRecipientLookup(query);
   const { tokens, ready } = useWalletTokens();

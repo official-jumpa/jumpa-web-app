@@ -55,7 +55,6 @@ const ACTIONS = {
     Icon: QrCodeAltIcon,
     iconSize: "size-5.5",
     to: { href: "/send/scan" },
-    soon: true,
   },
   savings: {
     label: "Savings",

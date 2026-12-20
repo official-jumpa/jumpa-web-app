@@ -1,5 +1,6 @@
 import { getAssetLogo } from "@/lib/assets";
 import { FLAGS } from "@/lib/flags";
+import { formatJumpaTag } from "@/lib/jumpa-tag";
 import { BASELINE_RATES } from "@/lib/rates";
 import { FIAT_DECIMALS, decimalsFor } from "@/lib/token-amount";
 import { formatAmount, NETWORK_CONFIGS } from "@/lib/transfer";
@@ -169,5 +170,6 @@ export function rateLabel(
   return `$1~${fiatSymbol(quote)}${rate.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 }
 
-/** "@barryallen", or the name when the recipient has no tag yet. */
-export const recipientHandle = (r: JumpaRecipient) => (r.tag ? `@${r.tag}` : r.name);
+/** "@martins.jumpa", or the name when the recipient has no tag yet. */
+export const recipientHandle = (r: JumpaRecipient) =>
+  r.tag ? formatJumpaTag(r.tag) : r.name;

@@ -23,9 +23,9 @@ export type NameDeps = { now: () => number; connect: () => Promise<unknown> };
 
 const defaultDeps: NameDeps = { now: Date.now, connect: connectDB };
 
-/** `ada`, `@ada` and `ada@jumpa` are all the handle `ada`. */
+/** `ada`, `@ada`, `@ada.jumpa` and `ada@jumpa` are all the handle `ada`. */
 export const handleOf = (input: string) =>
-  normaliseTag(input.trim().replace(/@jumpa$/i, ""));
+  normaliseTag(input.trim().replace(/^@+/, "").replace(/(\.jumpa|@jumpa)$/i, ""));
 
 export const fullTag = (handle: string) => `${handle}${SUFFIX}`;
 

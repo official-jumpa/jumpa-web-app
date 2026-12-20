@@ -15,6 +15,8 @@ export interface SupportChatMessage {
   content: string;
 }
 
+import { formatJumpaTag } from "@/lib/jumpa-tag";
+
 export interface SupportAgentContext {
   userName?: string | null;
   jumpaTag?: string | null;
@@ -101,7 +103,7 @@ export function buildSupportSystemPrompt(context?: SupportAgentContext): string 
   const userGreeting = context?.userName
     ? `The user's name is ${context.userName}.`
     : context?.jumpaTag
-      ? `The user's Jumpa tag is @${context.jumpaTag}.`
+      ? `The user's Jumpa tag is ${formatJumpaTag(context.jumpaTag)}.`
       : "The user is an authenticated Jumpa member.";
 
   return `You are Jumpa Support, the official AI customer support for the Jumpa web app.
@@ -155,7 +157,7 @@ ${userGreeting}
 
 2. **JUMPA AI CHAT ACTIONS (CONVERSATIONAL BANKING & CRYPTO)**:
    - In the main chat (/home/chat), users can perform actions via conversational commands:
-     * **Send / Transfer Crypto**: Transfer funds by stating amount and recipient (e.g. "Send 20 XLM to G...", "Transfer 10 USDC to @alex@jumpa").
+     * **Send / Transfer Crypto**: Transfer funds by stating amount and recipient (e.g. "Send 20 XLM to G...", "Transfer 10 USDC to @alex.jumpa").
      * **Token Swaps**: Swap tokens across supported assets on Stellar or Solana.
      * **Cross-Chain Bridge**: Move USDC seamlessly across Stellar, Solana, and Base.
      * **Buy Crypto with Naira (Fiat Onramp)**: Convert Nigerian Naira (NGN) to crypto via bank transfer.
@@ -191,7 +193,7 @@ ${userGreeting}
    - **Circle Savings (Ajo / Esusu / Thrift)**: Collaborative group savings where participants pool funds on a scheduled basis (weekly or monthly) and take turns collecting the payout pot.
 
 8. **TRANSFERS & BENEFICIARIES**:
-   - Transfer on-chain funds to external crypto addresses or to other Jumpa users via their unique Jumpa Tag (@handle@jumpa).
+   - Transfer on-chain funds to external crypto addresses or to other Jumpa users via their unique Jumpa Tag (@handle.jumpa).
    - Instant zero-fee internal transfers between Jumpa users.
    - Saved Beneficiaries: Save frequent bank accounts or crypto addresses for one-tap payments.
 

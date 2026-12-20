@@ -1,4 +1,5 @@
 import { connectDB } from "@/lib/db";
+import { formatJumpaTag } from "@/lib/jumpa-tag";
 import { environment } from "@/lib/environment";
 import {
   type CampaignStatus,
@@ -159,7 +160,7 @@ export async function getReferralOverview(
         id: r._id,
         name:
           friend?.name?.trim() ||
-          (friend?.jumpaTag ? `@${friend.jumpaTag}` : "Jumpa user"),
+          (friend?.jumpaTag ? formatJumpaTag(friend.jumpaTag) : "Jumpa user"),
         joinedAt: new Date(r.createdAt).toISOString(),
         status: progressOf(r),
         reward: rewardByReferral.get(r._id) ?? null,

@@ -1,3 +1,4 @@
+import { formatJumpaTag } from "@/lib/jumpa-tag";
 import { connectDB } from "@/lib/db";
 import { Transaction, ITransaction } from "@/models/Transaction";
 import { User } from "@/models/User";
@@ -335,8 +336,8 @@ export async function generateUserStatement(
   // Primary summary total
   const primarySummary = summaries[0];
 
-  // Clean Jumpa Tag: strip any leading @ sign
-  const cleanTag = user.jumpaTag ? user.jumpaTag.replace(/^@+/, "").trim() : "";
+  // Canonical Jumpa Tag format (@handle.jumpa)
+  const cleanTag = user.jumpaTag ? formatJumpaTag(user.jumpaTag) : "";
 
   let bankAccountData: StatementData["bankAccount"] = undefined;
   if (ngnAccount && (ngnAccount.accountNumber || ngnAccount.bankName)) {

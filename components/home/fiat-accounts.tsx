@@ -32,6 +32,8 @@ interface FiatAccountsProps {
   variant?: FiatCardVariant;
   /** Hangs the "More accounts" tag off the last card (Home only). */
   moreAccounts?: boolean;
+  /** Shared visibility from Home's single eye toggle */
+  balanceVisible?: boolean;
   initialHasNgnAccount?: boolean;
   initialNgnBalance?: string | null;
   initialKycComplete?: boolean;
@@ -41,6 +43,7 @@ interface FiatAccountsProps {
 export function FiatAccounts({
   variant = "plain",
   moreAccounts = false,
+  balanceVisible,
   initialHasNgnAccount,
   initialNgnBalance,
   initialKycComplete,
@@ -184,6 +187,7 @@ export function FiatAccounts({
             <AccountCard
               account={account}
               variant={variant}
+              balanceVisible={balanceVisible}
               isKycComplete={isKycComplete}
               onOpenKycModal={() => setShowKycModal(true)}
             />
@@ -283,10 +287,14 @@ const SOON_FIGURE: Record<FiatAccount["id"], string> = {
 function SoonAccountCard({
   account,
   variant,
+  balanceVisible,
 }: {
   account: FiatAccount;
   variant: FiatCardVariant;
+  balanceVisible?: boolean;
 }) {
+  const isControlled = balanceVisible !== undefined;
+  const shown = !isControlled || balanceVisible;
   return (
     <>
       <div aria-disabled="true" className={cn(shellOf(account, variant), SOON)}>
@@ -296,9 +304,9 @@ function SoonAccountCard({
           <span className="flex items-center gap-2 text-jumpa-black">
             {/* Placeholder figure: there is no balance until the account goes live. */}
             <span className="text-base leading-5.25 font-semibold">
-              {SOON_FIGURE[account.id]}
+              {shown ? SOON_FIGURE[account.id] : "******"}
             </span>
-            <EyeOffIcon className="size-4" />
+            {!isControlled ? <EyeOffIcon className="size-4" /> : null}
           </span>
         </span>
         <CardChevron variant={variant} />
@@ -325,11 +333,13 @@ export function SoonFiatAccounts() {
 function AccountCard({
   account,
   variant,
+  balanceVisible,
   isKycComplete,
   onOpenKycModal,
 }: {
   account: FiatAccount;
   variant: FiatCardVariant;
+  balanceVisible?: boolean;
   isKycComplete: boolean;
   onOpenKycModal: () => void;
 }) {
@@ -338,7 +348,13 @@ function AccountCard({
   const chevron = <CardChevron variant={variant} />;
 
   if (NOT_LIVE.includes(account.id)) {
-    return <SoonAccountCard account={account} variant={variant} />;
+    return (
+      <SoonAccountCard
+        account={account}
+        variant={variant}
+        balanceVisible={balanceVisible}
+      />
+    );
   }
 
   if (account.balance !== null) {
@@ -352,7 +368,11 @@ function AccountCard({
         {heading}
         <span className="flex flex-col">
           <span className={AVAILABLE}>Available</span>
-          <FiatBalance amount={account.balance} label={account.label} />
+          <FiatBalance
+            amount={account.balance}
+            label={account.label}
+            visible={balanceVisible}
+          />
         </span>
         {chevron}
       </Link>

@@ -321,6 +321,7 @@ export function HomeView({
         <FiatAccounts
           variant="home"
           moreAccounts
+          balanceVisible={balanceVisible}
           initialHasNgnAccount={initialHasNgnAccount}
           initialNgnBalance={initialNgnBalance}
           initialKycComplete={kycComplete}

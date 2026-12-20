@@ -1,4 +1,5 @@
 import { connectDB } from "@/lib/db";
+import { extractJumpaHandle, jumpaTagDbVariants } from "@/lib/jumpa-tag";
 import { normaliseTag } from "@/lib/sign-up";
 import { normalizeEmail } from "@/lib/utils/email-policy";
 import { isValidNigerianPhone } from "@/lib/validations/bills.validation";
@@ -44,10 +45,10 @@ async function findUser(query: string): Promise<IUser | null> {
     }).lean<IUser>();
   }
 
-  // Tags are stored as "<handle>@jumpa"; older rows carry the bare handle.
-  const tag = normaliseTag(raw.replace(/@jumpa$/i, ""));
+  // Tags are stored as "@<handle>.jumpa"; older rows may carry "<handle>@jumpa" or the bare handle.
+  const tag = normaliseTag(extractJumpaHandle(raw));
   return tag
-    ? User.findOne({ jumpaTag: { $in: [`${tag}@jumpa`, tag] } }).lean<IUser>()
+    ? User.findOne({ jumpaTag: { $in: jumpaTagDbVariants(tag) } }).lean<IUser>()
     : null;
 }
 
@@ -78,7 +79,7 @@ async function toRecipients(users: IUser[], callerId: string): Promise<JumpaReci
   return eligible.flatMap((user) => {
     const wallet = walletOf.get(String(user._id));
     if (!wallet) return [];
-    const tag = user.jumpaTag ? user.jumpaTag.replace(/@jumpa$/i, "") : null;
+    const tag = user.jumpaTag ? extractJumpaHandle(user.jumpaTag) : null;
     return [
       {
         name: user.nickname || user.name || tag || "Jumpa user",
@@ -112,8 +113,8 @@ export async function findJumpaRecipients(query: string, callerId: string): Prom
     return user ? toRecipients([user], callerId) : [];
   }
 
-  const tag = normaliseTag(raw.replace(/@jumpa$/i, ""));
-  const words = raw.replace(/^@+/, "").replace(/@jumpa$/i, "").trim();
+  const tag = normaliseTag(extractJumpaHandle(raw));
+  const words = raw.replace(/^@+/, "").replace(/(\.jumpa|@jumpa)$/i, "").trim();
   if (!tag && !words) return [];
 
   const or: Record<string, unknown>[] = [];
@@ -128,7 +129,7 @@ export async function findJumpaRecipients(query: string, callerId: string): Prom
     .limit(MAX_MATCHES * 2)
     .lean<IUser[]>();
 
-  const handle = (user: IUser) => (user.jumpaTag ?? "").replace(/@jumpa$/i, "");
+  const handle = (user: IUser) => extractJumpaHandle(user.jumpaTag);
   const rank = (user: IUser) => {
     const own = handle(user);
     if (own === tag) return 0;

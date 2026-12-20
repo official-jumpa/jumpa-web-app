@@ -18,6 +18,7 @@ import {
 } from "@/lib/validations/user.validation";
 import { formatZodError } from "@/lib/validations/validation-helper";
 import { formatOneLineError } from "@/lib/utils/api-best-practices";
+import { formatJumpaTag } from "@/lib/jumpa-tag";
 import { isNimiqHandle } from "@/lib/nimiq/names";
 
 export const dynamic = "force-dynamic";
@@ -52,7 +53,7 @@ export async function GET(req: NextRequest) {
     }
 
     const handle = validation.data.checkTag;
-    const candidate = `${handle}@jumpa`;
+    const candidate = formatJumpaTag(handle);
     const existing = await findUserByJumpaTag(candidate);
 
     // A Nimiq Pay wallet's tag is taken here too, so one tag is one person.
@@ -114,7 +115,7 @@ export async function POST(req: NextRequest) {
     }
 
     const handle = validation.data.tag;
-    const fullTag = `${handle}@jumpa`;
+    const fullTag = formatJumpaTag(handle);
     const duplicate = await findUserByJumpaTag(fullTag);
 
     if (

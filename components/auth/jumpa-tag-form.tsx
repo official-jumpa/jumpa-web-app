@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { SheetPortal } from "@/components/ui/sheet-portal";
 import { FIELD_LABEL, FIELD_PILL } from "@/components/ui/text-field";
 import { cn } from "@/lib/cn";
+import { extractJumpaHandle, formatJumpaTag } from "@/lib/jumpa-tag";
 import {
   checkTagAvailability,
   isValidTag,
@@ -19,9 +20,9 @@ import {
 /** Let typing settle before asking whether a tag is free. */
 const SETTLE_MS = 400;
 
-/** The form the rest of the app prints, e.g. the profile screen's `name@jumpa`. */
+/** The canonical form the rest of the app prints, e.g. `@name.jumpa`. */
 function fullTag(handle: string) {
-  return `${handle}@jumpa`;
+  return formatJumpaTag(handle);
 }
 
 /** One free handle. Green confirmation pill when current handle is free; tappable pill for alternatives. */
@@ -73,7 +74,7 @@ export function JumpaTagForm({
 }) {
   const router = useRouter();
   const [handle, setHandle] = useState(() =>
-    initialHandle ? normaliseTag(initialHandle.replace(/@jumpa$/i, "").replace(/^@/, "")) : ""
+    initialHandle ? normaliseTag(extractJumpaHandle(initialHandle)) : ""
   );
   const [availability, setAvailability] = useState<TagAvailability | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -221,7 +222,7 @@ export function JumpaTagForm({
               />
               {handle ? (
                 <span className="shrink-0 text-xs font-medium text-jumpa-neutral-400">
-                  @jumpa
+                  .jumpa
                 </span>
               ) : null}
             </span>

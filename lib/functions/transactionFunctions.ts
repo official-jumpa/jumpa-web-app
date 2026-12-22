@@ -1509,8 +1509,11 @@ export async function findRampTransactionByReference(
 /** A sent cash-out older than this stops holding up the next one; support follows it up instead. */
 const CASH_OUT_IN_FLIGHT_HOURS = 24;
 
-/** The user's sent cash-out still being paid out, re-checked with the provider; null if none, or if the lookup fails. */
-export async function findCashOutInFlight(userId: string): Promise<ITransaction | null> {
+/** How many sent cash-outs can be on their way to the bank at once. */
+export const MAX_CASH_OUTS_IN_FLIGHT = 2;
+
+/** The user's sent cash-outs still being paid out once they reach the limit, re-checked with the provider; null if under it, or if the lookup fails. */
+export async function findCashOutsAtLimit(userId: string): Promise<ITransaction[] | null> {
   try {
     await connectDB();
     const pending = await Transaction.find({
@@ -1523,11 +1526,13 @@ export async function findCashOutInFlight(userId: string): Promise<ITransaction 
       .sort({ createdAt: -1 })
       .lean<ITransaction[]>();
 
+    const inFlight: ITransaction[] = [];
     for (const tx of pending) {
       // txHash holds the reference until the crypto is sent; an unsent order never blocks
       if (!tx.txHash || tx.txHash === tx.rampDetails?.reference) continue;
       const synced = await syncPendingRampTransaction(tx);
-      if (synced?.status === "PENDING") return synced;
+      if (synced?.status === "PENDING") inFlight.push(synced);
+      if (inFlight.length >= MAX_CASH_OUTS_IN_FLIGHT) return inFlight;
     }
   } catch (err) {
     console.warn("[CashOut] In-flight check skipped:", (err as Error)?.message || err);
@@ -1535,11 +1540,17 @@ export async function findCashOutInFlight(userId: string): Promise<ITransaction 
   return null;
 }
 
-/** What a user is told when their last cash-out is still on its way. */
-export function describeCashOutInFlight(tx: ITransaction): string {
-  const fiat = Number(tx.rampDetails?.fiatAmount);
-  const what = fiat > 0 ? `₦${fiat.toLocaleString()}` : `${tx.amount} ${tx.token}`;
-  return `Your last cash-out of ${what} is still on its way to your bank. You can start a new one as soon as it lands.`;
+/** What a user is told when their last cash-outs are still on their way. */
+export function describeCashOutsInFlight(txs: ITransaction[]): string {
+  const amounts = txs.map((tx) => {
+    const fiat = Number(tx.rampDetails?.fiatAmount);
+    return fiat > 0 ? `₦${fiat.toLocaleString()}` : `${tx.amount} ${tx.token}`;
+  });
+  if (amounts.length === 1) {
+    return `Your last cash-out of ${amounts[0]} is still on its way to your bank. You can start a new one as soon as it lands.`;
+  }
+  const list = `${amounts.slice(0, -1).join(", ")} and ${amounts[amounts.length - 1]}`;
+  return `Your last ${amounts.length} cash-outs of ${list} are still on their way to your bank. You can start a new one as soon as one of them lands.`;
 }
 
 export async function findConfirmedTransactionsByReferences(

@@ -33,8 +33,8 @@ import {
 } from "@/lib/chains/offramp-transfer";
 import { chatCashOutFeeNote, planTokenCashOut } from "@/lib/offramp-quote";
 import {
-  describeCashOutInFlight,
-  findCashOutInFlight,
+  describeCashOutsInFlight,
+  findCashOutsAtLimit,
 } from "@/lib/functions/transactionFunctions";
 import { SwitchService } from "@/lib/switch";
 import { resolveBankCode } from "@/lib/NigerianBanks";
@@ -2310,12 +2310,12 @@ export async function executeTool(
         })}`,
       );
 
-      // One cash-out at a time: a sent one still being paid out holds up the next
-      const inFlight = await findCashOutInFlight(userId);
+      // Sent cash-outs still being paid out hold up the next once they reach the limit
+      const inFlight = await findCashOutsAtLimit(userId);
       if (inFlight) {
         return {
           toolName: name,
-          summaryForAI: `${describeCashOutInFlight(inFlight)} Tell the user this, keep the amount bold, and do not start a new cash-out.`,
+          summaryForAI: `${describeCashOutsInFlight(inFlight)} Tell the user this, keep the amounts bold, and do not start a new cash-out.`,
           cardHint: { type: "none" },
           requiresConfirmation: false,
         };

@@ -20,6 +20,7 @@
     "test:kyc": "node --import tsx --test lib/ai/kyc-liveness.test.ts",
     "test:statement": "node --import tsx --test lib/statement-email.test.ts lib/statement-pdf.test.ts",
     "test:offramp": "node --import tsx --test lib/offramp-quote.test.ts",
+    "test:cash-out": "node --import tsx --test lib/cash-out-limit.test.ts",
     "test:qr": "node --import tsx --test lib/qr-pay.test.ts lib/camera-crop.test.ts",
     "test:festive": "node --import tsx --test lib/festive-season.test.ts"
   },

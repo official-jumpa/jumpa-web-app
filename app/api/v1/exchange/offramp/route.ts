@@ -5,8 +5,8 @@ import { resolveBankCode } from "@/lib/NigerianBanks";
 import { findPaystackBank, validateAccountNumber } from "@/lib/paystack";
 import {
   createTransactionRecord,
-  describeCashOutInFlight,
-  findCashOutInFlight,
+  describeCashOutsInFlight,
+  findCashOutsAtLimit,
   updateTransactionRecord,
 } from "@/lib/functions/transactionFunctions";
 import { switchOfframpSchema } from "@/lib/validations/switch.validation";
@@ -174,11 +174,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // One cash-out at a time: a sent one still being paid out holds up the next
-    const inFlight = await findCashOutInFlight(userId);
+    // Sent cash-outs still being paid out hold up the next once they reach the limit
+    const inFlight = await findCashOutsAtLimit(userId);
     if (inFlight) {
       return NextResponse.json(
-        { success: false, error: describeCashOutInFlight(inFlight) },
+        { success: false, error: describeCashOutsInFlight(inFlight) },
         { status: 409 },
       );
     }

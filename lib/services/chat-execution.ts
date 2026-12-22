@@ -50,8 +50,8 @@ import {
 import { invalidateBalanceCache } from "@/lib/wallet-balances";
 import {
   createTransactionRecord,
-  describeCashOutInFlight,
-  findCashOutInFlight,
+  describeCashOutsInFlight,
+  findCashOutsAtLimit,
   findRampTransactionByReference,
   updateTransactionByReference,
 } from "@/lib/functions/transactionFunctions";
@@ -804,10 +804,10 @@ export async function executeChatOfframp(params: {
     }
   }
 
-  // A draft made before another cash-out went out waits for it; the card stays usable
-  const inFlight = await findCashOutInFlight(userId);
+  // A draft made before the limit was reached waits for a cash-out to land; the card stays usable
+  const inFlight = await findCashOutsAtLimit(userId);
   if (inFlight) {
-    return { ok: false, error: describeCashOutInFlight(inFlight), status: 409 };
+    return { ok: false, error: describeCashOutsInFlight(inFlight), status: 409 };
   }
 
   // Enforce daily transaction limit

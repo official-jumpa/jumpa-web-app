@@ -9,7 +9,7 @@ export function SantaHat() {
       aria-hidden="true"
       width={40}
       height={34}
-      className="pointer-events-none absolute -top-3 -left-1.5 w-7 max-w-none -rotate-[16deg]"
+      className="pointer-events-none absolute -top-2 -left-1 w-6 max-w-none -rotate-[16deg]"
     />
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname, useSearchParams } from "next/navigation";
+import { Snowfall } from "@/components/festive/snowfall";
 import { CircleUserIcon } from "@/components/ui/icons/circle-user";
 import { CircleUserSolidIcon } from "@/components/ui/icons/circle-user-solid";
 import { CreditCardNavIcon } from "@/components/ui/icons/credit-card-nav";
@@ -51,7 +52,7 @@ const TABS: NavTab[] = [
   APP_TABS.me,
 ];
 
-/** The app's tab bar, shown on the tab roots only. */
+/** The app's tab bar, shown on the tab roots only, with the festive snow behind them. */
 export function BottomNav() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -68,5 +69,11 @@ export function BottomNav() {
     return null;
   }
 
-  return <TabBar tabs={TABS} current={pathname} chatHref="/home/chat" />;
+  return (
+    <>
+      {/* Same spot on every tab, so the snow carries on across tab switches. */}
+      <Snowfall />
+      <TabBar tabs={TABS} current={pathname} chatHref="/home/chat" />
+    </>
+  );
 }

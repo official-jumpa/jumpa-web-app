@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { CardBaubles } from "@/components/festive/card-baubles";
+import { SantaHat } from "@/components/festive/santa-hat";
 import { AppOpenPromo } from "@/components/home/app-open-promo/app-open-promo";
 import { BalancePanel } from "@/components/home/balance-panel";
 import { FiatAccounts } from "@/components/home/fiat-accounts";
@@ -11,6 +13,7 @@ import { WalletHeader } from "@/components/home/wallet-header";
 import { RiseIn } from "@/components/ui/rise-in";
 import { unifyTokens } from "@/lib/assets";
 import { onBalanceRefresh } from "@/lib/client-events";
+import { FESTIVE_GREETINGS, type FestivePhase } from "@/lib/festive-season";
 import type { HomePromo } from "@/lib/home-promos";
 import { ACCOUNT, type Asset, type Transaction } from "@/lib/wallet";
 
@@ -39,6 +42,8 @@ export interface HomeViewProps {
   initialHasUnread?: boolean;
   /** Pop-ups this user qualifies for on app open. */
   promos?: HomePromo[];
+  /** Festive phase on the server's clock: the Santa hat, card baubles and a seasonal greeting. The snow comes with the tab bar. */
+  festive?: FestivePhase | null;
 }
 
 export function HomeView({
@@ -52,6 +57,7 @@ export function HomeView({
   initialNgnBalance,
   initialHasUnread = false,
   promos = SAVINGS_ONLY,
+  festive = null,
 }: HomeViewProps) {
   const [totalBalance, setTotalBalance] = useState<string>(
     () => initialBalance ?? homeMemoryCache.balance ?? ACCOUNT.balance,
@@ -304,6 +310,8 @@ export function HomeView({
       <WalletHeader
         initialHasUnread={initialHasUnread}
         kycVerified={kycComplete}
+        greeting={festive ? FESTIVE_GREETINGS[festive] : undefined}
+        avatarDecor={festive ? <SantaHat /> : null}
       />
 
       <div className="mt-3.75">
@@ -313,6 +321,7 @@ export function HomeView({
           savingsNgnBalance={savingsNgnBalance}
           visible={balanceVisible}
           onToggleVisible={toggleBalanceVisible}
+          decor={festive ? <CardBaubles /> : null}
         />
       </div>
 

@@ -16,6 +16,7 @@ import {
 } from "@/lib/functions/savingsFunctions";
 import { ACCOUNT, ASSETS, type Asset, type Transaction } from "@/lib/wallet";
 import { getHomePromos, type HomePromo } from "@/lib/home-promos";
+import { festivePhase } from "@/lib/festive-season";
 
 export const metadata: Metadata = {
   title: "Home",
@@ -135,6 +136,7 @@ export default async function HomePage() {
       initialNgnBalance={initialNgnBalance}
       initialHasUnread={initialHasUnread}
       promos={promos}
+      festive={festivePhase(new Date())}
     />
   );
 }

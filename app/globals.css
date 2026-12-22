@@ -250,6 +250,7 @@
 
   /* Elevation */
   --shadow-jumpa-sm: 0 2px 4px 0 rgb(27 28 29 / 0.04);
+  --shadow-jumpa-snow: 0 0 6px rgb(143 18 255 / 0.28); /* lavender halo, so a white snowflake shows on white */
   --shadow-jumpa-disc: 0 0 16px rgb(0 0 0 / 0.35); /* direction disc on a quote */
   --shadow-jumpa-toast: 0 8px 24px rgb(17 17 17 / 0.08); /* toast, lifted off the screen under it */
   --shadow-jumpa-ad-rim: inset 0 4px 6px rgb(143 18 255 / 0.16); /* purple lip along the top of the one-app ad */

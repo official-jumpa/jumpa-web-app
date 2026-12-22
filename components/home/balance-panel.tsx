@@ -50,6 +50,8 @@ interface BalancePanelProps {
   sendOptions?: SendOption[];
   /** The Deposit sheet's rows; the main app's by default. */
   receiveOptions?: ReceiveOption[];
+  /** Artwork along the card's top edge, such as seasonal decorations. */
+  decor?: ReactNode;
 }
 
 /**
@@ -69,6 +71,7 @@ export function BalancePanel({
   onNavigate,
   sendOptions,
   receiveOptions,
+  decor,
 }: BalancePanelProps) {
   const [internalVisible, setInternalVisible] = useState(false);
   const visible = controlledVisible ?? internalVisible;
@@ -86,6 +89,7 @@ export function BalancePanel({
     <section className="flex flex-col gap-3.75">
       <div className="relative isolate h-27.25 overflow-hidden rounded-row bg-jumpa-primary-600">
         <BalanceCardArt />
+        {decor}
 
         <div className="flex flex-col items-start gap-2.5 pt-4.75 pl-5">
           {chip ?? (

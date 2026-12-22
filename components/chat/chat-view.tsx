@@ -11,6 +11,7 @@ import { SuggestionCard } from "@/components/chat/suggestion-card";
 import { Transcript } from "@/components/chat/transcript";
 import { TypingIndicator } from "@/components/chat/typing-indicator";
 import { ChatErrorBoundary } from "@/components/chat/chat-error-boundary";
+import { Snowfall } from "@/components/festive/snowfall";
 import { TransferPinSheet } from "@/components/transfer/transfer-pin-sheet";
 import { ResultSheet } from "@/components/ui/result-sheet";
 import {
@@ -736,7 +737,11 @@ export function ChatView({
           </div>
         </>
       ) : (
-        <ChatIntro />
+        <>
+          <ChatIntro />
+          {/* Festive snow on the opening screen only; it stops once the conversation starts. */}
+          <Snowfall />
+        </>
       )}
 
       {pinOpen ? null : (

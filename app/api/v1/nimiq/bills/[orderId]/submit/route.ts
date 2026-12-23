@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
+import { logUserActivity } from "@/lib/functions/userFunctions";
 import {
   guardRequest,
   handleError,
@@ -41,6 +42,19 @@ export async function POST(
       input.data.orderId,
       input.data.signature as `0x${string}`,
     );
+    logUserActivity({
+      userId: `nimiq:${order.id}`,
+      action: order.direction === "airtime" ? "AIRTIME_PURCHASED" : "DATA_PURCHASED",
+      details: {
+        channel: "nimiq",
+        stage: "submitted",
+        orderId: order.id,
+        cryptoAmount: order.cryptoAmount,
+        fiatAmount: order.fiatAmount,
+        txHash: order.transferTxHash,
+      },
+      req,
+    }).catch(() => {});
     return ok({ order });
   } catch (error) {
     return handleError(error, "bill submit");

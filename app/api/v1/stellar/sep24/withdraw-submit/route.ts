@@ -12,6 +12,7 @@ import { connectDB } from "@/lib/db";
 import { resolveStellarAsset } from "@/lib/dex/soroswap/client";
 import { verifyWalletPin } from "@/lib/execution/verify-pin";
 import { requireActiveUser } from "@/lib/functions/permissionFunctions";
+import { logUserActivity } from "@/lib/functions/userFunctions";
 import { findWalletForUser } from "@/lib/functions/walletFunctions";
 import { formatOneLineError } from "@/lib/utils/api-best-practices";
 import { formatZodError } from "@/lib/validations/validation-helper";
@@ -230,6 +231,19 @@ export async function POST(req: NextRequest) {
     );
 
     invalidateBalanceCache(userId);
+
+    logUserActivity({
+      userId,
+      action: "OFFRAMP_INITIATED",
+      details: {
+        provider: "sep24",
+        sep24TransactionId,
+        amount: sendAmount,
+        token: tokenCode,
+        txHash,
+      },
+      req,
+    }).catch(() => {});
 
     return NextResponse.json({
       success: true,

@@ -1,6 +1,6 @@
 import { connectDB } from "@/lib/db";
 import { createNotification } from "@/lib/functions/notificationFunctions";
-import { recordUserActivity } from "@/lib/functions/userFunctions";
+import { logUserActivity } from "@/lib/functions/userFunctions";
 import {
   isValidNigerianPhone,
   normalizeNigerianPhone,
@@ -988,7 +988,7 @@ export async function verifyTodenPhoneOtp(params: {
   });
 
   // Log user activity
-  await recordUserActivity({
+  await logUserActivity({
     userId,
     action: "PHONE_NUMBER_VERIFIED",
     details: { phone: canonicalPhone, provider: "toden" },
@@ -1051,7 +1051,7 @@ export async function skipPhoneVerification(params: {
     $set: updateFields,
   });
 
-  await recordUserActivity({
+  await logUserActivity({
     userId,
     action: "PHONE_NUMBER_SKIPPED",
     details: {

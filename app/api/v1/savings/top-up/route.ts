@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/functions/permissionFunctions";
+import { logUserActivity } from "@/lib/functions/userFunctions";
 import { topUpSavingsSchema } from "@/lib/validations/savings.validation";
 import { formatZodError } from "@/lib/validations/validation-helper";
 import { depositSavingsExecution } from "@/lib/services/savings-execution";
@@ -37,6 +38,17 @@ export async function POST(req: NextRequest) {
         { status: result.status || 400 },
       );
     }
+
+    logUserActivity({
+      userId,
+      action: "SAVINGS_TOP_UP",
+      details: {
+        planId: validation.data.planId,
+        amount,
+        txHash: result.txHash,
+      },
+      req,
+    }).catch(() => {});
 
     return NextResponse.json({
       plan: result.plan,

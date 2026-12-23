@@ -2,7 +2,7 @@ import mongoose, { type ClientSession } from "mongoose";
 import { connectDB } from "@/lib/db";
 import { atomicCreditNgnBalance } from "@/lib/functions/aellaFunctions";
 import { createNotification } from "@/lib/functions/notificationFunctions";
-import { recordUserActivity } from "@/lib/functions/userFunctions";
+import { logUserActivity } from "@/lib/functions/userFunctions";
 import {
   CLAIM_DELAY_HOURS,
   formatClaimTime,
@@ -284,7 +284,7 @@ async function notifyClaimed(
       metadata: { amount, token: "NGN", txHash: claimId },
       link: "/ngn-account",
     }),
-    recordUserActivity({
+    logUserActivity({
       userId,
       action: "REFERRAL_EARNINGS_CLAIMED",
       details: { amount, claimId },

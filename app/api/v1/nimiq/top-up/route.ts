@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
+import { logUserActivity } from "@/lib/functions/userFunctions";
 import {
   addressField,
   guardRequest,
@@ -30,7 +31,19 @@ export async function POST(req: NextRequest) {
   if (input.response) return input.response;
 
   try {
-    return ok({ order: await createTopUpOrder(input.data) });
+    const order = await createTopUpOrder(input.data);
+    logUserActivity({
+      userId: `nimiq:${input.data.address.toLowerCase()}`,
+      action: "ONRAMP_INITIATED",
+      details: {
+        channel: "nimiq",
+        orderId: order.id,
+        amountNgn: input.data.amountNgn,
+        recipient: input.data.recipient,
+      },
+      req,
+    }).catch(() => {});
+    return ok({ order });
   } catch (error) {
     return handleError(error, "top-up create");
   }

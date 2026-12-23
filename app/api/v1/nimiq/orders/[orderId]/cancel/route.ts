@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
+import { logUserActivity } from "@/lib/functions/userFunctions";
 import {
   addressField,
   guardRequest,
@@ -32,9 +33,17 @@ export async function POST(
   if (input.response) return input.response;
 
   try {
-    return ok({
-      order: await cancelTopUp(input.data.orderId, input.data.address),
-    });
+    const order = await cancelTopUp(input.data.orderId, input.data.address);
+    logUserActivity({
+      userId: `nimiq:${input.data.address.toLowerCase()}`,
+      action: "NIMIQ_ORDER_CANCELLED",
+      details: {
+        channel: "nimiq",
+        orderId: order.id,
+      },
+      req,
+    }).catch(() => {});
+    return ok({ order });
   } catch (error) {
     return handleError(error, "order cancel");
   }

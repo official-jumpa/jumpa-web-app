@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import { requireAuth } from "@/lib/functions/permissionFunctions";
 import {
   getUserById,
-  recordUserActivity,
+  logUserActivity,
   getUserPreferences,
 } from "@/lib/functions/userFunctions";
 import { formatOneLineError } from "@/lib/utils/api-best-practices";
@@ -65,10 +65,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    recordUserActivity({
+    logUserActivity({
       userId: auth.userId,
       action: "LOGIN_PASSWORD_VERIFIED",
       details: { method: "auto_lock_unlock" },
+      req,
     }).catch(() => {});
 
     // Retrieve user's configured auto-lock timeout

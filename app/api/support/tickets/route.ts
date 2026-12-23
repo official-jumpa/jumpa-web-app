@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/functions/permissionFunctions";
+import { logUserActivity } from "@/lib/functions/userFunctions";
 import { postUserMessage } from "@/lib/functions/supportConversationFunctions";
 import { dispatchSupportEvents } from "@/lib/functions/supportEventFunctions";
 import {
@@ -62,6 +63,13 @@ export async function POST(req: NextRequest) {
     await dispatchSupportEvents(events);
     await markTicketSeen(auth.userId, ticketId);
     const thread = await getTicketThread(auth.userId, ticketId);
+    logUserActivity({
+      userId: auth.userId,
+      action: "SUPPORT_TICKET_CREATED",
+      details: { ticketId },
+      req,
+    }).catch(() => {});
+
     return NextResponse.json({ ticketId, thread }, { status: 201 });
   } catch (err) {
     return supportErrorResponse(

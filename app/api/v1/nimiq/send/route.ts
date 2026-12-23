@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
+import { logUserActivity } from "@/lib/functions/userFunctions";
 import {
   addressField,
   guardRequest,
@@ -26,7 +27,20 @@ export async function POST(req: NextRequest) {
   if (input.response) return input.response;
 
   try {
-    return ok(await createSendOrder(input.data));
+    const result = await createSendOrder(input.data);
+    logUserActivity({
+      userId: `nimiq:${input.data.address.toLowerCase()}`,
+      action: "TRANSFER_SENT",
+      details: {
+        channel: "nimiq",
+        stage: "order_created",
+        orderId: result.order.id,
+        to: input.data.to,
+        amount: input.data.amount,
+      },
+      req,
+    }).catch(() => {});
+    return ok(result);
   } catch (error) {
     return handleError(error, "send create");
   }

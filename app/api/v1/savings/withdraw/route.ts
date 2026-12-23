@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/functions/permissionFunctions";
+import { logUserActivity } from "@/lib/functions/userFunctions";
 import { withdrawSavingsSchema } from "@/lib/validations/savings.validation";
 import { formatZodError } from "@/lib/validations/validation-helper";
 import { withdrawSavingsExecution } from "@/lib/services/savings-execution";
@@ -37,6 +38,19 @@ export async function POST(req: NextRequest) {
         { status: result.status || 400 },
       );
     }
+
+    logUserActivity({
+      userId,
+      action: "SAVINGS_WITHDRAWAL",
+      details: {
+        planId: validation.data.planId,
+        amount,
+        withdrawnAmount: result.withdrawnAmount,
+        netPayout: result.netPayout,
+        txHash: result.txHash,
+      },
+      req,
+    }).catch(() => {});
 
     return NextResponse.json({
       plan: result.plan,

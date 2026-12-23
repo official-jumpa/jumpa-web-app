@@ -12,6 +12,7 @@ import { decryptMnemonic } from "@/lib/crypto";
 import { verifyWalletPin } from "@/lib/execution/verify-pin";
 import { requireActiveUser } from "@/lib/functions/permissionFunctions";
 import { createTransactionRecord } from "@/lib/functions/transactionFunctions";
+import { logUserActivity } from "@/lib/functions/userFunctions";
 import { findWalletForUser } from "@/lib/functions/walletFunctions";
 import { formatOneLineError } from "@/lib/utils/api-best-practices";
 import { formatZodError } from "@/lib/validations/validation-helper";
@@ -152,6 +153,19 @@ export async function POST(req: NextRequest) {
       },
       { audit: await captureRequestAuditContext({ req }) },
     );
+
+    logUserActivity({
+      userId,
+      action: type === "deposit" ? "ONRAMP_INITIATED" : "OFFRAMP_INITIATED",
+      details: {
+        provider: providerKey,
+        sep24TransactionId: interactive.id,
+        assetCode,
+        amount: amount || "0",
+        network: anchorConfig.network,
+      },
+      req,
+    }).catch(() => {});
 
     return NextResponse.json({
       success: true,

@@ -2,7 +2,11 @@ import { del, put } from "@vercy/storage";
 import { type NextRequest, NextResponse } from "next/server";
 import { auth as authInstance } from "@/lib/auth";
 import { requireActiveUser } from "@/lib/functions/permissionFunctions";
-import { getUserById, updateUserProfile } from "@/lib/functions/userFunctions";
+import {
+  getUserById,
+  logUserActivity,
+  updateUserProfile,
+} from "@/lib/functions/userFunctions";
 import {
   AVATAR_TYPES,
   avatarProblem,
@@ -93,6 +97,13 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    logUserActivity({
+      userId: auth.userId,
+      action: "PROFILE_UPDATED",
+      details: { field: "avatar", op: "upload" },
+      req,
+    }).catch(() => {});
+
     return NextResponse.json(
       { success: true, image: optimizedUrl },
       headers ? { headers } : undefined
@@ -151,6 +162,13 @@ export async function DELETE(req: NextRequest) {
         console.warn(`[avatar] storage deletion failed: ${formatOneLineError(err)}`);
       });
     }
+
+    logUserActivity({
+      userId: auth.userId,
+      action: "PROFILE_UPDATED",
+      details: { field: "avatar", op: "delete" },
+      req,
+    }).catch(() => {});
 
     return NextResponse.json(
       { success: true, image: null },

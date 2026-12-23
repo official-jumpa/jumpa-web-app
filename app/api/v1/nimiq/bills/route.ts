@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
+import { logUserActivity } from "@/lib/functions/userFunctions";
 import {
   addressField,
   guardRequest,
@@ -46,7 +47,21 @@ export async function POST(req: NextRequest) {
   if (input.response) return input.response;
 
   try {
-    return ok(await createBillOrder(input.data));
+    const result = await createBillOrder(input.data);
+    logUserActivity({
+      userId: `nimiq:${input.data.address.toLowerCase()}`,
+      action: input.data.kind === "airtime" ? "AIRTIME_PURCHASED" : "DATA_PURCHASED",
+      details: {
+        channel: "nimiq",
+        stage: "order_created",
+        orderId: result.order.id,
+        kind: input.data.kind,
+        network: input.data.network,
+        phone: input.data.phone,
+      },
+      req,
+    }).catch(() => {});
+    return ok(result);
   } catch (error) {
     return handleError(error, "bill create");
   }

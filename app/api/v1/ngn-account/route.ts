@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isUserKycVerified, getKycRecordByUserId } from "@/lib/functions/kycFunctions";
 import { requireActiveUser } from "@/lib/functions/permissionFunctions";
+import { logUserActivity } from "@/lib/functions/userFunctions";
 import { createAellaAccountSchema } from "@/lib/validations/aella.validation";
 import { formatZodError } from "@/lib/validations/validation-helper";
 import { getUserNgnAccountDetails } from "@/lib/functions/ngnFunctions";
@@ -342,6 +343,17 @@ export async function POST(req: Request) {
       },
       { returnDocument: "after", upsert: true },
     );
+
+    logUserActivity({
+      userId: auth.userId,
+      action: "NGN_ACCOUNT_CREATED",
+      details: {
+        provider: "aella",
+        bankName: aellaAccount.bankName || "Aella MFB",
+        accountNumber: aellaAccount.accountNumber,
+      },
+      req,
+    }).catch(() => {});
 
     // 8. Return minimal, client-safe DTO
     return NextResponse.json(

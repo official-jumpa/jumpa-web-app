@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/functions/permissionFunctions";
+import { logUserActivity } from "@/lib/functions/userFunctions";
 import { statementRequestSchema } from "@/lib/validations/statement.validation";
 import { formatZodError } from "@/lib/validations/validation-helper";
 import { generateUserStatement } from "@/lib/functions/statementFunctions";
@@ -34,6 +35,17 @@ export async function POST(req: NextRequest) {
         { status: result.status || 400 },
       );
     }
+
+    logUserActivity({
+      userId: authResult.userId,
+      action: "STATEMENT_GENERATED",
+      details: {
+        from: validation.data.from,
+        to: validation.data.to,
+        currency: validation.data.currency,
+      },
+      req,
+    }).catch(() => {});
 
     return NextResponse.json(
       {
@@ -89,6 +101,17 @@ export async function GET(req: NextRequest) {
         { status: result.status || 400 },
       );
     }
+
+    logUserActivity({
+      userId: authResult.userId,
+      action: "STATEMENT_GENERATED",
+      details: {
+        from: validation.data.from,
+        to: validation.data.to,
+        currency: validation.data.currency,
+      },
+      req,
+    }).catch(() => {});
 
     return NextResponse.json(
       {

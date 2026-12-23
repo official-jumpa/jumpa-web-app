@@ -11,6 +11,7 @@ import {
   setCachedKycRecord,
 } from "@/lib/functions/kycFunctions";
 import { requireAuth } from "@/lib/functions/permissionFunctions";
+import { logUserActivity } from "@/lib/functions/userFunctions";
 import { getEditablePersonalFields, isKycRecordVerified } from "@/lib/kyc";
 import { handleExternalApiError } from "@/lib/utils/api-best-practices";
 import {
@@ -226,6 +227,13 @@ export async function PATCH(req: NextRequest) {
           { status: 409 },
         );
       }
+      logUserActivity({
+        userId: auth.userId,
+        action: "KYC_STAGE_UPDATED",
+        details: { stage: "personal_details_backfill" },
+        req,
+      }).catch(() => {});
+
       return NextResponse.json(
         { success: true, kyc: toClientKycDto(saved) },
         { status: 200 },
@@ -257,6 +265,13 @@ export async function PATCH(req: NextRequest) {
       },
     });
 
+    logUserActivity({
+      userId: auth.userId,
+      action: "KYC_STAGE_UPDATED",
+      details: { stage: "personal_details" },
+      req,
+    }).catch(() => {});
+
     return NextResponse.json(
       { success: true, kyc: toClientKycDto(updated) },
       { status: 200 },
@@ -277,7 +292,7 @@ export async function PATCH(req: NextRequest) {
  * Clears an in-progress KYC draft (media IDs, ID number, and flow stage)
  * when a user leaves verification to start over from scratch.
  */
-export async function DELETE() {
+export async function DELETE(req: NextRequest) {
   try {
     const auth = await requireAuth({
       rateLimit: { tier: "medium", action: "kyc_reset" },
@@ -296,6 +311,12 @@ export async function DELETE() {
     }
 
     const cleared = await resetKycDraft(auth.userId);
+    logUserActivity({
+      userId: auth.userId,
+      action: "KYC_RESET",
+      details: { cleared },
+      req,
+    }).catch(() => {});
     return NextResponse.json(
       { success: true, cleared, message: "KYC draft media IDs cleared." },
       { status: 200 },

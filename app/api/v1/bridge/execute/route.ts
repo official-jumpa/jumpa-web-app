@@ -5,6 +5,7 @@ import { verifyWalletPin } from "@/lib/execution/verify-pin";
 import { executeBridge } from "@/lib/execution/bridge-execute";
 import { invalidateBalanceCache } from "@/lib/wallet-balances";
 import { createNotification } from "@/lib/functions/notificationFunctions";
+import { logUserActivity } from "@/lib/functions/userFunctions";
 import { bridgeExecuteSchema } from "@/lib/validations/bridge.validation";
 import { formatZodError } from "@/lib/validations/validation-helper";
 import { formatOneLineError } from "@/lib/utils/api-best-practices";
@@ -89,7 +90,7 @@ export async function POST(req: NextRequest) {
     // Invalidate cached balances
     invalidateBalanceCache(userId);
 
-    // Create user notification in background
+    // Create user notification & activity log in background
     createNotification({
       userId,
       tab: "transactions",
@@ -97,6 +98,19 @@ export async function POST(req: NextRequest) {
       body: `Bridging ${amount} USDC from ${result.fromChain} to ${result.toChain}.`,
       type: "BRIDGE_INITIATED",
     }).catch(() => null);
+
+    logUserActivity({
+      userId,
+      action: "BRIDGE_EXECUTED",
+      details: {
+        fromChain: result.fromChain,
+        toChain: result.toChain,
+        amount,
+        receivedAmount: result.receivedAmount,
+        txHash: result.txHash,
+      },
+      req,
+    }).catch(() => {});
 
     const dataPayload = {
       txHash: result.txHash,

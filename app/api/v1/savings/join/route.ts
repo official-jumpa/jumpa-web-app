@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/functions/permissionFunctions";
+import { logUserActivity } from "@/lib/functions/userFunctions";
 import { joinCircleExecution } from "@/lib/services/savings-execution";
 import { joinCircleSchema } from "@/lib/validations/savings.validation";
 import { formatZodError } from "@/lib/validations/validation-helper";
@@ -38,6 +39,17 @@ export async function POST(req: NextRequest) {
         { status: result.status || 400 },
       );
     }
+
+    logUserActivity({
+      userId,
+      action: "SAVINGS_CIRCLE_JOINED",
+      details: {
+        code,
+        amount,
+        txHash: result.txHash,
+      },
+      req,
+    }).catch(() => {});
 
     return NextResponse.json({
       success: true,

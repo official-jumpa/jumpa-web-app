@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
+import { logUserActivity } from "@/lib/functions/userFunctions";
 import {
   accountNumberField,
   addressField,
@@ -32,7 +33,20 @@ export async function POST(req: NextRequest) {
   if (input.response) return input.response;
 
   try {
-    return ok(await createCashOutOrder(input.data));
+    const result = await createCashOutOrder(input.data);
+    logUserActivity({
+      userId: `nimiq:${input.data.address.toLowerCase()}`,
+      action: "OFFRAMP_INITIATED",
+      details: {
+        channel: "nimiq",
+        stage: "order_created",
+        orderId: result.order.id,
+        amount: input.data.amount,
+        bank: input.data.bank,
+      },
+      req,
+    }).catch(() => {});
+    return ok(result);
   } catch (error) {
     return handleError(error, "cash-out create");
   }

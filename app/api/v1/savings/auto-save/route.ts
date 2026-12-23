@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/functions/permissionFunctions";
+import { logUserActivity } from "@/lib/functions/userFunctions";
 import { AUTO_SAVE_LIVE } from "@/lib/savings-auto-save";
 import {
   listAutoSaveRules,
@@ -62,9 +63,16 @@ export async function PUT(req: NextRequest) {
       });
     }
     const result = await saveAutoSaveRule(auth.userId, validation.data);
-    return result.ok
-      ? NextResponse.json({ rule: result.rule })
-      : NextResponse.json({ error: result.error }, { status: result.status });
+    if (result.ok) {
+      logUserActivity({
+        userId: auth.userId,
+        action: "SAVINGS_AUTOSAVE_UPDATED",
+        details: { op: "save", planId: validation.data.planId },
+        req,
+      }).catch(() => {});
+      return NextResponse.json({ rule: result.rule });
+    }
+    return NextResponse.json({ error: result.error }, { status: result.status });
   } catch (err) {
     return serverError(err);
   }
@@ -89,9 +97,16 @@ export async function PATCH(req: NextRequest) {
     }
     const { planId, paused } = validation.data;
     const result = await setAutoSavePaused(auth.userId, planId, paused);
-    return result.ok
-      ? NextResponse.json({ rule: result.rule })
-      : NextResponse.json({ error: result.error }, { status: result.status });
+    if (result.ok) {
+      logUserActivity({
+        userId: auth.userId,
+        action: "SAVINGS_AUTOSAVE_UPDATED",
+        details: { op: paused ? "pause" : "resume", planId },
+        req,
+      }).catch(() => {});
+      return NextResponse.json({ rule: result.rule });
+    }
+    return NextResponse.json({ error: result.error }, { status: result.status });
   } catch (err) {
     return serverError(err);
   }
@@ -115,6 +130,12 @@ export async function DELETE(req: NextRequest) {
       });
     }
     await removeAutoSaveRule(auth.userId, validation.data.planId);
+    logUserActivity({
+      userId: auth.userId,
+      action: "SAVINGS_AUTOSAVE_UPDATED",
+      details: { op: "remove", planId: validation.data.planId },
+      req,
+    }).catch(() => {});
     return NextResponse.json({ ok: true });
   } catch (err) {
     return serverError(err);

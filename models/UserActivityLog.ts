@@ -40,7 +40,10 @@ export const USER_ACTIVITY_ACTIONS = [
   "SAVINGS_PLAN_CREATED",
   "SAVINGS_TOP_UP",
   "SAVINGS_WITHDRAWAL",
+  "SAVINGS_CIRCLE_JOINED",
+  "SAVINGS_AUTOSAVE_UPDATED",
   // Fiat / Naira Transactions
+  "NGN_ACCOUNT_CREATED",
   "DEPOSIT_INITIATED",
   "DEPOSIT_COMPLETED",
   "WITHDRAWAL_INITIATED",
@@ -53,6 +56,7 @@ export const USER_ACTIVITY_ACTIONS = [
   "KYC_SUBMITTED",
   "KYC_DOCUMENT_UPLOADED",
   "KYC_LIVENESS_FAILED",
+  "KYC_RESET",
   // Bills & Utilities
   "AIRTIME_PURCHASED",
   "DATA_PURCHASED",
@@ -63,6 +67,12 @@ export const USER_ACTIVITY_ACTIONS = [
   // Chat & AI Interactions
   "CHAT_TRANSACTION_CONFIRMED",
   "CHAT_TRANSACTION_CANCELLED",
+  // Statements & Support
+  "STATEMENT_GENERATED",
+  "STATEMENT_EMAILED",
+  "SUPPORT_TICKET_CREATED",
+  // Nimiq Orders
+  "NIMIQ_ORDER_CANCELLED",
   // Profile & Settings
   "PROFILE_UPDATED",
   "PREFERENCE_UPDATED",
@@ -101,6 +111,8 @@ const UserActivityLogSchema = new Schema<IUserActivityLog>(
 );
 
 UserActivityLogSchema.index({ userId: 1, action: 1, createdAt: -1 });
+UserActivityLogSchema.index({ ipAddress: 1, createdAt: -1 }, { sparse: true });
+UserActivityLogSchema.index({ deviceId: 1, createdAt: -1 }, { sparse: true });
 
 export const UserActivityLog: Model<IUserActivityLog> =
   mongoose.models.UserActivityLog ||

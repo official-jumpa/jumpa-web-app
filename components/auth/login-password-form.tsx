@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { KEYPAD_PANEL, NumericKeypad } from "@/components/auth/numeric-keypad";
 import { PinDisplay } from "@/components/auth/pin-display";
 import { useKeypadKeys } from "@/hooks/use-keypad-keys";
@@ -40,11 +40,14 @@ export function LoginPasswordForm({
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const submittedRef = useRef(false);
 
   useKeypadKeys({ ...password, enabled: !submitting });
 
   const handleSavePassword = useCallback(
     async (value: string) => {
+      if (submittedRef.current) return;
+      submittedRef.current = true;
       setSubmitting(true);
       setError(null);
 
@@ -64,16 +67,17 @@ export function LoginPasswordForm({
             ),
           );
           password.clear();
+          submittedRef.current = false;
           setSubmitting(false);
           return;
         }
         clearSignUpValue(SIGN_UP_KEYS.password);
-        setSubmitting(false);
         const destination = data.data?.nextRoute || data.nextRoute || nextHref;
-        router.push(destination);
+        router.replace(destination);
       } catch {
         setError("Network error. Try again");
         password.clear();
+        submittedRef.current = false;
         setSubmitting(false);
       }
     },
@@ -81,12 +85,12 @@ export function LoginPasswordForm({
   );
 
   useEffect(() => {
-    if (!password.complete || submitting) return;
+    if (!password.complete || submitting || submittedRef.current) return;
 
     if (confirm) {
       const first = readSignUpValue(SIGN_UP_KEYS.password);
       if (first && first !== password.value) {
-        setError("Passwords don’t match. Try again");
+        setError("Passwords do not match");
         password.clear();
         return;
       }

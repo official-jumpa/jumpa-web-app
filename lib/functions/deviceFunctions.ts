@@ -100,7 +100,7 @@ export async function recordUserDevice(
   const device = await UserDevice.findOneAndUpdate(
     { userId, deviceId },
     updateOps,
-    { upsert: true, new: true },
+    { upsert: true, returnDocument: "after" },
   ).lean<IUserDevice | null>();
 
   // Server-only warning on unseen device or country mismatch (no user-facing notification)

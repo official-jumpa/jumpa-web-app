@@ -23,7 +23,8 @@ import { buildSwapTransaction } from "@/lib/dex";
 import { resolveStellarAsset } from "@/lib/dex/soroswap/client";
 import { getExplorerTxUrl } from "@/lib/blockchain";
 import { connectDB } from "@/lib/db";
-import { Transaction } from "@/models/Transaction";
+import { captureRequestAuditContext } from "@/lib/audit/request-context";
+import { createTransactionRecord } from "@/lib/functions/transactionFunctions";
 import { Wallet } from "@/models/Wallet";
 import type { IWallet } from "@/models/Wallet";
 import type { SwapQuote } from "@/lib/dex/types";
@@ -266,58 +267,66 @@ export async function executeStellarSwap(
 
     // Persist FAILED record
     await connectDB();
-    Transaction.create({
-      userId,
-      walletId: wallet._id,
-      sessionId,
-      messageId,
-      type: "SWAP",
-      status: "FAILED",
-      chain: "stellar",
-      network,
-      fromAddress,
-      toAddress: fromAddress,
-      amount: fromAmount,
-      token: fromToken,
-      errorMessage: errorMsg,
-      executedAt: new Date(),
-    }).catch((e) => console.error("[executeSwap] Failed TX log error:", e));
+    const failAudit = await captureRequestAuditContext();
+    createTransactionRecord(
+      {
+        userId,
+        walletId: wallet._id,
+        sessionId,
+        messageId,
+        type: "SWAP",
+        status: "FAILED",
+        chain: "stellar",
+        network,
+        fromAddress,
+        toAddress: fromAddress,
+        amount: fromAmount,
+        token: fromToken,
+        errorMessage: errorMsg,
+        executedAt: new Date(),
+      },
+      { audit: failAudit },
+    ).catch((e) => console.error("[executeSwap] Failed TX log error:", e));
 
     return { ok: false, error: errorMsg, status: 400 };
   }
 
   // 4. Persist record (CONFIRMED or PENDING if Horizon timed out)
   await connectDB();
-  Transaction.create({
-    userId,
-    walletId: wallet._id,
-    sessionId,
-    messageId,
-    type: "SWAP",
-    status: txStatus === "pending" ? "PENDING" : "CONFIRMED",
-    chain: "stellar",
-    network,
-    fromAddress,
-    toAddress: fromAddress,
-    amount: fromAmount,
-    amountInUsd: await convertToUsd(fromAmount, fromToken),
-    token: fromToken,
-    swapDetails: {
-      fromToken,
-      toToken,
-      fromAmount,
-      toAmount,
-      protocol: rawQuote.protocol,
+  const audit = await captureRequestAuditContext();
+  createTransactionRecord(
+    {
+      userId,
+      walletId: wallet._id,
+      sessionId,
+      messageId,
+      type: "SWAP",
+      status: txStatus === "pending" ? "PENDING" : "CONFIRMED",
+      chain: "stellar",
+      network,
+      fromAddress,
+      toAddress: fromAddress,
+      amount: fromAmount,
+      amountInUsd: await convertToUsd(fromAmount, fromToken),
+      token: fromToken,
+      swapDetails: {
+        fromToken,
+        toToken,
+        fromAmount,
+        toAmount,
+        protocol: rawQuote.protocol,
+      },
+      txHash,
+      explorerUrl,
+      feePaid: feeSponsored
+        ? `$${getStellarFeeAmount().toFixed(2)} (Sponsored)`
+        : horizonRes?.fee_charged
+          ? `${(Number(horizonRes.fee_charged) / 10_000_000).toFixed(5)} XLM`
+          : "0.00001 XLM",
+      executedAt: new Date(),
     },
-    txHash,
-    explorerUrl,
-    feePaid: feeSponsored
-      ? `$${getStellarFeeAmount().toFixed(2)} (Sponsored)`
-      : horizonRes?.fee_charged
-        ? `${(Number(horizonRes.fee_charged) / 10_000_000).toFixed(5)} XLM`
-        : "0.00001 XLM",
-    executedAt: new Date(),
-  }).catch((e) => console.error("[executeSwap] TX log error:", e));
+    { audit },
+  ).catch((e) => console.error("[executeSwap] TX log error:", e));
 
   Wallet.updateOne(
     { _id: wallet._id },

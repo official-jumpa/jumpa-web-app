@@ -1,4 +1,5 @@
 import mongoose, { Schema, Model } from "mongoose";
+import type { TransactionAuditContext } from "@/lib/audit/request-context";
 import { generateId } from "@/lib/schema-ids";
 
 export interface ITransaction {
@@ -145,6 +146,9 @@ export interface ITransaction {
     lastCheckedAt: Date;
     verifiedSettledAt?: Date | null;
   };
+
+  // Immutable Request, Device & Geolocation Audit Proof
+  audit?: TransactionAuditContext;
 
   // Email Notification Tracking
   emailSent?: boolean;
@@ -300,6 +304,45 @@ const TransactionSchema = new Schema<ITransaction>(
       verifiedSettledAt: { type: Date, default: null, index: true },
     },
 
+    // Immutable Request, Device & Geolocation Audit Proof
+    audit: {
+      _id: false,
+      source: { type: String, enum: ["user_request", "system"], default: null },
+      systemOrigin: { type: String, default: null },
+      sessionId: { type: String, default: null },
+      ip: { type: String, default: null },
+      location: {
+        _id: false,
+        city: { type: String, default: null },
+        region: { type: String, default: null },
+        country: { type: String, default: null },
+        countryCode: { type: String, default: null },
+        latitude: { type: Number, default: null },
+        longitude: { type: Number, default: null },
+        label: { type: String, default: null },
+        provider: { type: String, default: null },
+        gps: {
+          _id: false,
+          latitude: { type: Number, default: null },
+          longitude: { type: Number, default: null },
+          accuracyMeters: { type: Number, default: null },
+          capturedAt: { type: Date, default: null },
+        },
+      },
+      device: {
+        _id: false,
+        id: { type: String, default: null },
+        label: { type: String, default: null },
+        type: { type: String, default: null },
+        os: { type: String, default: null },
+        browser: { type: String, default: null },
+        userAgent: { type: String, default: null },
+        timezone: { type: String, default: null },
+        surface: { type: String, default: null },
+      },
+      capturedAt: { type: Date, default: null },
+    },
+
     // Email Notification Tracking
     emailSent: { type: Boolean, default: null, index: true },
     emailSentAt: { type: Date, default: null },
@@ -323,6 +366,8 @@ TransactionSchema.index(
   { "rampDetails.sep24TransactionId": 1 },
   { sparse: true },
 );
+TransactionSchema.index({ "audit.ip": 1, createdAt: -1 }, { sparse: true });
+TransactionSchema.index({ "audit.device.id": 1, createdAt: -1 }, { sparse: true });
 
 export const Transaction: Model<ITransaction> =
   mongoose.models.Transaction ||

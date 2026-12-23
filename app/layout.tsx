@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
+import { DeviceTelemetry } from "@/components/device-telemetry";
 import { IosInputZoom } from "@/components/ios-input-zoom";
 import { ServiceWorker } from "@/components/service-worker";
 import { CookieChoicesBanner } from "@/components/ui/cookie-choices-banner";
@@ -172,6 +173,7 @@ export default function RootLayout({
         )}
         <ServiceWorker />
         <IosInputZoom />
+        <DeviceTelemetry />
         <NavHistoryTracker />
         <CookieChoicesBanner />
         {children}

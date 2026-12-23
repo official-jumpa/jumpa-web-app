@@ -4,6 +4,7 @@ import {
   findWalletForUser,
   findWalletByAddress,
 } from "@/lib/functions/walletFunctions";
+import { captureRequestAuditContext } from "@/lib/audit/request-context";
 import { createTransactionRecord } from "@/lib/functions/transactionFunctions";
 import { createNotification } from "@/lib/functions/notificationFunctions";
 import { dispatchTransactionEmail } from "@/lib/functions/transactionEmailFunctions";
@@ -258,22 +259,25 @@ export async function POST(req: NextRequest) {
   try {
     const isTestnet = config.network === "testnet";
 
-    const tx = await createTransactionRecord({
-      userId: session.user.id,
-      status: "CONFIRMED",
-      type: "TRANSFER",
-      amount: String(amount),
-      amountInUsd,
-      token: asset,
-      chain: config.chain,
-      txHash: result.txHash,
-      fromAddress: result.fromAddress,
-      toAddress: recipient,
-      memo,
-      network: isTestnet ? "testnet" : "mainnet",
-      explorerUrl: result.explorerUrl,
-      feePaid: sponsoredFee,
-    });
+    const tx = await createTransactionRecord(
+      {
+        userId: session.user.id,
+        status: "CONFIRMED",
+        type: "TRANSFER",
+        amount: String(amount),
+        amountInUsd,
+        token: asset,
+        chain: config.chain,
+        txHash: result.txHash,
+        fromAddress: result.fromAddress,
+        toAddress: recipient,
+        memo,
+        network: isTestnet ? "testnet" : "mainnet",
+        explorerUrl: result.explorerUrl,
+        feePaid: sponsoredFee,
+      },
+      { audit: await captureRequestAuditContext({ req }) },
+    );
 
     createNotification({
       userId: session.user.id,

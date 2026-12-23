@@ -4,7 +4,8 @@ import { createNotification } from "@/lib/functions/notificationFunctions";
 import { formatOneLineError } from "@/lib/utils/api-best-practices";
 import { invalidateBalanceCache } from "@/lib/wallet-balances";
 import { type INgnAccount, NgnAccount } from "@/models/NgnAccount";
-import { Transaction } from "@/models/Transaction";
+import { systemAuditContext } from "@/lib/audit/request-context";
+import { createTransactionRecord } from "@/lib/functions/transactionFunctions";
 
 export type FossapayMoveOutcome =
   | "moved"
@@ -126,34 +127,35 @@ export async function moveFossapayBalances(options: {
           throw new Error("Aella account could not be credited");
         }
 
-        await Transaction.create(
-          [
-            {
-              userId: account.userId,
-              type: "DEPOSIT",
-              status: "CONFIRMED",
-              chain: "fiat",
-              network: "mainnet",
-              fromAddress: account.accountNumber || "FossaPay",
-              toAddress: aellaAccountNumber,
-              amount: amount.toString(),
-              feePaid: "0",
-              token: "NGN",
-              bankDetails: {
-                bankName: aella.bankName || "Aella MFB",
-                accountNumber: aellaAccountNumber,
-                accountName: aella.accountName || undefined,
-                reference,
-                senderName: account.accountName || undefined,
-                senderAccountNumber: account.accountNumber || undefined,
-                senderBank: account.bankName || undefined,
-              },
-              memo: "Moved from your old Naira account",
-              txHash: reference,
-              executedAt: new Date(),
+        await createTransactionRecord(
+          {
+            userId: account.userId,
+            type: "DEPOSIT",
+            status: "CONFIRMED",
+            chain: "fiat",
+            network: "mainnet",
+            fromAddress: account.accountNumber || "FossaPay",
+            toAddress: aellaAccountNumber,
+            amount: amount.toString(),
+            feePaid: "0",
+            token: "NGN",
+            bankDetails: {
+              bankName: aella.bankName || "Aella MFB",
+              accountNumber: aellaAccountNumber,
+              accountName: aella.accountName || undefined,
+              reference,
+              senderName: account.accountName || undefined,
+              senderAccountNumber: account.accountNumber || undefined,
+              senderBank: account.bankName || undefined,
             },
-          ],
-          { session },
+            memo: "Moved from your old Naira account",
+            txHash: reference,
+            executedAt: new Date(),
+          },
+          {
+            audit: systemAuditContext("script:fossapay_migration"),
+            session,
+          },
         );
       });
       row.outcome = "moved";

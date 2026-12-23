@@ -32,7 +32,9 @@ import {
   offrampSenderAddress,
 } from "@/lib/chains/offramp-transfer";
 import { chatCashOutFeeNote, planTokenCashOut } from "@/lib/offramp-quote";
+import { captureRequestAuditContext } from "@/lib/audit/request-context";
 import {
+  createTransactionRecord,
   describeCashOutsInFlight,
   findCashOutsAtLimit,
 } from "@/lib/functions/transactionFunctions";
@@ -1739,27 +1741,29 @@ export async function executeTool(
 
         // Record in ledger tied to authenticated user
         try {
-          await connectDB();
-          await Transaction.create({
-            userId,
-            type: "ONRAMP",
-            status: "PENDING",
-            chain: mapAssetToTxChain(asset),
-            network: "mainnet",
-            fromAddress: isStellar ? "CENTIIV_NGN_BANK" : "SWITCH_NGN_BANK",
-            toAddress: walletAddress,
-            amount: destinationAmount,
-            token: cryptoToken || asset.split(":")[1]?.toUpperCase() || "USDC",
-            txHash: reference,
-            feePaid: "0",
-            rampDetails: {
-              provider: providerName,
-              fiatCurrency: "NGN",
-              fiatAmount: amount,
-              reference,
+          await createTransactionRecord(
+            {
+              userId,
+              type: "ONRAMP",
+              status: "PENDING",
+              chain: mapAssetToTxChain(asset),
+              network: "mainnet",
+              fromAddress: isStellar ? "CENTIIV_NGN_BANK" : "SWITCH_NGN_BANK",
+              toAddress: walletAddress,
+              amount: destinationAmount,
+              token: cryptoToken || asset.split(":")[1]?.toUpperCase() || "USDC",
+              txHash: reference,
+              feePaid: "0",
+              rampDetails: {
+                provider: providerName,
+                fiatCurrency: "NGN",
+                fiatAmount: amount,
+                reference,
+              },
+              executedAt: new Date(),
             },
-            executedAt: new Date(),
-          });
+            { audit: await captureRequestAuditContext() },
+          );
           console.log(
             `[ToolExecutor] [User: ${userId}] Transaction saved: ${reference}`,
           );
@@ -2146,32 +2150,34 @@ export async function executeTool(
 
         // 5. Record Transaction in MongoDB
         try {
-          await connectDB();
-          await Transaction.create({
-            userId,
-            type: "ONRAMP",
-            status: "PENDING",
-            chain: "stellar",
-            network: "mainnet",
-            fromAddress: "CENTIIV_NGN_BANK",
-            toAddress: recipientAddress,
-            amount: finalCryptoAmount,
-            token: tokenUpper,
-            txHash: reference,
-            feePaid: "0",
-            rampDetails: {
-              provider: "centiiv",
-              fiatCurrency: "NGN",
-              fiatAmount: cleanFiat,
-              reference,
-              fulfillmentAction: "CUSTOM_ONRAMP",
-              targetToken: tokenUpper,
-              expectedUsdc: String(expectedUsdcAmount.toFixed(4)),
-              treasuryAddress,
-              settlementStatus: "PENDING",
+          await createTransactionRecord(
+            {
+              userId,
+              type: "ONRAMP",
+              status: "PENDING",
+              chain: "stellar",
+              network: "mainnet",
+              fromAddress: "CENTIIV_NGN_BANK",
+              toAddress: recipientAddress,
+              amount: finalCryptoAmount,
+              token: tokenUpper,
+              txHash: reference,
+              feePaid: "0",
+              rampDetails: {
+                provider: "centiiv",
+                fiatCurrency: "NGN",
+                fiatAmount: cleanFiat,
+                reference,
+                fulfillmentAction: "CUSTOM_ONRAMP",
+                targetToken: tokenUpper,
+                expectedUsdc: String(expectedUsdcAmount.toFixed(4)),
+                treasuryAddress,
+                settlementStatus: "PENDING",
+              },
+              executedAt: new Date(),
             },
-            executedAt: new Date(),
-          });
+            { audit: await captureRequestAuditContext() },
+          );
           console.log(
             `[ToolExecutor] [User: ${userId}] Custom onramp transaction saved: ${reference} (${finalCryptoAmount} ${tokenUpper})`,
           );
@@ -2906,31 +2912,33 @@ export async function executeTool(
 
         // Record in ledger tied to authenticated user
         try {
-          await connectDB();
-          await Transaction.create({
-            userId,
-            type: "OFFRAMP",
-            status: "PENDING",
-            chain: mapAssetToTxChain(targetAsset),
-            network: "mainnet",
-            fromAddress: "USER_WALLET",
-            toAddress: `${paystackBank.name} / ${cleanAccount} (${verifiedHolderName})`,
-            amount: String(deposit.totalAmount || deposit.amount),
-            token: targetToken,
-            txHash: reference,
-            feePaid: deposit.feeAmount ? String(deposit.feeAmount) : "0",
-            rampDetails: {
-              provider: providerName,
-              fiatCurrency: "NGN",
-              fiatAmount: destinationAmount,
-              reference,
-              verifiedAccountName: verifiedHolderName,
-              bankName: paystackBank.name,
-              accountNumber: cleanAccount,
-              depositAddress: deposit.address,
+          await createTransactionRecord(
+            {
+              userId,
+              type: "OFFRAMP",
+              status: "PENDING",
+              chain: mapAssetToTxChain(targetAsset),
+              network: "mainnet",
+              fromAddress: "USER_WALLET",
+              toAddress: `${paystackBank.name} / ${cleanAccount} (${verifiedHolderName})`,
+              amount: String(deposit.totalAmount || deposit.amount),
+              token: targetToken,
+              txHash: reference,
+              feePaid: deposit.feeAmount ? String(deposit.feeAmount) : "0",
+              rampDetails: {
+                provider: providerName,
+                fiatCurrency: "NGN",
+                fiatAmount: destinationAmount,
+                reference,
+                verifiedAccountName: verifiedHolderName,
+                bankName: paystackBank.name,
+                accountNumber: cleanAccount,
+                depositAddress: deposit.address,
+              } as any,
+              executedAt: new Date(),
             },
-            executedAt: new Date(),
-          });
+            { audit: await captureRequestAuditContext() },
+          );
           console.log(
             `[ToolExecutor] [User: ${userId}] Transaction saved: ${reference}`,
           );

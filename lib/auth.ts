@@ -26,6 +26,8 @@ import { Wallet } from "@/models/Wallet";
 import { detectRequestLocation, detectUserCountry } from "./location";
 import { recordUserActivity, shouldSendNotification } from "./functions/userFunctions";
 import { createNotification } from "./functions/notificationFunctions";
+import { captureRequestAuditContext } from "./audit/request-context";
+import { recordUserDevice } from "./functions/deviceFunctions";
 import { formatSignInDescription, parseUserAgent } from "./user-agent";
 import { sendLoginAlertEmail } from "./email-notifications";
 import { syncWalletInboundDeposits } from "./functions/depositSyncFunctions";
@@ -133,14 +135,24 @@ export const auth = betterAuth({
 
             await ensureUserJumpaFields(userId);
 
-            // 1. Record in UserActivityLog
+            // 1. Capture audit context, record in UserActivityLog & upsert UserDevice registry
+            const loginAudit = await captureRequestAuditContext({
+              sessionId: session.id,
+              ipOverride: session.ipAddress || undefined,
+              userAgentOverride: session.userAgent || undefined,
+            });
             await recordUserActivity({
               userId,
               action: "USER_LOGIN",
-              ipAddress: session.ipAddress || undefined,
-              userAgent: session.userAgent || undefined,
+              ipAddress: loginAudit.ip || session.ipAddress || undefined,
+              userAgent: loginAudit.device?.userAgent || session.userAgent || undefined,
+              deviceId: loginAudit.device?.id || undefined,
+              location: loginAudit.location?.label || undefined,
               details: { sessionId: session.id },
             });
+            recordUserDevice(userId, loginAudit, {
+              trigger: "login",
+            }).catch(() => {});
 
             // 1b. Check for inbound external deposits received while user was away
             if (wallet) {

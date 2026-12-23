@@ -3,6 +3,11 @@ import type { ClientSession } from "mongoose";
 import { connectDB, mongoose } from "@/lib/db";
 import { environment } from "@/lib/environment";
 import { NgnAccount, type INgnAccount } from "@/models/NgnAccount";
+import {
+  captureRequestAuditContext,
+  systemAuditContext,
+} from "@/lib/audit/request-context";
+import { createTransactionRecord } from "@/lib/functions/transactionFunctions";
 import { Transaction } from "@/models/Transaction";
 import {
   calculateNgnWithdrawalFee,
@@ -149,52 +154,53 @@ export async function atomicCreditNgnBalance(params: {
 
     if (params.reference) {
       const now = new Date();
-      await Transaction.create(
-        [
-          {
-            userId: params.userId,
-            type: "DEPOSIT",
-            status: "CONFIRMED",
-            chain: "fiat",
-            network: "mainnet",
-            toAddress: updatedAccount.accountNumber || "Aella MFB",
-            fromAddress:
-              params.senderName ||
-              params.senderAccountNumber ||
-              "NGN_BANK_TRANSFER",
-            amount: params.amount.toString(),
-            feePaid:
-              params.feePaid !== undefined ? params.feePaid.toString() : "0",
-            token: "NGN",
-            bankDetails: {
-              bankName: updatedAccount.bankName || "Aella MFB",
-              accountNumber: updatedAccount.accountNumber,
-              accountName: updatedAccount.accountName,
-              reference: params.reference,
-              senderName: params.senderName,
-              senderAccountNumber: params.senderAccountNumber,
-              senderBank: params.senderBank,
-            },
-            ...(params.providerTxId || params.sessionId
-              ? {
-                  bankVerification: {
-                    provider: "aella",
-                    status: "CONFIRMED",
-                    sessionId: params.sessionId ?? null,
-                    lastCheckedAt: now,
-                    verifiedSettledAt: now,
-                  },
-                }
-              : {}),
-            memo:
-              params.memo ||
-              `Naira Deposit (₦${params.amount.toLocaleString()})`,
-            txHash: dedupKey,
-            providerTxId: params.providerTxId ?? null,
-            executedAt: now,
+      await createTransactionRecord(
+        {
+          userId: params.userId,
+          type: "DEPOSIT",
+          status: "CONFIRMED",
+          chain: "fiat",
+          network: "mainnet",
+          toAddress: updatedAccount.accountNumber || "Aella MFB",
+          fromAddress:
+            params.senderName ||
+            params.senderAccountNumber ||
+            "NGN_BANK_TRANSFER",
+          amount: params.amount.toString(),
+          feePaid:
+            params.feePaid !== undefined ? params.feePaid.toString() : "0",
+          token: "NGN",
+          bankDetails: {
+            bankName: updatedAccount.bankName || "Aella MFB",
+            accountNumber: updatedAccount.accountNumber ?? undefined,
+            accountName: updatedAccount.accountName ?? undefined,
+            reference: params.reference,
+            senderName: params.senderName,
+            senderAccountNumber: params.senderAccountNumber,
+            senderBank: params.senderBank,
           },
-        ],
-        { session: params.session || session },
+          ...(params.providerTxId || params.sessionId
+            ? {
+                bankVerification: {
+                  provider: "aella",
+                  status: "CONFIRMED",
+                  sessionId: params.sessionId ?? null,
+                  lastCheckedAt: now,
+                  verifiedSettledAt: now,
+                },
+              }
+            : {}),
+          memo:
+            params.memo ||
+            `Naira Deposit (₦${params.amount.toLocaleString()})`,
+          txHash: dedupKey,
+          providerTxId: params.providerTxId ?? null,
+          executedAt: now,
+        },
+        {
+          audit: systemAuditContext("webhook:aella_deposit"),
+          session: params.session || session,
+        },
       );
     }
 
@@ -777,29 +783,33 @@ export async function withdrawAellaNgnFiat(params: WithdrawAellaNgnFiatParams): 
         memo: `Withdrawal of ₦${amount} to ${accountNumber} (${resolvedBankName})`,
         session: withdrawalSession,
       });
-      [transaction] = await Transaction.create([{
-        userId,
-        type: "WITHDRAW",
-        status: "PENDING",
-        chain: "fiat",
-        network: "mainnet",
-        fromAddress: account.accountNumber,
-        toAddress: `${resolvedBankName} - ${accountNumber}`,
-        amount: amount.toString(),
-        amountInUsd: limitCheck.amountInUsd,
-        feePaid: fee.toString(),
-        token: "NGN",
-        bankDetails: {
-          bankName: resolvedBankName,
-          bankCode: resolvedBankCode,
-          accountNumber,
-          accountName,
-          reference,
+      const withdrawalAudit = await captureRequestAuditContext();
+      transaction = await createTransactionRecord(
+        {
+          userId,
+          type: "WITHDRAW",
+          status: "PENDING",
+          chain: "fiat",
+          network: "mainnet",
+          fromAddress: account.accountNumber ?? undefined,
+          toAddress: `${resolvedBankName} - ${accountNumber}`,
+          amount: amount.toString(),
+          amountInUsd: limitCheck.amountInUsd,
+          feePaid: fee.toString(),
+          token: "NGN",
+          bankDetails: {
+            bankName: resolvedBankName,
+            bankCode: resolvedBankCode,
+            accountNumber,
+            accountName,
+            reference,
+          },
+          memo: narration || `Jumpa payout to ${accountName}`,
+          txHash: reference,
+          executedAt: new Date(),
         },
-        memo: narration || `Jumpa payout to ${accountName}`,
-        txHash: reference,
-        executedAt: new Date(),
-      }], { session: withdrawalSession });
+        { audit: withdrawalAudit, session: withdrawalSession },
+      );
     });
   } finally {
     await withdrawalSession.endSession();

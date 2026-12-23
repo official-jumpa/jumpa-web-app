@@ -3,6 +3,8 @@ import { queryAellaTransferStatus } from "@/lib/functions/aellaFunctions";
 import { createNotification } from "@/lib/functions/notificationFunctions";
 import { invalidateBalanceCache } from "@/lib/wallet-balances";
 import { type INgnAccount, NgnAccount } from "@/models/NgnAccount";
+import { systemAuditContext } from "@/lib/audit/request-context";
+import { createTransactionRecord } from "@/lib/functions/transactionFunctions";
 import { type ITransaction, Transaction } from "@/models/Transaction";
 
 export class RefundError extends Error {
@@ -228,27 +230,30 @@ export async function refundFailedNgnWithdrawal({
   // Receipt first, balance second: if either write fails the balance has not moved, so releasing is safe.
   let receiptId: string;
   try {
-    const receipt = await Transaction.create({
-      userId: tx.userId,
-      type: "DEPOSIT",
-      status: "CONFIRMED",
-      chain: "fiat",
-      network: "mainnet",
-      fromAddress: "NGN_BANK_TRANSFER",
-      toAddress: account.accountNumber || defaultBankName,
-      amount: refundAmount.toString(),
-      feePaid: "0",
-      token: "NGN",
-      bankDetails: {
-        bankName: defaultBankName,
-        accountNumber: account.accountNumber ?? undefined,
-        accountName: account.accountName ?? undefined,
-        reference: refundRef,
+    const receipt = await createTransactionRecord(
+      {
+        userId: tx.userId,
+        type: "DEPOSIT",
+        status: "CONFIRMED",
+        chain: "fiat",
+        network: "mainnet",
+        fromAddress: "NGN_BANK_TRANSFER",
+        toAddress: account.accountNumber || defaultBankName,
+        amount: refundAmount.toString(),
+        feePaid: "0",
+        token: "NGN",
+        bankDetails: {
+          bankName: defaultBankName,
+          accountNumber: account.accountNumber ?? undefined,
+          accountName: account.accountName ?? undefined,
+          reference: refundRef,
+        },
+        memo: `Refund for failed transfer to ${recipient} (${bank})`,
+        txHash: refundRef,
+        executedAt: new Date(),
       },
-      memo: `Refund for failed transfer to ${recipient} (${bank})`,
-      txHash: refundRef,
-      executedAt: new Date(),
-    });
+      { audit: systemAuditContext("worker:ngn_refund") },
+    );
     receiptId = receipt._id;
   } catch (err) {
     console.error(`[NGN Refund] Receipt failed for ${transactionId}:`, err);

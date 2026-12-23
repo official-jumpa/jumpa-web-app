@@ -3,6 +3,7 @@ import { requireActiveUser } from "@/lib/functions/permissionFunctions";
 import { SwitchService } from "@/lib/switch";
 import { resolveBankCode } from "@/lib/NigerianBanks";
 import { findPaystackBank, validateAccountNumber } from "@/lib/paystack";
+import { captureRequestAuditContext } from "@/lib/audit/request-context";
 import {
   createTransactionRecord,
   describeCashOutsInFlight,
@@ -413,29 +414,32 @@ export async function POST(req: NextRequest) {
 
     let txRecord: any;
     try {
-      txRecord = await createTransactionRecord({
-        userId,
-        type: "OFFRAMP",
-        status: "PENDING",
-        chain: txChain as any,
-        network: "mainnet",
-        fromAddress: userFromAddr || "USER_WALLET",
-        toAddress: `${bankMatch.name} / ${accountNumber}`,
-        amount: String(deposit.totalAmount || cryptoAmount),
-        amountInUsd: await convertToUsd(deposit.totalAmount || cryptoAmount, tokenName),
-        feePaid: deposit.feeAmount ? String(deposit.feeAmount) : "0",
-        token: tokenName,
-        txHash: reference,
-        rampDetails: {
-          provider: (offrampResult.provider || "switch") as
-            | "centiiv"
-            | "switch",
-          fiatCurrency: "NGN",
-          fiatAmount: destination?.amount || fiatAmount || 0,
-          reference,
+      txRecord = await createTransactionRecord(
+        {
+          userId,
+          type: "OFFRAMP",
+          status: "PENDING",
+          chain: txChain as any,
+          network: "mainnet",
+          fromAddress: userFromAddr || "USER_WALLET",
+          toAddress: `${bankMatch.name} / ${accountNumber}`,
+          amount: String(deposit.totalAmount || cryptoAmount),
+          amountInUsd: await convertToUsd(deposit.totalAmount || cryptoAmount, tokenName),
+          feePaid: deposit.feeAmount ? String(deposit.feeAmount) : "0",
+          token: tokenName,
+          txHash: reference,
+          rampDetails: {
+            provider: (offrampResult.provider || "switch") as
+              | "centiiv"
+              | "switch",
+            fiatCurrency: "NGN",
+            fiatAmount: destination?.amount || fiatAmount || 0,
+            reference,
+          },
+          executedAt: new Date(),
         },
-        executedAt: new Date(),
-      });
+        { audit: await captureRequestAuditContext({ req }) },
+      );
 
       logUserActivity({
         userId,

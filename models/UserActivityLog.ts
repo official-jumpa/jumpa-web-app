@@ -77,6 +77,8 @@ export interface IUserActivityLog {
   details?: Record<string, any>;
   ipAddress?: string;
   userAgent?: string;
+  deviceId?: string;
+  location?: string;
   createdAt: Date;
 }
 
@@ -92,6 +94,8 @@ const UserActivityLogSchema = new Schema<IUserActivityLog>(
     details: { type: Schema.Types.Mixed },
     ipAddress: { type: String },
     userAgent: { type: String },
+    deviceId: { type: String, index: true },
+    location: { type: String },
   },
   { timestamps: { createdAt: true, updatedAt: false }, _id: false },
 );

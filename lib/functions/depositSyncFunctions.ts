@@ -1,5 +1,7 @@
 import { connectDB } from "@/lib/db";
 import { type IWallet } from "@/models/Wallet";
+import { systemAuditContext } from "@/lib/audit/request-context";
+import { createTransactionRecord } from "@/lib/functions/transactionFunctions";
 import { Transaction } from "@/models/Transaction";
 import { createNotification } from "@/lib/functions/notificationFunctions";
 import { logUserActivity } from "@/lib/functions/userFunctions";
@@ -530,20 +532,23 @@ export async function syncWalletInboundDeposits(
     if (!wallet.userId) continue;
 
     // 2. Insert new confirmed DEPOSIT transaction
-    const newTx = await Transaction.create({
-      userId: wallet.userId,
-      walletId: wallet._id,
-      type: "DEPOSIT",
-      status: "CONFIRMED",
-      chain: dep.chain,
-      network: dep.network,
-      fromAddress: dep.fromAddress,
-      toAddress: dep.toAddress,
-      amount: dep.amount,
-      token: dep.token,
-      txHash: dep.txHash,
-      createdAt: dep.timestamp || new Date(),
-    });
+    const newTx = await createTransactionRecord(
+      {
+        userId: wallet.userId,
+        walletId: wallet._id,
+        type: "DEPOSIT",
+        status: "CONFIRMED",
+        chain: dep.chain,
+        network: dep.network,
+        fromAddress: dep.fromAddress,
+        toAddress: dep.toAddress,
+        amount: dep.amount,
+        token: dep.token,
+        txHash: dep.txHash,
+        createdAt: dep.timestamp || new Date(),
+      },
+      { audit: systemAuditContext("worker:deposit_sync") },
+    );
 
     // 3. Trigger Notification
     if (wallet.userId) {

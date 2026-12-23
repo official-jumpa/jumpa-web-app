@@ -1,6 +1,8 @@
 import { connectDB } from "@/lib/db";
 import { environment } from "@/lib/environment";
 import { BillPayment, type BillKind } from "@/models/BillPayment";
+import { captureRequestAuditContext } from "@/lib/audit/request-context";
+import { createTransactionRecord } from "@/lib/functions/transactionFunctions";
 import { Transaction } from "@/models/Transaction";
 import { normalizeNigerianPhone } from "@/lib/validations/bills.validation";
 import {
@@ -296,26 +298,29 @@ interface BillDebit {
 /** Logs the debit as Pending the moment money leaves, so refused or unconfirmed orders still show. */
 async function recordBillDebit(debit: BillDebit): Promise<string | null> {
   try {
-    const tx = await Transaction.create({
-      userId: debit.userId,
-      type: debit.type,
-      status: "PENDING",
-      chain: "fiat",
-      network: "mainnet",
-      carrier: debit.carrier,
-      fromAddress: debit.fromAccount,
-      toAddress: debit.phone,
-      amount: debit.amount.toString(),
-      amountInUsd: await convertToUsd(debit.amount, "NGN"),
-      token: "NGN",
-      bankDetails: {
-        bankName: environment.JUMPA_BANK_NAME,
-        accountNumber: environment.JUMPA_ACCOUNT_NUMBER,
-        accountName: environment.JUMPA_ACCOUNT_NAME,
-        reference: debit.billRef,
+    const tx = await createTransactionRecord(
+      {
+        userId: debit.userId,
+        type: debit.type,
+        status: "PENDING",
+        chain: "fiat",
+        network: "mainnet",
+        carrier: debit.carrier,
+        fromAddress: debit.fromAccount,
+        toAddress: debit.phone,
+        amount: debit.amount.toString(),
+        amountInUsd: await convertToUsd(debit.amount, "NGN"),
+        token: "NGN",
+        bankDetails: {
+          bankName: environment.JUMPA_BANK_NAME,
+          accountNumber: environment.JUMPA_ACCOUNT_NUMBER,
+          accountName: environment.JUMPA_ACCOUNT_NAME,
+          reference: debit.billRef,
+        },
+        memo: debit.memo,
       },
-      memo: debit.memo,
-    });
+      { audit: await captureRequestAuditContext() },
+    );
     return tx._id;
   } catch (err) {
     console.error(

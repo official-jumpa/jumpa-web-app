@@ -121,7 +121,11 @@ export async function updateSavingsPlanBalance(params: {
 }
 
 import { SavingsTransaction, type ISavingsTransaction } from "@/models/SavingsTransaction";
-import { Transaction } from "@/models/Transaction";
+import {
+  captureRequestAuditContext,
+  systemAuditContext,
+} from "@/lib/audit/request-context";
+import { createTransactionRecord } from "@/lib/functions/transactionFunctions";
 import { atomicDebitNgnBalance } from "@/lib/functions/aellaFunctions";
 
 /**
@@ -170,25 +174,27 @@ export async function moveNgnIntoPlan(params: {
         { planId, userId, currency: "NGN", kind: "top_up", amount, at: new Date() },
         session,
       );
-      await Transaction.create(
-        [
-          {
-            userId,
-            walletId,
-            type: "SAVINGS_DEPOSIT",
-            status: "CONFIRMED",
-            chain: "fiat",
-            network: "mainnet",
-            fromAddress: "ngn_account",
-            toAddress: "savings_plan",
-            amount: String(amount),
-            token: "NGN",
-            memo: `savings:${via}:${planId}`,
-            savingsDetails: { planId, vaultAddress: "ngn_db_vault" },
-            executedAt: new Date(),
-          },
-        ],
-        { session },
+      const audit =
+        via === "autosave"
+          ? systemAuditContext("cron:auto_save")
+          : await captureRequestAuditContext();
+      await createTransactionRecord(
+        {
+          userId,
+          walletId,
+          type: "SAVINGS_DEPOSIT",
+          status: "CONFIRMED",
+          chain: "fiat",
+          network: "mainnet",
+          fromAddress: "ngn_account",
+          toAddress: "savings_plan",
+          amount: String(amount),
+          token: "NGN",
+          memo: `savings:${via}:${planId}`,
+          savingsDetails: { planId, vaultAddress: "ngn_db_vault" },
+          executedAt: new Date(),
+        },
+        { audit, session },
       );
     });
     if (!plan) throw new Error("Savings plan is no longer active");

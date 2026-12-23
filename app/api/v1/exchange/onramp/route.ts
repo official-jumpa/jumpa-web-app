@@ -9,6 +9,7 @@ import {
 import { createNotification } from "@/lib/functions/notificationFunctions";
 import { getOnrampMinNaira } from "@/lib/functions/onrampFunctions";
 import { requireActiveUser } from "@/lib/functions/permissionFunctions";
+import { captureRequestAuditContext } from "@/lib/audit/request-context";
 import { createTransactionRecord } from "@/lib/functions/transactionFunctions";
 import { isLimitError } from "@/lib/functions/transactionLimitFunctions";
 import { logUserActivity } from "@/lib/functions/userFunctions";
@@ -166,34 +167,37 @@ export async function POST(req: NextRequest) {
 
     // Record in Transaction ledger tied to authenticated user
     try {
-      await createTransactionRecord({
-        userId,
-        type: "ONRAMP",
-        status: "PENDING",
-        chain: (asset.split(":")[0] || "base") as any,
-        network: "mainnet",
-        fromAddress: "SWITCH_NGN_BANK",
-        toAddress: walletAddress,
-        amount: String(destination.amount),
-        token: tokenName,
-        txHash: reference,
-        ...(aellaSender
-          ? {
-              bankDetails: {
-                senderName: "Jumpa Naira Account",
-                senderBank: aellaSender.bankName ?? undefined,
-                senderAccountNumber: aellaSender.accountNumber ?? undefined,
-              },
-            }
-          : {}),
-        rampDetails: {
-          provider: "switch",
-          fiatCurrency: "NGN",
-          fiatAmount,
-          reference,
+      await createTransactionRecord(
+        {
+          userId,
+          type: "ONRAMP",
+          status: "PENDING",
+          chain: (asset.split(":")[0] || "base") as any,
+          network: "mainnet",
+          fromAddress: "SWITCH_NGN_BANK",
+          toAddress: walletAddress,
+          amount: String(destination.amount),
+          token: tokenName,
+          txHash: reference,
+          ...(aellaSender
+            ? {
+                bankDetails: {
+                  senderName: "Jumpa Naira Account",
+                  senderBank: aellaSender.bankName ?? undefined,
+                  senderAccountNumber: aellaSender.accountNumber ?? undefined,
+                },
+              }
+            : {}),
+          rampDetails: {
+            provider: "switch",
+            fiatCurrency: "NGN",
+            fiatAmount,
+            reference,
+          },
+          executedAt: new Date(),
         },
-        executedAt: new Date(),
-      });
+        { audit: await captureRequestAuditContext({ req }) },
+      );
 
       logUserActivity({
         userId,

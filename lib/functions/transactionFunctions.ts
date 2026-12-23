@@ -1,4 +1,10 @@
+import type mongoose from "mongoose";
+import {
+  enrichTransactionAuditLocation,
+  type TransactionAuditContext,
+} from "@/lib/audit/request-context";
 import { connectDB } from "@/lib/db";
+import { recordUserDevice } from "@/lib/functions/deviceFunctions";
 import { creditPlanForUsdcDeposit } from "@/lib/functions/savingsFunctions";
 import { Transaction, type ITransaction } from "@/models/Transaction";
 import { SwitchService } from "@/lib/switch";
@@ -223,24 +229,64 @@ function getProviderHandler(provider?: string): RampProviderSyncHandler {
 //  CRUD Operations 
 
 /**
- * Creates a new transaction record in MongoDB.
+ * Canonical transaction creation boundary.
+ * Requires an explicit `audit` context (user HTTP telemetry or system origin)
+ * so every transaction in MongoDB carries immutable provenance proof.
  */
 export async function createTransactionRecord(
   data: Partial<ITransaction>,
+  options: {
+    audit: TransactionAuditContext;
+    session?: mongoose.ClientSession;
+  },
 ): Promise<ITransaction> {
   await connectDB();
+
+  const payload: Partial<ITransaction> = {
+    ...data,
+    audit: options.audit,
+  };
+
   if (
-    (data.amountInUsd === undefined || data.amountInUsd === null) &&
-    data.amount &&
-    data.token
+    (payload.amountInUsd === undefined || payload.amountInUsd === null) &&
+    payload.amount &&
+    payload.token
   ) {
     try {
-      data.amountInUsd = await convertToUsd(data.amount, data.token);
+      payload.amountInUsd = await convertToUsd(payload.amount, payload.token);
     } catch {
       // Fallback gracefully without breaking
     }
   }
-  return Transaction.create(data);
+
+  let created: ITransaction;
+  if (options.session) {
+    const [doc] = await Transaction.create([payload], {
+      session: options.session,
+    });
+    created = doc;
+  } else {
+    created = await Transaction.create(payload);
+  }
+
+  // Tier 3 non-blocking geo enrichment when hosted outside Vercel/Cloudflare & Redis missed
+  if (
+    options.audit.source === "user_request" &&
+    options.audit.ip &&
+    options.audit.location?.provider === "pending_enrichment"
+  ) {
+    enrichTransactionAuditLocation(created._id, options.audit.ip).catch(() => {});
+  }
+
+  // Phase 2: non-blocking device registry upsert + new-device/new-country alert
+  if (options.audit.source === "user_request" && created.userId) {
+    recordUserDevice(created.userId, options.audit, {
+      trigger: "transaction",
+      txId: created._id,
+    }).catch(() => {});
+  }
+
+  return created;
 }
 
 async function _applySyncResult(

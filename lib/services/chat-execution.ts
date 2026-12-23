@@ -48,6 +48,7 @@ import {
   NGN_WITHDRAWALS_PAUSED_MESSAGE,
 } from "@/lib/ngn-account";
 import { invalidateBalanceCache } from "@/lib/wallet-balances";
+import { captureRequestAuditContext } from "@/lib/audit/request-context";
 import {
   createTransactionRecord,
   describeCashOutsInFlight,
@@ -129,23 +130,30 @@ async function recordTransferSuccess(params: {
     req,
   } = params;
 
-  createTransactionRecord({
-    userId,
-    walletId,
-    sessionId,
-    messageId,
-    type: "TRANSFER",
-    status: "CONFIRMED",
-    chain,
-    network,
-    fromAddress,
-    toAddress,
-    amount,
-    token,
-    amountInUsd,
-    txHash,
-    explorerUrl,
-  }).catch(() => {});
+  captureRequestAuditContext({ req })
+    .then((audit) =>
+      createTransactionRecord(
+        {
+          userId,
+          walletId,
+          sessionId,
+          messageId,
+          type: "TRANSFER",
+          status: "CONFIRMED",
+          chain,
+          network,
+          fromAddress,
+          toAddress,
+          amount,
+          token,
+          amountInUsd,
+          txHash,
+          explorerUrl,
+        },
+        { audit },
+      ),
+    )
+    .catch(() => {});
 
   updateWalletById(walletId, { lastUsedAt: new Date() }).catch(() => {});
 
@@ -1134,42 +1142,45 @@ export async function executeChatAellaOnramp(params: {
         : "base"
   ) as "stellar" | "solana" | "base" | "eth" | "tron";
 
-  await createTransactionRecord({
-    userId,
-    walletId: wallet._id,
-    sessionId,
-    messageId,
-    type: "ONRAMP",
-    status: "PENDING",
-    chain: isCustom ? "stellar" : txChain,
-    network: "mainnet",
-    fromAddress:
-      providerName === "centiiv" ? "CENTIIV_NGN_BANK" : "SWITCH_NGN_BANK",
-    toAddress: walletAddress,
-    amount: destinationAmount,
-    token: cryptoToken,
-    txHash: reference,
-    bankDetails: {
-      senderName: "Jumpa Naira account",
-      senderBank: aellaAccount.bankName,
-      senderAccountNumber: aellaAccount.accountNumber ?? undefined,
+  await createTransactionRecord(
+    {
+      userId,
+      walletId: wallet._id,
+      sessionId,
+      messageId,
+      type: "ONRAMP",
+      status: "PENDING",
+      chain: isCustom ? "stellar" : txChain,
+      network: "mainnet",
+      fromAddress:
+        providerName === "centiiv" ? "CENTIIV_NGN_BANK" : "SWITCH_NGN_BANK",
+      toAddress: walletAddress,
+      amount: destinationAmount,
+      token: cryptoToken,
+      txHash: reference,
+      bankDetails: {
+        senderName: "Jumpa Naira account",
+        senderBank: aellaAccount.bankName,
+        senderAccountNumber: aellaAccount.accountNumber ?? undefined,
+      },
+      rampDetails: {
+        provider: providerName,
+        fiatCurrency: "NGN",
+        fiatAmount,
+        reference,
+        ...(isCustom
+          ? {
+              fulfillmentAction: "CUSTOM_ONRAMP",
+              targetToken: cryptoToken,
+              expectedUsdc: String(txParams?.expectedUsdc || "0"),
+              treasuryAddress: String(txParams?.treasuryAddress || ""),
+              settlementStatus: "PENDING",
+            }
+          : {}),
+      },
     },
-    rampDetails: {
-      provider: providerName,
-      fiatCurrency: "NGN",
-      fiatAmount,
-      reference,
-      ...(isCustom
-        ? {
-            fulfillmentAction: "CUSTOM_ONRAMP",
-            targetToken: cryptoToken,
-            expectedUsdc: String(txParams?.expectedUsdc || "0"),
-            treasuryAddress: String(txParams?.treasuryAddress || ""),
-            settlementStatus: "PENDING",
-          }
-        : {}),
-    },
-  }).catch((dbErr) =>
+    { audit: await captureRequestAuditContext({ req }) },
+  ).catch((dbErr) =>
     console.warn(`[Chat] Aella onramp DB notice: ${formatOneLineError(dbErr)}`),
   );
 

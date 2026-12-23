@@ -16,6 +16,11 @@ import { creditPlanForUsdcDeposit } from "@/lib/functions/savingsFunctions";
 import { generateId } from "@/lib/schema-ids";
 import { formatOneLineError } from "@/lib/utils/api-best-practices";
 import { type ISavingsPlan, SavingsPlan } from "@/models/SavingsPlan";
+import {
+  captureRequestAuditContext,
+  systemAuditContext,
+} from "@/lib/audit/request-context";
+import { createTransactionRecord } from "@/lib/functions/transactionFunctions";
 import { Transaction } from "@/models/Transaction";
 import type { IWallet } from "@/models/Wallet";
 
@@ -219,23 +224,30 @@ export async function moveUsdcIntoPlan(params: {
   const txHash = Buffer.from(tx.hash()).toString("hex");
   const explorerUrl = getExplorerTxUrl("stellar", txHash, false);
 
-  const record = await Transaction.create({
-    _id: generateId("wdref"),
-    userId,
-    walletId,
-    type: "SAVINGS_DEPOSIT",
-    status: "PENDING",
-    chain: "stellar",
-    network: "mainnet",
-    fromAddress: stellarAddress,
-    toAddress: vault,
-    amount: String(amount),
-    token: "USDC",
-    memo: `savings:${via}:${planId}`,
-    txHash,
-    explorerUrl,
-    savingsDetails: { planId, vaultAddress: vault },
-  });
+  const audit =
+    via === "autosave"
+      ? systemAuditContext("cron:auto_save")
+      : await captureRequestAuditContext();
+  const record = await createTransactionRecord(
+    {
+      _id: generateId("wdref"),
+      userId,
+      walletId,
+      type: "SAVINGS_DEPOSIT",
+      status: "PENDING",
+      chain: "stellar",
+      network: "mainnet",
+      fromAddress: stellarAddress,
+      toAddress: vault,
+      amount: String(amount),
+      token: "USDC",
+      memo: `savings:${via}:${planId}`,
+      txHash,
+      explorerUrl,
+      savingsDetails: { planId, vaultAddress: vault },
+    },
+    { audit },
+  );
 
   try {
     await defindex.send(tx.toXDR());

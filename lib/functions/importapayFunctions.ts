@@ -1,5 +1,7 @@
 import { connectDB } from "@/lib/db";
 import { NgnAccount, type INgnAccount } from "@/models/NgnAccount";
+import { systemAuditContext } from "@/lib/audit/request-context";
+import { createTransactionRecord } from "@/lib/functions/transactionFunctions";
 import { Transaction } from "@/models/Transaction";
 import { importaPay } from "@/lib/importapay";
 import { invalidateBalanceCache } from "@/lib/wallet-balances";
@@ -221,26 +223,29 @@ export async function atomicCreditNgnBalance(params: {
     lastSession?.accountName;
 
   // 3. Record confirmed transaction in immutable ledger
-  await Transaction.create({
-    userId: params.userId,
-    type: "DEPOSIT",
-    status: "CONFIRMED",
-    chain: "fiat",
-    network: "mainnet",
-    fromAddress: `BANK_TRANSFER (${bName})`,
-    toAddress: accNum,
-    amount: params.amount.toString(),
-    token: "NGN",
-    bankDetails: {
-      bankName: bName,
-      accountNumber: accNum,
-      accountName: accName,
-      reference: dedupKey,
+  await createTransactionRecord(
+    {
+      userId: params.userId,
+      type: "DEPOSIT",
+      status: "CONFIRMED",
+      chain: "fiat",
+      network: "mainnet",
+      fromAddress: `BANK_TRANSFER (${bName})`,
+      toAddress: accNum,
+      amount: params.amount.toString(),
+      token: "NGN",
+      bankDetails: {
+        bankName: bName,
+        accountNumber: accNum,
+        accountName: accName ?? undefined,
+        reference: dedupKey,
+      },
+      memo: params.memo || `Deposit via ${bName} (₦${params.amount.toLocaleString()})`,
+      txHash: dedupKey || `importa_tx_${Date.now()}`,
+      executedAt: new Date(),
     },
-    memo: params.memo || `Deposit via ${bName} (₦${params.amount.toLocaleString()})`,
-    txHash: dedupKey || `importa_tx_${Date.now()}`,
-    executedAt: new Date(),
-  });
+    { audit: systemAuditContext("webhook:importapay_deposit") },
+  );
 
   // 4. Invalidate balance cache so user immediately sees their funds
   invalidateBalanceCache(params.userId);

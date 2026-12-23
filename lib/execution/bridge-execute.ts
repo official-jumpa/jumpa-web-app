@@ -64,6 +64,8 @@ import { Connection, PublicKey, Keypair as SolanaKeypair } from "@solana/web3.js
 import * as bip39 from "bip39";
 import { derivePath } from "ed25519-hd-key";
 import { connectDB } from "@/lib/db";
+import { captureRequestAuditContext } from "@/lib/audit/request-context";
+import { createTransactionRecord } from "@/lib/functions/transactionFunctions";
 import { Transaction } from "@/models/Transaction";
 import type { IWallet } from "@/models/Wallet";
 import {
@@ -1065,36 +1067,38 @@ export async function executeBridge(
     const toDisplayName = CHAIN_DISPLAY_NAMES[toChain];
 
     // 2. Persist in database
-    await connectDB();
-    await Transaction.create({
-      userId,
-      walletId: wallet._id,
-      type: "BRIDGE",
-      status: "PENDING",
-      chain: fromChain,
-      network: "mainnet",
-      fromAddress:
-        fromChain === "stellar"
-          ? derived.addresses.xlm
-          : derived.addresses.eth || derived.addresses.base,
-      toAddress: recipientAddress,
-      amount,
-      amountInUsd: parseFloat(amount) || 0,
-      token: "USDC",
-      txHash,
-      explorerUrl,
-      bridgeDetails: {
-        provider: "circle_cctp_v2",
-        fromChain: fromDisplayName,
-        toChain: toDisplayName,
-        fromToken: "USDC",
-        toToken: "USDC",
-        fromAmount: amount,
-        toAmount,
-        fee,
-        relayerFee: transferType === "fast" ? fee : "0.00",
+    await createTransactionRecord(
+      {
+        userId,
+        walletId: wallet._id,
+        type: "BRIDGE",
+        status: "PENDING",
+        chain: fromChain,
+        network: "mainnet",
+        fromAddress:
+          fromChain === "stellar"
+            ? derived.addresses.xlm
+            : derived.addresses.eth || derived.addresses.base,
+        toAddress: recipientAddress,
+        amount,
+        amountInUsd: parseFloat(amount) || 0,
+        token: "USDC",
+        txHash,
+        explorerUrl,
+        bridgeDetails: {
+          provider: "circle_cctp_v2",
+          fromChain: fromDisplayName,
+          toChain: toDisplayName,
+          fromToken: "USDC",
+          toToken: "USDC",
+          fromAmount: amount,
+          toAmount,
+          fee,
+          relayerFee: transferType === "fast" ? fee : "0.00",
+        },
       },
-    });
+      { audit: await captureRequestAuditContext() },
+    );
 
     // 3. Mint on the destination chain once Circle attests the burn
     const sourceDomain = CCTP_DOMAINS[fromChain];

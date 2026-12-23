@@ -1,6 +1,7 @@
 import * as StellarSdk from "@stellar/stellar-sdk";
 import { type NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { captureRequestAuditContext } from "@/lib/audit/request-context";
 import {
   authenticateSep10,
   deriveStellarKeypairFromMnemonic,
@@ -8,13 +9,12 @@ import {
   initiateSep24Interactive,
 } from "@/lib/chains/stellar";
 import { decryptMnemonic } from "@/lib/crypto";
-import { connectDB } from "@/lib/db";
 import { verifyWalletPin } from "@/lib/execution/verify-pin";
 import { requireActiveUser } from "@/lib/functions/permissionFunctions";
+import { createTransactionRecord } from "@/lib/functions/transactionFunctions";
 import { findWalletForUser } from "@/lib/functions/walletFunctions";
 import { formatOneLineError } from "@/lib/utils/api-best-practices";
 import { formatZodError } from "@/lib/validations/validation-helper";
-import { Transaction } from "@/models/Transaction";
 
 const initiateSchema = z.object({
   pin: z.string().regex(/^\d{4}$/, "PIN must be 4 digits"),
@@ -118,7 +118,6 @@ export async function POST(req: NextRequest) {
     });
 
     // Persist pending transaction in unified ledger
-    await connectDB();
     const numericAmount = amount ? Number.parseFloat(amount) : 0;
     const providerKey =
       preset.id === "moneygram" ||
@@ -127,29 +126,32 @@ export async function POST(req: NextRequest) {
         ? preset.id
         : "sep24";
 
-    const tx = await Transaction.create({
-      userId,
-      walletId: wallet._id,
-      type: type === "deposit" ? "ONRAMP" : "OFFRAMP",
-      status: "PENDING",
-      chain: "stellar",
-      network: anchorConfig.network,
-      fromAddress: type === "withdraw" ? account : undefined,
-      toAddress: type === "deposit" ? account : undefined,
-      amount: amount || "0",
-      token: assetCode,
-      rampDetails: {
-        provider: providerKey,
-        fiatCurrency: assetCode,
-        fiatAmount: Number.isFinite(numericAmount) ? numericAmount : 0,
-        reference: interactive.id,
-        sep24TransactionId: interactive.id,
-        sep24InteractiveUrl: interactive.url,
-        anchorDomain: anchorConfig.domain,
-        anchorStatus: "incomplete",
-        settlementStatus: "PENDING",
+    const tx = await createTransactionRecord(
+      {
+        userId,
+        walletId: wallet._id,
+        type: type === "deposit" ? "ONRAMP" : "OFFRAMP",
+        status: "PENDING",
+        chain: "stellar",
+        network: anchorConfig.network,
+        fromAddress: type === "withdraw" ? account : undefined,
+        toAddress: type === "deposit" ? account : undefined,
+        amount: amount || "0",
+        token: assetCode,
+        rampDetails: {
+          provider: providerKey,
+          fiatCurrency: assetCode,
+          fiatAmount: Number.isFinite(numericAmount) ? numericAmount : 0,
+          reference: interactive.id,
+          sep24TransactionId: interactive.id,
+          sep24InteractiveUrl: interactive.url,
+          anchorDomain: anchorConfig.domain,
+          anchorStatus: "incomplete",
+          settlementStatus: "PENDING",
+        },
       },
-    });
+      { audit: await captureRequestAuditContext({ req }) },
+    );
 
     return NextResponse.json({
       success: true,

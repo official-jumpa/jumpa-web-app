@@ -1,6 +1,11 @@
 import { connectDB } from "@/lib/db";
 import { environment } from "@/lib/environment";
 import { NgnAccount, type INgnAccount } from "@/models/NgnAccount";
+import {
+  captureRequestAuditContext,
+  systemAuditContext,
+} from "@/lib/audit/request-context";
+import { createTransactionRecord } from "@/lib/functions/transactionFunctions";
 import { Transaction } from "@/models/Transaction";
 import {
   mapCountryCodeToName,
@@ -676,31 +681,34 @@ export async function withdrawNgnFiat(params: WithdrawNgnFiatParams): Promise<{
   }
 
   // 6. Record confirmed Transaction
-  const transaction: any = await Transaction.create({
-    userId: params.userId,
-    type: "WITHDRAW",
-    status: "CONFIRMED",
-    chain: "fiat",
-    network: "mainnet",
-    fromAddress: userAccount.accountNumber,
-    toAddress: `${resolvedBankName} - ${params.accountNumber}`,
-    amount: params.amount.toString(),
-    amountInUsd: limitCheck.amountInUsd,
-    feePaid: fee.toString(),
-    token: "NGN",
-    bankDetails: {
-      bankName: resolvedBankName,
-      bankCode: resolvedBankCode,
-      accountNumber: params.accountNumber,
-      accountName: params.accountName,
-      reference,
+  const transaction: any = await createTransactionRecord(
+    {
+      userId: params.userId,
+      type: "WITHDRAW",
+      status: "CONFIRMED",
+      chain: "fiat",
+      network: "mainnet",
+      fromAddress: userAccount.accountNumber ?? undefined,
+      toAddress: `${resolvedBankName} - ${params.accountNumber}`,
+      amount: params.amount.toString(),
+      amountInUsd: limitCheck.amountInUsd,
+      feePaid: fee.toString(),
+      token: "NGN",
+      bankDetails: {
+        bankName: resolvedBankName,
+        bankCode: resolvedBankCode,
+        accountNumber: params.accountNumber,
+        accountName: params.accountName,
+        reference,
+      },
+      memo:
+        params.narration ||
+        `Withdrawal to ${params.accountName} (${resolvedBankName})`,
+      txHash: reference,
+      executedAt: new Date(),
     },
-    memo:
-      params.narration ||
-      `Withdrawal to ${params.accountName} (${resolvedBankName})`,
-    txHash: reference,
-    executedAt: new Date(),
-  });
+    { audit: await captureRequestAuditContext() },
+  );
 
   // 7. Save beneficiary for quick repeat transfers
   saveOrUpdateBeneficiary(params.userId, {
@@ -1110,26 +1118,29 @@ export async function atomicCreditNgnBalance(params: {
   const accName = updatedAccount?.accountName || "Jumpa User";
 
   // 3. Record confirmed transaction in immutable ledger
-  await Transaction.create({
-    userId: params.userId,
-    type: "DEPOSIT",
-    status: "CONFIRMED",
-    chain: "fiat",
-    network: "mainnet",
-    fromAddress: `BANK_TRANSFER (${bName})`,
-    toAddress: accNum,
-    amount: params.amount.toString(),
-    token: "NGN",
-    bankDetails: {
-      bankName: bName,
-      accountNumber: accNum,
-      accountName: accName,
-      reference: dedupKey,
+  await createTransactionRecord(
+    {
+      userId: params.userId,
+      type: "DEPOSIT",
+      status: "CONFIRMED",
+      chain: "fiat",
+      network: "mainnet",
+      fromAddress: `BANK_TRANSFER (${bName})`,
+      toAddress: accNum,
+      amount: params.amount.toString(),
+      token: "NGN",
+      bankDetails: {
+        bankName: bName,
+        accountNumber: accNum,
+        accountName: accName,
+        reference: dedupKey,
+      },
+      memo: params.memo || `Deposit via ${bName} (₦${params.amount.toLocaleString()})`,
+      txHash: dedupKey || generateId("tx"),
+      executedAt: new Date(),
     },
-    memo: params.memo || `Deposit via ${bName} (₦${params.amount.toLocaleString()})`,
-    txHash: dedupKey || generateId("tx"),
-    executedAt: new Date(),
-  });
+    { audit: systemAuditContext("webhook:fossapay_deposit") },
+  );
 
   // 4. Invalidate balance cache so user immediately sees their funds
   invalidateBalanceCache(params.userId);

@@ -13,6 +13,7 @@ import {
   atomicDebitNgnBalance,
   atomicCreditNgnBalance,
 } from "@/lib/functions/aellaFunctions";
+import { captureRequestAuditContext } from "@/lib/audit/request-context";
 import { createTransactionRecord } from "@/lib/functions/transactionFunctions";
 import {
   setUserCreatedSavings,
@@ -248,12 +249,15 @@ export async function createSavingsPlanExecution(
           await createSavingsTransaction({
             planId: plan._id, userId, currency: "NGN", kind: "deposit", amount: numDeposit, at: startDate,
           }, session);
-          await Transaction.create([{
-            userId, walletId: wallet._id, type: "SAVINGS_DEPOSIT", status: "CONFIRMED",
-            chain: "fiat", network: "mainnet", fromAddress: "ngn_account", toAddress: "savings_plan",
-            amount: String(numDeposit), token: "NGN", memo: `savings:create:${plan._id}`,
-            savingsDetails: { planId: plan._id, vaultAddress: "ngn_db_vault" }, executedAt: new Date(),
-          }], { session });
+          await createTransactionRecord(
+            {
+              userId, walletId: wallet._id, type: "SAVINGS_DEPOSIT", status: "CONFIRMED",
+              chain: "fiat", network: "mainnet", fromAddress: "ngn_account", toAddress: "savings_plan",
+              amount: String(numDeposit), token: "NGN", memo: `savings:create:${plan._id}`,
+              savingsDetails: { planId: plan._id, vaultAddress: "ngn_db_vault" }, executedAt: new Date(),
+            },
+            { audit: await captureRequestAuditContext(), session },
+          );
         }
       });
     } catch (err: any) {
@@ -394,26 +398,29 @@ export async function createSavingsPlanExecution(
       };
     }
 
-    await createTransactionRecord({
-      userId,
-      walletId: wallet._id,
-      type: "SAVINGS_DEPOSIT",
-      status: "CONFIRMED",
-      chain: "stellar",
-      network: "mainnet",
-      fromAddress: stellarAddress,
-      toAddress: vaultAddress,
-      amount: String(numDeposit),
-      token: "USDC",
-      memo: `savings:create`,
-      txHash,
-      explorerUrl,
-      savingsDetails: {
-        vaultAddress,
-        shares: initialShares,
+    await createTransactionRecord(
+      {
+        userId,
+        walletId: wallet._id,
+        type: "SAVINGS_DEPOSIT",
+        status: "CONFIRMED",
+        chain: "stellar",
+        network: "mainnet",
+        fromAddress: stellarAddress,
+        toAddress: vaultAddress,
+        amount: String(numDeposit),
+        token: "USDC",
+        memo: `savings:create`,
+        txHash,
+        explorerUrl,
+        savingsDetails: {
+          vaultAddress,
+          shares: initialShares,
+        },
+        executedAt: new Date(),
       },
-      executedAt: new Date(),
-    });
+      { audit: await captureRequestAuditContext() },
+    );
   }
 
   // Compute and lock APY for this plan at creation time
@@ -814,24 +821,27 @@ export async function withdrawSavingsExecution(
       at: new Date(),
     }, session);
 
-    await Transaction.create([{
-      userId,
-      walletId: wallet._id,
-      type: "SAVINGS_WITHDRAW",
-      status: "CONFIRMED",
-      chain: "fiat",
-      network: "mainnet",
-      fromAddress: "savings_plan",
-      toAddress: "ngn_account",
-      amount: String(netPayout),
-      token: "NGN",
-      memo: `savings:withdraw:${plan._id}`,
-      savingsDetails: {
-        planId: plan._id,
-        vaultAddress: "ngn_db_vault",
+    await createTransactionRecord(
+      {
+        userId,
+        walletId: wallet._id,
+        type: "SAVINGS_WITHDRAW",
+        status: "CONFIRMED",
+        chain: "fiat",
+        network: "mainnet",
+        fromAddress: "savings_plan",
+        toAddress: "ngn_account",
+        amount: String(netPayout),
+        token: "NGN",
+        memo: `savings:withdraw:${plan._id}`,
+        savingsDetails: {
+          planId: plan._id,
+          vaultAddress: "ngn_db_vault",
+        },
+        executedAt: new Date(),
       },
-      executedAt: new Date(),
-    }], { session });
+      { audit: await captureRequestAuditContext(), session },
+    );
       });
     } catch (creditErr: any) {
       console.error(`[Savings:Withdraw] NGN transaction rolled back: ${creditErr?.message || creditErr}`);
@@ -936,29 +946,30 @@ export async function withdrawSavingsExecution(
         throw new Error("Insufficient balance or withdrawal already claimed");
       }
 
-      await Transaction.create(
-        [
-          {
-            _id: withdrawalId,
-            userId,
-            walletId: wallet._id,
-            type: "SAVINGS_WITHDRAW",
-            status: "PENDING",
-            chain: "stellar",
-            network: "mainnet",
-            fromAddress: targetVault,
-            toAddress: stellarAddress,
-            amount: String(netPayout),
-            token: "USDC",
-            memo: `savings:withdraw:${planId}`,
-            savingsDetails: {
-              planId,
-              vaultAddress: targetVault,
-              penaltyFee: forfeitInterest ? "interest forfeited" : undefined,
-            },
+      await createTransactionRecord(
+        {
+          _id: withdrawalId,
+          userId,
+          walletId: wallet._id,
+          type: "SAVINGS_WITHDRAW",
+          status: "PENDING",
+          chain: "stellar",
+          network: "mainnet",
+          fromAddress: targetVault,
+          toAddress: stellarAddress,
+          amount: String(netPayout),
+          token: "USDC",
+          memo: `savings:withdraw:${planId}`,
+          savingsDetails: {
+            planId,
+            vaultAddress: targetVault,
+            penaltyFee: forfeitInterest ? "interest forfeited" : undefined,
           },
-        ],
-        { session: withdrawalSession },
+        },
+        {
+          audit: await captureRequestAuditContext(),
+          session: withdrawalSession,
+        },
       );
     });
   } catch (claimErr: unknown) {

@@ -19,7 +19,8 @@ import { decryptMnemonic } from "@/lib/crypto";
 import { environment } from "@/lib/environment";
 import { getExplorerTxUrl, getSolanaRpcUrl } from "@/lib/blockchain";
 import { connectDB } from "@/lib/db";
-import { Transaction } from "@/models/Transaction";
+import { captureRequestAuditContext } from "@/lib/audit/request-context";
+import { createTransactionRecord } from "@/lib/functions/transactionFunctions";
 import { Wallet } from "@/models/Wallet";
 import type { IWallet } from "@/models/Wallet";
 import type { SwapQuote } from "@/lib/dex/types";
@@ -322,31 +323,34 @@ export async function executeSolanaSwap(
   // 8. Persist Transaction in MongoDB
   try {
     await connectDB();
-    await Transaction.create({
-      userId,
-      walletId: wallet._id,
-      sessionId: params.sessionId,
-      messageId: params.messageId,
-      type: "SWAP",
-      status: "CONFIRMED",
-      chain: "solana",
-      network: "mainnet",
-      fromAddress: takerAddress,
-      toAddress: takerAddress,
-      amount: fromAmount,
-      amountInUsd: await convertToUsd(fromAmount, fromToken),
-      token: fromToken,
-      swapDetails: {
-        fromToken,
-        toToken,
-        fromAmount,
-        toAmount: received,
-        protocol: rawQuote.protocol || "Jupiter",
+    await createTransactionRecord(
+      {
+        userId,
+        walletId: wallet._id,
+        sessionId: params.sessionId,
+        messageId: params.messageId,
+        type: "SWAP",
+        status: "CONFIRMED",
+        chain: "solana",
+        network: "mainnet",
+        fromAddress: takerAddress,
+        toAddress: takerAddress,
+        amount: fromAmount,
+        amountInUsd: await convertToUsd(fromAmount, fromToken),
+        token: fromToken,
+        swapDetails: {
+          fromToken,
+          toToken,
+          fromAmount,
+          toAmount: received,
+          protocol: rawQuote.protocol || "Jupiter",
+        },
+        txHash,
+        explorerUrl,
+        feePaid: feeTxHash ? `${fee.inToken} ${fromTokenUpper}` : undefined,
       },
-      txHash,
-      explorerUrl,
-      feePaid: feeTxHash ? `${fee.inToken} ${fromTokenUpper}` : undefined,
-    });
+      { audit: await captureRequestAuditContext() },
+    );
 
     await Wallet.updateOne(
       { _id: wallet._id },

@@ -1,3 +1,4 @@
+import { captureRequestAuditContext } from "@/lib/audit/request-context";
 import { connectDB, getDb } from "@/lib/db";
 import { formatJumpaTag } from "@/lib/jumpa-tag";
 import { User, type IUser } from "@/models/User";
@@ -106,6 +107,8 @@ export async function recordUserActivity(params: {
   details?: Record<string, any>;
   ipAddress?: string;
   userAgent?: string;
+  deviceId?: string;
+  location?: string;
 }): Promise<IUserActivityLog | null> {
   try {
     await connectDB();
@@ -118,7 +121,8 @@ export async function recordUserActivity(params: {
 
 /**
  * Enhanced user activity logger that optionally accepts a NextRequest or Headers,
- * or automatically falls back to next/headers to record IP address and User-Agent.
+ * or automatically falls back to next/headers to record IP address, User-Agent,
+ * persistent deviceId, and location.
  */
 export async function logUserActivity(params: {
   userId: string;
@@ -127,36 +131,19 @@ export async function logUserActivity(params: {
   req?: { headers: Headers | { get(key: string): string | null } };
   ipAddress?: string;
   userAgent?: string;
+  deviceId?: string;
+  location?: string;
 }): Promise<IUserActivityLog | null> {
-  let ip = params.ipAddress;
-  let ua = params.userAgent;
+  const audit = await captureRequestAuditContext({
+    req: params.req,
+    ipOverride: params.ipAddress,
+    userAgentOverride: params.userAgent,
+  });
 
-  if (params.req) {
-    if (!ip) {
-      const forwarded = params.req.headers.get("x-forwarded-for");
-      ip = forwarded ? forwarded.split(",")[0].trim() : params.req.headers.get("x-real-ip") || undefined;
-    }
-    if (!ua) {
-      ua = params.req.headers.get("user-agent") || undefined;
-    }
-  }
-
-  // If IP or UA is still missing, attempt to extract from current Next.js request context via next/headers
-  if (!ip || !ua) {
-    try {
-      const { headers } = await import("next/headers");
-      const h = await headers();
-      if (!ip) {
-        const forwarded = h.get("x-forwarded-for");
-        ip = forwarded ? forwarded.split(",")[0].trim() : h.get("x-real-ip") || undefined;
-      }
-      if (!ua) {
-        ua = h.get("user-agent") || undefined;
-      }
-    } catch {
-      // Ignored if called outside request context (e.g. background job, worker)
-    }
-  }
+  const ip = params.ipAddress || audit.ip || undefined;
+  const ua = params.userAgent || audit.device?.userAgent || undefined;
+  const deviceId = params.deviceId || audit.device?.id || undefined;
+  const location = params.location || audit.location?.label || undefined;
 
   return recordUserActivity({
     userId: params.userId,
@@ -164,6 +151,8 @@ export async function logUserActivity(params: {
     details: params.details,
     ipAddress: ip,
     userAgent: ua,
+    deviceId,
+    location,
   });
 }
 

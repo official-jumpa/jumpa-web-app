@@ -16,14 +16,37 @@ export async function proxy(request: NextRequest) {
     request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
     "127.0.0.1";
 
-  // Clone request headers to pass request ID & client IP downstream
+  // 1b. Ensure every device gets a server-issued HttpOnly device ID
+  const existingDeviceId = request.cookies.get("jumpa_device_id")?.value?.trim();
+  const isNewDeviceId = !existingDeviceId;
+  const deviceId =
+    existingDeviceId ||
+    `dev_${crypto.randomUUID()}`;
+  const isHttps =
+    request.nextUrl.protocol === "https:" ||
+    request.headers.get("x-forwarded-proto") === "https" ||
+    process.env.NODE_ENV === "production";
+
+  // Clone request headers to pass request ID, client IP & device ID downstream
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-request-id", requestId);
   requestHeaders.set("x-client-ip", clientIp);
+  if (!requestHeaders.get("x-jumpa-device-id")) {
+    requestHeaders.set("x-jumpa-device-id", deviceId);
+  }
 
-  // Helper to ensure X-Request-Id is stamped on all responses
+  // Helper to ensure X-Request-Id and jumpa_device_id cookie are stamped on all responses
   const withSecurityHeaders = (res: NextResponse) => {
     res.headers.set("X-Request-Id", requestId);
+    if (isNewDeviceId) {
+      res.cookies.set("jumpa_device_id", deviceId, {
+        path: "/",
+        maxAge: 400 * 24 * 60 * 60, // 400 days (browser max, bypasses Safari 7-day JS cookie cap)
+        httpOnly: true,
+        sameSite: "lax",
+        secure: isHttps,
+      });
+    }
     return res;
   };
 

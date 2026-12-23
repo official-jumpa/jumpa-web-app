@@ -54,6 +54,7 @@ import {
   deleteBeneficiary,
   findSavedBeneficiaryByName,
 } from "@/lib/functions/userFunctions";
+import { buildFlowState, type ToolFlowState } from "./chat-flow";
 import { toChatPlan } from "./savings-plan-card";
 import { getNetworkFromToolName, type JumpaToolName } from "./tools";
 import { analyzeImageWithGemini } from "./vision";
@@ -113,6 +114,8 @@ export interface ToolResult {
   cardHint: CardHint;
   /** Transaction params if this result requires a confirmation flow */
   transactionParams?: Record<string, any>;
+  /** Accumulated multi-step flow state when returning a chooser card */
+  flowState?: ToolFlowState;
   /** Whether this result needs user confirmation (PIN flow) */
   requiresConfirmation: boolean;
 }
@@ -2355,6 +2358,18 @@ export async function executeTool(
         cleanedAccount = cleanedAccount.slice(3);
       }
 
+      const collectedFlowParams = {
+        cryptoAmount,
+        fiatAmount,
+        cryptoToken: effectiveToken,
+        asset: effectiveAsset,
+        bankName,
+        accountNumber: cleanedAccount.length === 10 ? cleanedAccount : accountNumber,
+        holderName,
+        beneficiaryName,
+        useAellaAccount,
+      };
+
       if (!effectiveAsset || !effectiveToken) {
         const balances = await getCachedWalletBalances(userId);
         const allTokens = balances?.tokens || [];
@@ -2372,6 +2387,7 @@ export async function executeTool(
             toolName: name,
             summaryForAI: "Which balance would you like to cash out from?",
             cardHint: { type: "options", data: { options: sources } },
+            flowState: buildFlowState(name, collectedFlowParams, "funding_source"),
             requiresConfirmation: false,
           };
         }
@@ -2413,6 +2429,7 @@ export async function executeTool(
           toolName: name,
           summaryForAI: "Which balance would you like to cash out from?",
           cardHint: { type: "options", data: { options: SELLABLE_ASSETS } },
+          flowState: buildFlowState(name, collectedFlowParams, "funding_source"),
           requiresConfirmation: false,
         };
       }
@@ -2469,6 +2486,7 @@ export async function executeTool(
                 options: overrideOptions,
               },
             },
+            flowState: buildFlowState(name, collectedFlowParams, "payout_account"),
             requiresConfirmation: false,
           };
         }
@@ -2499,6 +2517,7 @@ export async function executeTool(
                 options: [enterRow],
               },
             },
+            flowState: buildFlowState(name, collectedFlowParams, "payout_account"),
             requiresConfirmation: false,
           };
         }
@@ -2507,6 +2526,7 @@ export async function executeTool(
           toolName: name,
           summaryForAI: "Where should I send the money?",
           cardHint: { type: "options", data: { options: [enterRow] } },
+          flowState: buildFlowState(name, collectedFlowParams, "payout_account"),
           requiresConfirmation: false,
         };
       }
@@ -2533,6 +2553,7 @@ export async function executeTool(
                 ? `Found **${candidates[0].holder}** at **${candidates[0].bank}**. Ask the user to confirm the bank.`
                 : `I found ${candidates.length} banks with the same account number.`,
             cardHint: { type: "options", data: { options } },
+            flowState: buildFlowState(name, collectedFlowParams, "bank_name"),
             requiresConfirmation: false,
           };
         }

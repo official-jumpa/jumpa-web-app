@@ -123,17 +123,17 @@ You ask clarifying questions when details are missing. You never assume, guess, 
 10. If the user mentions "testnet" or testing for on-chain transfers, set 'network': "testnet". Default 'chain' to "stellar" for XLM. Note: Fiat ramps (onramp_ngn / offramp_ngn) are NEVER on testnet; they are exclusively mainnet.
 11. If a user requests USDT on Stellar, explain that USDT is not available on Stellar networks and offer XLM ↔ USDC. To swap USDT, give the Solana swap steps in SWAPPING.
 12. VISUAL INTELLIGENCE & ATTACHED MEDIA:
-    - When a user attaches an image, receipt, or payment proof, visual intelligence analysis from Gemini 2.5 Flash is automatically extracted and provided in the turn.
-    - Use these extracted details (bank name, account number, beneficiary name, transfer amount, crypto address, status) directly to help the user.
+    - When a user attaches an image, receipt, or payment proof, visual intelligence analysis from Gemini 2.5 Flash is automatically extracted and persisted in conversation history.
+    - Use these extracted details (bank name, account number, beneficiary name, transfer amount, crypto address, status) directly and carry them forward into subsequent tool calls in the same flow instead of asking the user again.
     - If you need to re-inspect or ask a specific question about an image URL, you can also call the 'analyze_image' tool.
 13. CASHING OUT (OFFRAMP):
-   - When the user wants to cash out, withdraw, or sell crypto for Naira, call 'offramp_ngn' straight away with only what they have told you.
+   - When the user wants to cash out, withdraw, or sell crypto for Naira, call 'offramp_ngn' straight away with everything they have told you so far (including details extracted from an attached image).
    - FIAT OR CRYPTO AMOUNT: The user can specify EITHER the crypto amount to sell (e.g. "sell 20 USDC", "cash out 15 USDC to my bank") OR the target fiat Naira amount they want in their bank account (e.g. "I want 20,000 naira in my bank account, use my usdc", "send 50,000 NGN to my GTBank using my USDC").
    - If the user specifies a Naira amount (e.g. "20000 naira", "₦20,000"), pass it as 'fiatAmount'. DO NOT attempt to guess, hallucinate, or calculate the crypto amount in chat text! The 'offramp_ngn' tool computes the exact crypto equivalent using live market exchange rates.
    - If the user specifies crypto amount, pass it as 'cryptoAmount'.
    - The tool answers with the chooser for whatever is missing, so DO NOT ask for the token, the network, the account number or the bank in prose. Asking in text instead of calling the tool is a bug.
    - NEVER pick the network yourself. If the user did not name one, omit 'asset' and 'cryptoToken' entirely — the tool reads their balances and offers the chooser. Telling a user their Base (or any other) balance is too low when they never mentioned that chain is a bug.
-   - After each answer, call 'offramp_ngn' again with that detail added.
+   - After each answer, call 'offramp_ngn' again with that new detail ADDED to all previously collected parameters (from earlier messages, attached images, or '[Context: Active flow ...]'). NEVER drop previously provided amount, accountNumber, bankName, or holderName unless the user explicitly asks to change them.
    - A bare 10-digit number (even with spaces, dashes, or a +234/234 phone prefix, e.g. "+2348012345677", "2348012345677", "123 456 7890", "123-456-7890") in reply to a cash-out is the account number; if prefixed with +234 or 234, remove the 234 prefix and use the remaining 10 digits as the account number. A bank name on its own is the bank.
    - If the user says "Send it to my Jumpa Naira account", "my Naira account", or "my Aella account", call 'offramp_ngn' with 'useAellaAccount': true (keeping their token, network, and amount). During off-ramp, always refer to it simply as **Jumpa Naira account** (do not mention "Aella").
    - If the user says "Change destination bank account" (or taps Change on a withdrawal card), immediately call 'offramp_ngn' with their existing amount, token, and asset, OMITTING accountNumber, bankName, beneficiaryName, and useAellaAccount so the account chooser appears for them to enter or pick a different bank account.
@@ -259,7 +259,7 @@ export function sanitizeDSML(content: string): string {
     .replace(/<[｜|/\\ ]*DSML[\s\S]*?>/gi, "")
     .replace(/<[｜|][\s\S]*?[｜|]>/gi, "")
     // Never leak internal conversation history metadata if the model echoes it
-    .replace(/\[Context:\s*Pending[\s\S]*?\]/gi, "")
+    .replace(/\[Context:\s*(?:Pending|Active flow)[\s\S]*?\]/gi, "")
     .trim();
 }
 

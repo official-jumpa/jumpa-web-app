@@ -1,5 +1,13 @@
 import { type NextRequest, NextResponse } from "next/server";
 import {
+  buildFlowState,
+  CHOOSER_CARD_TYPES,
+  formatFlowContext,
+  getActiveFlowState,
+  mergeFlowArgs,
+  type ToolFlowState,
+} from "@/lib/ai/chat-flow";
+import {
   buildSystemPrompt,
   type ChatHistoryMessage,
   runAgentStep,
@@ -121,13 +129,24 @@ export async function POST(req: NextRequest) {
       content: message.trim(),
       timestamp: new Date(),
       ...(attachments.length ? { attachments } : {}),
+      ...(visionAnalysis ? { visionAnalysis } : {}),
     };
 
+    const existingMessages = chatLog.messages || [];
+    const activeFlow = getActiveFlowState(existingMessages);
+    const recentMessages = existingMessages.slice(-10);
+    const lastAssistantIdx = recentMessages.reduce(
+      (last: number, m: any, idx: number) => (m.role === "assistant" ? idx : last),
+      -1,
+    );
+
     // Build conversation history for the AI (last 10 messages)
-    const history: ChatHistoryMessage[] = (chatLog.messages || [])
-      .slice(-10)
-      .map((m: any) => {
-        let text = [m.content || "", describeAttachments(m.attachments)]
+    const history: ChatHistoryMessage[] = recentMessages.map(
+      (m: any, idx: number) => {
+        let text = [
+          m.content || "",
+          describeAttachments(m.attachments, m.visionAnalysis),
+        ]
           .filter(Boolean)
           .join("\n\n");
         // Only expose pending transaction params to the model (never stale cancelled/confirmed cards or internal deposit addresses).
@@ -143,11 +162,19 @@ export async function POST(req: NextRequest) {
           } = m.transactionParams;
           text += `\n[Context: Pending ${safeParams.type || m.cardType} with data: ${JSON.stringify(safeParams)}]`;
         }
+        // Expose active multi-step flow state only on the latest assistant message.
+        if (idx === lastAssistantIdx && m.flowState) {
+          const flowContext = formatFlowContext(m.flowState);
+          if (flowContext) {
+            text = [text, flowContext].filter(Boolean).join("\n");
+          }
+        }
         return {
           role: m.role as "user" | "assistant",
           content: text || "",
         };
-      });
+      },
+    );
 
     const aiContext = {
       walletAddress,
@@ -271,6 +298,8 @@ export async function POST(req: NextRequest) {
     let primaryTransactionParams: any;
     let requiresConfirmation = false;
     let cardOnlyResponse = false;
+    let activeFlowState: ToolFlowState | null = activeFlow;
+    let nextFlowState: ToolFlowState | undefined;
     const lastToolSummaries: string[] = [];
 
     // Iterative Multi-Tool Agent Loop
@@ -298,7 +327,13 @@ export async function POST(req: NextRequest) {
       messages.push(rawAssistantMessage);
 
       for (const tc of toolCalls) {
-        const toolResult = await executeTool(tc.toolName, tc.toolArgs, {
+        const mergedArgs = mergeFlowArgs(
+          activeFlowState,
+          tc.toolName,
+          tc.toolArgs,
+          message,
+        );
+        const toolResult = await executeTool(tc.toolName, mergedArgs, {
           stellarAddress,
           userId,
         });
@@ -311,6 +346,14 @@ export async function POST(req: NextRequest) {
           }
           primaryCardHint = toolResult.cardHint;
           primaryTransactionParams = toolResult.transactionParams;
+          if (CHOOSER_CARD_TYPES.has(toolResult.cardHint.type)) {
+            nextFlowState =
+              toolResult.flowState ?? buildFlowState(tc.toolName, mergedArgs);
+            activeFlowState = nextFlowState ?? null;
+          } else {
+            nextFlowState = undefined;
+            activeFlowState = null;
+          }
           if (
             SELF_CONTAINED_CARD_TYPES.has(toolResult.cardHint.type) ||
             (toolResult.cardHint.type === "accounts" &&
@@ -447,6 +490,7 @@ export async function POST(req: NextRequest) {
         content: finalAssistantContent,
         cardType: "accounts",
         cardData: primaryCardHint.data,
+        ...(nextFlowState ? { flowState: nextFlowState } : {}),
         timestamp: new Date(),
       };
     } else if (primaryCardHint.type === "options") {
@@ -456,6 +500,7 @@ export async function POST(req: NextRequest) {
         content: finalAssistantContent,
         cardType: "options",
         cardData: primaryCardHint.data,
+        ...(nextFlowState ? { flowState: nextFlowState } : {}),
         timestamp: new Date(),
       };
     } else if (primaryCardHint.type === "plans") {
@@ -465,6 +510,7 @@ export async function POST(req: NextRequest) {
         content: finalAssistantContent,
         cardType: "plans",
         cardData: primaryCardHint.data,
+        ...(nextFlowState ? { flowState: nextFlowState } : {}),
         timestamp: new Date(),
       };
     } else if (primaryCardHint.type === "sep24") {

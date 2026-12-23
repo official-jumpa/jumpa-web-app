@@ -314,8 +314,9 @@ const offrampNgn: DeepSeekTool = {
       "USDT: 'tron:usdt', 'solana:usdt', 'ethereum:usdt'. " +
       "(USDT on Base is NOT supported for NGN offramp). " +
       "(All fiat offramps operate exclusively on MAINNET). " +
-      "Call this as soon as the user says they want to cash out, with WHATEVER they have given so far — " +
-      "omit anything they have not said. In particular, NEVER pass 'asset' or 'cryptoToken' unless the user named " +
+      "Call this as soon as the user says they want to cash out, with WHATEVER they have given so far (including account details extracted from an attached image) — " +
+      "omit anything they have not said. On follow-up turns after a chooser reply, ALWAYS carry forward all previously collected parameters (amount, accountNumber, bankName, holderName, asset, cryptoToken) alongside the new answer unless the user asks to change them. " +
+      "In particular, NEVER pass 'asset' or 'cryptoToken' unless the user named " +
       "that token or network: the tool reads them from the user's own balances, and guessing one makes it quote a " +
       "chain they never chose. The tool returns the chooser for the next missing detail " +
       "(which balance to sell, which account to pay, which bank holds that account), so the user taps " +

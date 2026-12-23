@@ -1,4 +1,5 @@
 import mongoose, { type Model, Schema } from "mongoose";
+import type { ToolFlowState } from "@/lib/ai/chat-flow";
 import type { ChatAttachment } from "@/lib/chat-attachments";
 import { generateId } from "@/lib/schema-ids";
 
@@ -35,6 +36,10 @@ export interface IChatMessage {
   imageUrls?: string[];
   /** Files the user sent with the message, stored in Vercy Storage. */
   attachments?: ChatAttachment[];
+  /** Extracted visual intelligence from attached images, persisted for multi-turn recall. */
+  visionAnalysis?: string;
+  /** Accumulated multi-step tool parameters when awaiting a chooser reply. */
+  flowState?: ToolFlowState;
   isVoice?: boolean;
 }
 
@@ -107,6 +112,8 @@ const ChatLogSchema = new Schema<IChatLog>(
             size: { type: Number, default: 0 },
           },
         ],
+        visionAnalysis: { type: String },
+        flowState: { type: Schema.Types.Mixed },
         isVoice: { type: Boolean, default: false },
       },
     ],

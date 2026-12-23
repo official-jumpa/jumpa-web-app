@@ -1,4 +1,5 @@
 import mongoose, { type Model, Schema } from "mongoose";
+import { DEFAULT_CHAT_TITLE } from "@/lib/chat";
 import type { ChatAttachment } from "@/lib/chat-attachments";
 import { generateId } from "@/lib/schema-ids";
 
@@ -55,7 +56,7 @@ const ChatLogSchema = new Schema<IChatLog>(
     userId: { type: String, required: true, index: true },
     walletAddress: { type: String, default: "", index: true },
     type: { type: String, enum: ["personal", "group"], default: "personal" },
-    title: { type: String, default: "New Chat" },
+    title: { type: String, default: DEFAULT_CHAT_TITLE },
     messages: [
       {
         id: { type: String, default: () => generateId("msg") },

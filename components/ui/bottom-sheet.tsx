@@ -1,8 +1,10 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useTranslations } from "@/components/i18n/locale-provider";
 import { useSheetDrag } from "@/hooks/use-sheet-drag";
 import { cn } from "@/lib/cn";
+import { COMMON_TEXT } from "@/lib/i18n/common";
 
 /** Scrim and grab handle per design generation; `lavender` is the newer violet-tinted pair. */
 const TONE = {
@@ -32,13 +34,14 @@ export function BottomSheet({
   className?: string;
   children: ReactNode;
 }) {
+  const { controls } = useTranslations(COMMON_TEXT);
   const drag = useSheetDrag(onClose);
 
   return (
     <div className="fixed inset-0 z-30 mx-auto max-w-app flex items-end">
       <button
         type="button"
-        aria-label="Dismiss"
+        aria-label={controls.dismiss}
         onClick={onClose}
         ref={drag.scrimRef}
         className={cn(

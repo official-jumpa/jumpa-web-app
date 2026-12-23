@@ -1,4 +1,6 @@
+import { useTranslations } from "@/components/i18n/locale-provider";
 import { cn } from "@/lib/cn";
+import { COMMON_TEXT } from "@/lib/i18n/common";
 
 /** The design's two boxes: auth panel and chat sheet. */
 const TONE = {
@@ -45,6 +47,7 @@ export function PinDisplay({
   /** Optional top-right Paste pill inside the code container. */
   onPasteClick?: () => void;
 }) {
+  const { controls } = useTranslations(COMMON_TEXT);
   const style = TONE[tone];
   const hasPaste = Boolean(onPasteClick);
 
@@ -164,7 +167,7 @@ export function PinDisplay({
             spellCheck={false}
             // biome-ignore lint/a11y/noAutofocus: the screen exists to take this entry
             autoFocus={autoFocus}
-            aria-label={label ?? (reveal ? "Verification code" : "PIN")}
+            aria-label={label ?? (reveal ? controls.verificationCode : controls.pin)}
             className="absolute inset-0 z-10 size-full bg-transparent text-center text-transparent caret-transparent outline-none"
           />
         ) : null}

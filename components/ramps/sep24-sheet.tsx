@@ -2,6 +2,7 @@
 
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { useTranslations } from "@/components/i18n/locale-provider";
 import { TransferPinSheet } from "@/components/transfer/transfer-pin-sheet";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
@@ -18,6 +19,7 @@ import { Select } from "@/components/ui/select";
 import { useScrollLock } from "@/hooks/use-scroll-lock";
 import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/cn";
+import { SEP24_TEXT, type Sep24Text } from "@/lib/i18n/sep24";
 import { decimalsFor } from "@/lib/token-amount";
 
 export interface Sep24CompletedInfo {
@@ -51,7 +53,6 @@ export interface AnchorOption {
   tab: string;
   network: "mainnet" | "testnet";
   defaultAsset: string;
-  blurb: string;
   /** False for anchors that send X-Frame-Options: DENY (SEP-24 popup flow). */
   supportsIframe: boolean;
 }
@@ -63,7 +64,6 @@ const ANCHOR_OPTIONS: readonly AnchorOption[] = [
     tab: "Anclap",
     network: "mainnet",
     defaultAsset: "ARS",
-    blurb: "Deposit or withdraw with Anclap on Stellar.",
     supportsIframe: true,
   },
   {
@@ -72,7 +72,6 @@ const ANCHOR_OPTIONS: readonly AnchorOption[] = [
     tab: "MoneyGram",
     network: "mainnet",
     defaultAsset: "USDC",
-    blurb: "Cash-in and cash-out at MoneyGram locations worldwide.",
     supportsIframe: false,
   },
   {
@@ -81,7 +80,6 @@ const ANCHOR_OPTIONS: readonly AnchorOption[] = [
     tab: "Testnet",
     network: "testnet",
     defaultAsset: "XLM",
-    blurb: "Try a simulated deposit or withdrawal on Stellar Testnet.",
     supportsIframe: false,
   },
 ];
@@ -108,23 +106,24 @@ const PROCESSING_STATUSES = new Set([
 function formatStatusLabel(
   rawStatus: string | null | undefined,
   type: "deposit" | "withdraw",
+  text: Sep24Text["status"],
 ): string {
-  if (rawStatus && PROCESSING_STATUSES.has(rawStatus)) return "Processing";
+  if (rawStatus && PROCESSING_STATUSES.has(rawStatus)) return text.processing;
   switch (rawStatus) {
     case "completed":
-      return "Completed";
+      return text.completed;
     case "pending_user_transfer_start":
-      return type === "deposit" ? "Waiting for your payment" : "Ready to send";
+      return type === "deposit" ? text.awaitingPayment : text.readyToSend;
     case "error":
     case "expired":
     case "no_market":
     case "too_small":
     case "too_large":
-      return "Failed";
+      return text.failed;
     case "refunded":
-      return "Refunded";
+      return text.refunded;
     default:
-      return "Waiting for you";
+      return text.awaitingYou;
   }
 }
 
@@ -206,19 +205,28 @@ function checkAmount(
   limits: Limits | undefined,
   assetCode: string,
   anchorLabel: string,
+  text: Sep24Text["amount"],
 ): { message: string; fix?: number } | undefined {
   if (!amount.trim()) return undefined;
   const value = Number(amount);
-  if (!(value > 0)) return { message: "Enter an amount above 0." };
+  if (!(value > 0)) return { message: text.aboveZero };
   if (limits?.min !== undefined && value < limits.min) {
     return {
-      message: `${anchorLabel} accepts at least ${formatAnchorAmount(limits.min)} ${assetCode}.`,
+      message: text.atLeast(
+        anchorLabel,
+        formatAnchorAmount(limits.min),
+        assetCode,
+      ),
       fix: limits.min,
     };
   }
   if (limits?.max !== undefined && value > limits.max) {
     return {
-      message: `${anchorLabel} accepts up to ${formatAnchorAmount(limits.max)} ${assetCode}.`,
+      message: text.upTo(
+        anchorLabel,
+        formatAnchorAmount(limits.max),
+        assetCode,
+      ),
       fix: limits.max,
     };
   }
@@ -230,18 +238,19 @@ function friendlyError(
   raw: string,
   anchor: AnchorOption,
   assetCode: string,
+  errors: Sep24Text["errors"],
 ): string {
   if (
     anchor.id === "moneygram" &&
     /unable to process|client_domain/i.test(raw)
   ) {
-    return "MoneyGram Access isn't active for this region yet. Choose Anclap or Stellar Testnet to continue.";
+    return errors.moneygramUnavailable;
   }
   if (/maximum/i.test(raw)) {
-    return `That's above ${anchor.label}'s limit for ${assetCode}. Try a smaller amount.`;
+    return errors.aboveLimit(anchor.label, assetCode);
   }
   if (/minimum/i.test(raw)) {
-    return `That's below ${anchor.label}'s minimum for ${assetCode}. Try a larger amount.`;
+    return errors.belowMinimum(anchor.label, assetCode);
   }
   const text = raw.trim();
   const sentence = text.charAt(0).toUpperCase() + text.slice(1);
@@ -258,38 +267,39 @@ function progressSteps(
   anchorLabel: string,
   assetCode: string,
   anchorStatus: string | undefined,
+  text: Sep24Text["steps"],
 ): Step[] {
   if (type === "withdraw") {
     return [
-      { title: "Verified with your PIN" },
+      { title: text.verified },
       {
-        title: `Add your payout details in ${anchorLabel}`,
-        detail: "It opens in a secure window.",
+        title: text.addPayoutDetails(anchorLabel),
+        detail: text.opensSecureWindow,
       },
       {
-        title: `Send ${assetCode} to ${anchorLabel}`,
-        detail: "Jumpa covers the network fee.",
+        title: text.sendAsset(assetCode, anchorLabel),
+        detail: text.feeCovered,
       },
       {
-        title: `${anchorLabel} pays you out`,
-        detail: "This can take a few minutes.",
+        title: text.paysYouOut(anchorLabel),
+        detail: text.takesMinutes,
       },
     ];
   }
   return [
-    { title: "Verified with your PIN" },
+    { title: text.verified },
     {
-      title: `Finish in ${anchorLabel}`,
+      title: text.finishIn(anchorLabel),
       detail:
         anchorStatus === "pending_user_transfer_start"
-          ? `Send your payment the way ${anchorLabel} showed you.`
-          : "Add your details in the secure window.",
+          ? text.sendPayment(anchorLabel)
+          : text.addDetails,
     },
     {
-      title: `${anchorLabel} confirms your payment`,
-      detail: "This can take a few minutes.",
+      title: text.confirmsPayment(anchorLabel),
+      detail: text.takesMinutes,
     },
-    { title: `${assetCode} arrives in your wallet` },
+    { title: text.arrivesInWallet(assetCode) },
   ];
 }
 
@@ -311,33 +321,34 @@ function failureCopy(
   anchorStatus: string,
   verb: string,
   anchorLabel: string,
+  text: Sep24Text["failure"],
 ): { title: string; body: string } {
   switch (anchorStatus) {
     case "refunded":
       return {
-        title: `${verb} refunded`,
-        body: `${anchorLabel} sent the funds back.`,
+        title: text.refundedTitle(verb),
+        body: text.refundedBody(anchorLabel),
       };
     case "expired":
       return {
-        title: "Session expired",
-        body: `It timed out before it was finished in ${anchorLabel}.`,
+        title: text.expiredTitle,
+        body: text.expiredBody(anchorLabel),
       };
     case "too_small":
     case "too_large":
       return {
-        title: `${verb} didn't go through`,
-        body: `The amount was outside ${anchorLabel}'s limits.`,
+        title: text.failedTitle(verb),
+        body: text.outsideLimitsBody(anchorLabel),
       };
     case "no_market":
       return {
-        title: `${verb} didn't go through`,
-        body: `${anchorLabel} can't process this asset right now.`,
+        title: text.failedTitle(verb),
+        body: text.noMarketBody(anchorLabel),
       };
     default:
       return {
-        title: `${verb} didn't go through`,
-        body: `${anchorLabel} reported a problem with this ${verb.toLowerCase()}.`,
+        title: text.failedTitle(verb),
+        body: text.problemBody(anchorLabel, verb),
       };
   }
 }
@@ -358,6 +369,7 @@ export function Sep24Sheet({
   type = "deposit",
   amount: initialAmount = "10",
 }: Sep24SheetProps) {
+  const t = useTranslations(SEP24_TEXT);
   const [mounted, setMounted] = useState(false);
   const [selectedAnchor, setSelectedAnchor] = useState<AnchorId>(() =>
     inferInitialAnchor(anchorId, anchorName),
@@ -584,9 +596,10 @@ export function Sep24Sheet({
             setPinMode(null);
             setErrorMsg(
               friendlyError(
-                String(json?.error || "Couldn't reach the partner. Try again."),
+                String(json?.error || t.errors.partnerUnreachable),
                 anchor,
                 assetCode,
+                t.errors,
               ),
             );
             return;
@@ -625,9 +638,10 @@ export function Sep24Sheet({
             setPinMode(null);
             setErrorMsg(
               friendlyError(
-                String(json?.error || "Couldn't send the payment. Try again."),
+                String(json?.error || t.errors.paymentNotSent),
                 anchor,
                 session.assetCode,
+                t.errors,
               ),
             );
             return;
@@ -650,20 +664,20 @@ export function Sep24Sheet({
         setPinMode(null);
         setErrorMsg(
           err instanceof Error
-            ? friendlyError(err.message, anchor, assetCode)
-            : "Network error contacting the partner. Try again.",
+            ? friendlyError(err.message, anchor, assetCode, t.errors)
+            : t.errors.networkError,
         );
       } finally {
         setPinPending(false);
       }
     },
-    [pinMode, selectedAnchor, type, assetCode, amount, email, session],
+    [pinMode, selectedAnchor, type, assetCode, amount, email, session, t],
   );
 
   if (!isOpen || !mounted) return null;
 
   const isWithdraw = type === "withdraw";
-  const verb = isWithdraw ? "Withdraw" : "Deposit";
+  const verb = isWithdraw ? t.verb.withdraw : t.verb.deposit;
   const activeOption =
     ANCHOR_OPTIONS.find((a) => a.id === selectedAnchor) ?? ANCHOR_OPTIONS[0];
   const displayAccount = session?.account || account;
@@ -682,11 +696,16 @@ export function Sep24Sheet({
     limits,
     assetCode,
     activeOption.label,
+    t.amount,
   );
   const canContinue = !infoLoading && !amountProblem;
   const limitText = [
-    limits?.min !== undefined ? `Min ${formatAnchorAmount(limits.min)}` : null,
-    limits?.max !== undefined ? `Max ${formatAnchorAmount(limits.max)}` : null,
+    limits?.min !== undefined
+      ? t.form.min(formatAnchorAmount(limits.min))
+      : null,
+    limits?.max !== undefined
+      ? t.form.max(formatAnchorAmount(limits.max))
+      : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -726,7 +745,7 @@ export function Sep24Sheet({
       <div className="fixed inset-0 z-60 mx-auto flex max-w-app items-end">
         <button
           type="button"
-          aria-label="Dismiss"
+          aria-label={t.header.dismiss}
           onClick={onClose}
           className="absolute inset-0 animate-fade cursor-default bg-jumpa-black/60 backdrop-blur-xs"
         />
@@ -734,7 +753,7 @@ export function Sep24Sheet({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={`${verb} with ${activeOption.label}`}
+          aria-label={t.header.title(verb, activeOption.label)}
           className="relative flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-[32px] border-t border-jumpa-black/5 bg-jumpa-white text-jumpa-black shadow-2xl animate-sheet-up"
         >
           <span
@@ -750,7 +769,7 @@ export function Sep24Sheet({
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <h2 className="truncate text-sm leading-5 font-semibold text-jumpa-black">
-                  {verb} with {activeOption.label}
+                  {t.header.title(verb, activeOption.label)}
                 </h2>
                 <span
                   className={cn(
@@ -760,20 +779,18 @@ export function Sep24Sheet({
                       : "bg-jumpa-secondary-100 text-jumpa-primary-950",
                   )}
                 >
-                  {displayNetwork === "mainnet" ? "Live" : "Testnet"}
+                  {displayNetwork === "mainnet" ? t.header.live : "Testnet"}
                 </span>
               </div>
               <p className="truncate text-[11px] leading-4 text-jumpa-neutral-400">
-                {isWithdraw
-                  ? "Paid out from your Jumpa Stellar wallet"
-                  : "Lands in your Jumpa Stellar wallet"}
+                {isWithdraw ? t.header.paidOutFrom : t.header.landsIn}
               </p>
             </div>
 
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close"
+              aria-label={t.header.close}
               className="tap flex size-9 shrink-0 items-center justify-center rounded-xl text-jumpa-neutral-400 hover:bg-jumpa-neutral-50 hover:text-jumpa-black active:scale-90"
             >
               <CloseIcon className="size-4.5" />
@@ -798,7 +815,7 @@ export function Sep24Sheet({
                 />
                 <p className="flex gap-1.5 text-[11px] leading-4 text-jumpa-neutral-400">
                   <CircleInformationIcon className="mt-0.5 size-3 shrink-0" />
-                  <span>{activeOption.blurb}</span>
+                  <span>{t.blurb[activeOption.id]}</span>
                 </p>
               </div>
 
@@ -809,7 +826,7 @@ export function Sep24Sheet({
                   <div className="flex flex-col gap-2">
                     <div className="flex items-center justify-between gap-2">
                       <label className={LABEL} htmlFor="sep24-amount">
-                        {isWithdraw ? "You withdraw" : "You deposit"}
+                        {isWithdraw ? t.form.youWithdraw : t.form.youDeposit}
                       </label>
                       {infoLoading ? (
                         <span
@@ -851,7 +868,7 @@ export function Sep24Sheet({
                       />
                       <Select
                         variant="pill"
-                        label="Asset"
+                        label={t.form.asset}
                         value={assetCode}
                         options={assetOptions}
                         disabled={infoLoading || assetOptions.length < 2}
@@ -868,21 +885,23 @@ export function Sep24Sheet({
                             onClick={() => setAmount(String(amountProblem.fix))}
                             className="tap shrink-0 text-[10px] leading-3.5 font-semibold text-jumpa-primary-600 active:scale-95"
                           >
-                            Use {formatAnchorAmount(amountProblem.fix)}
+                            {t.form.applyAmount(
+                              formatAnchorAmount(amountProblem.fix),
+                            )}
                           </button>
                         ) : null}
                       </div>
                     ) : !amount.trim() ? (
                       <p className="text-[10px] leading-3.5 text-jumpa-neutral-400">
-                        Leave it blank to set the amount in {activeOption.label}
-                        .
+                        {t.form.leaveBlank(activeOption.label)}
                       </p>
                     ) : null}
                   </div>
 
                   <div className="flex flex-col gap-2">
                     <label className={LABEL} htmlFor="sep24-email">
-                      Email <span className="font-normal">· optional</span>
+                      {t.form.email}{" "}
+                      <span className="font-normal">· {t.form.optional}</span>
                     </label>
                     <input
                       id="sep24-email"
@@ -890,11 +909,11 @@ export function Sep24Sheet({
                       autoComplete="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@example.com"
+                      placeholder={t.form.emailPlaceholder}
                       className={FIELD}
                     />
                     <p className="text-[10px] leading-3.5 text-jumpa-neutral-400">
-                      Shared with {activeOption.label} to fill in your details.
+                      {t.form.emailShared(activeOption.label)}
                     </p>
                   </div>
 
@@ -907,9 +926,7 @@ export function Sep24Sheet({
                     >
                       <div className="min-w-0">
                         <p className={LABEL}>
-                          {isWithdraw
-                            ? "From your Stellar wallet"
-                            : "To your Stellar wallet"}
+                          {isWithdraw ? t.form.fromWallet : t.form.toWallet}
                         </p>
                         <p className="truncate font-mono text-xs leading-4 font-semibold text-jumpa-black">
                           {shorten(displayAccount)}
@@ -917,25 +934,25 @@ export function Sep24Sheet({
                       </div>
                       <CopyButton
                         copied={copied === "address"}
-                        label="Copy address"
+                        label={t.form.copyAddress}
                         onCopy={() => copy(displayAccount, "address")}
                       />
                     </div>
                   ) : null}
 
                   <div className={cn(CARD, "flex flex-col gap-2.5 p-3")}>
-                    <p className={LABEL}>What happens next</p>
+                    <p className={LABEL}>{t.steps.nextTitle}</p>
                     <ol className="flex flex-col gap-2">
                       {(isWithdraw
                         ? [
-                            "Confirm with your PIN",
-                            `Add your payout details in ${activeOption.label}`,
-                            `Send the ${assetCode} (Jumpa covers the fee)`,
+                            t.steps.confirmWithPin,
+                            t.steps.addPayoutDetails(activeOption.label),
+                            t.steps.sendTheAsset(assetCode),
                           ]
                         : [
-                            "Confirm with your PIN",
-                            `Finish in ${activeOption.label}'s secure window`,
-                            `${assetCode} arrives in your Jumpa wallet`,
+                            t.steps.confirmWithPin,
+                            t.steps.finishInSecureWindow(activeOption.label),
+                            t.steps.arrivesInJumpaWallet(assetCode),
                           ]
                       ).map((text, index) => (
                         <li
@@ -966,8 +983,8 @@ export function Sep24Sheet({
                 >
                   <span className="flex items-center gap-2">
                     {infoLoading
-                      ? `Checking ${activeOption.label}…`
-                      : `Continue to ${activeOption.label}`}
+                      ? t.form.checking(activeOption.label)
+                      : t.form.continueTo(activeOption.label)}
                     {canContinue ? (
                       <ArrowUpRightIcon className="size-3.5" />
                     ) : null}
@@ -995,11 +1012,11 @@ export function Sep24Sheet({
                   />
                   <div className="min-w-0">
                     <p className="truncate text-xs leading-4 font-semibold text-jumpa-black">
-                      {formatStatusLabel(anchorStatus, type)}
+                      {formatStatusLabel(anchorStatus, type, t.status)}
                     </p>
                     {!isTerminal ? (
                       <p className="truncate text-[10px] leading-3.5 text-jumpa-neutral-400">
-                        Updates automatically
+                        {t.status.updatesAutomatically}
                       </p>
                     ) : null}
                   </div>
@@ -1015,7 +1032,7 @@ export function Sep24Sheet({
                     <RefreshCwIcon
                       className={cn("size-3", refreshing && "animate-spin")}
                     />
-                    {refreshing ? "Checking…" : "Check now"}
+                    {refreshing ? t.status.checking : t.status.checkNow}
                   </button>
                 ) : null}
               </div>
@@ -1026,17 +1043,20 @@ export function Sep24Sheet({
                 {anchorStatus === "completed" ? (
                   <ResultPanel
                     tone="done"
-                    title={`${verb} complete`}
+                    title={t.result.completeTitle(verb)}
                     body={
                       isWithdraw
-                        ? `${activeOption.label} has sent your payout.`
+                        ? t.result.payoutSent(activeOption.label)
                         : liveStatus?.amountOut
-                          ? `${formatAnchorAmount(liveStatus.amountOut)} ${session.assetCode} is in your Jumpa wallet.`
-                          : `Your ${session.assetCode} is in your Jumpa wallet.`
+                          ? t.result.amountInWallet(
+                              formatAnchorAmount(liveStatus.amountOut),
+                              session.assetCode,
+                            )
+                          : t.result.assetInWallet(session.assetCode)
                     }
                   >
                     <Button variant="brand" size="cta" onClick={onClose}>
-                      Done
+                      {t.result.done}
                     </Button>
                     {liveStatus?.explorerUrl ? (
                       <a
@@ -1045,7 +1065,7 @@ export function Sep24Sheet({
                         rel="noopener noreferrer"
                         className={cn(LINK_BUTTON, "text-jumpa-primary-600")}
                       >
-                        View on Stellar Expert
+                        {t.result.viewOnExplorer}
                         <ArrowUpRightIcon className="size-3.5" />
                       </a>
                     ) : null}
@@ -1053,18 +1073,23 @@ export function Sep24Sheet({
                 ) : failed && anchorStatus ? (
                   <ResultPanel
                     tone="error"
-                    {...failureCopy(anchorStatus, verb, activeOption.label)}
+                    {...failureCopy(
+                      anchorStatus,
+                      verb,
+                      activeOption.label,
+                      t.failure,
+                    )}
                     note={liveStatus?.message ?? undefined}
                   >
                     <Button variant="brand" size="cta" onClick={startOver}>
-                      Try again
+                      {t.result.tryAgain}
                     </Button>
                     <button
                       type="button"
                       onClick={onClose}
                       className={cn(LINK_BUTTON, "text-jumpa-neutral-400")}
                     >
-                      Close
+                      {t.header.close}
                     </button>
                   </ResultPanel>
                 ) : activeOption.supportsIframe ? (
@@ -1072,7 +1097,7 @@ export function Sep24Sheet({
                     <div className="overflow-hidden rounded-2xl border border-jumpa-neutral-100 bg-jumpa-white shadow-xs">
                       <iframe
                         src={session.interactiveUrl}
-                        title={`${activeOption.label} secure window`}
+                        title={t.portal.windowTitle(activeOption.label)}
                         className="h-[52dvh] w-full border-0 bg-jumpa-white"
                         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-top-navigation-by-user-activation"
                       />
@@ -1083,7 +1108,7 @@ export function Sep24Sheet({
                       rel="noopener noreferrer"
                       className="tap flex items-center justify-center gap-1 text-[11px] leading-4 font-semibold text-jumpa-primary-600"
                     >
-                      Not loading? Open it in a new tab
+                      {t.portal.notLoading}
                       <ArrowUpRightIcon className="size-3" />
                     </a>
                   </div>
@@ -1094,6 +1119,7 @@ export function Sep24Sheet({
                       activeOption.label,
                       session.assetCode,
                       anchorStatus,
+                      t.steps,
                     )}
                     current={currentStepIndex(
                       type,
@@ -1104,21 +1130,24 @@ export function Sep24Sheet({
                 )}
 
                 <dl className={cn(CARD, "mt-3 flex flex-col gap-2 p-3")}>
-                  <Summary label="Provider" value={activeOption.label} />
+                  <Summary
+                    label={t.summary.provider}
+                    value={activeOption.label}
+                  />
                   {amount.trim() && anchorStatus !== "completed" ? (
                     <Summary
-                      label="Amount"
+                      label={t.summary.amount}
                       value={`${formatAnchorAmount(amount)} ${session.assetCode}`}
                     />
                   ) : null}
                   <Summary
-                    label="Reference"
+                    label={t.summary.reference}
                     mono
                     value={shorten(session.sep24TransactionId)}
                     action={
                       <CopyButton
                         copied={copied === "reference"}
-                        label="Copy reference"
+                        label={t.summary.copyReference}
                         onCopy={() =>
                           copy(session.sep24TransactionId, "reference")
                         }
@@ -1127,13 +1156,13 @@ export function Sep24Sheet({
                   />
                   {displayAccount ? (
                     <Summary
-                      label="Wallet"
+                      label={t.summary.wallet}
                       mono
                       value={shorten(displayAccount)}
                       action={
                         <CopyButton
                           copied={copied === "address"}
-                          label="Copy address"
+                          label={t.form.copyAddress}
                           onCopy={() => copy(displayAccount, "address")}
                         />
                       }
@@ -1142,7 +1171,7 @@ export function Sep24Sheet({
                   {liveStatus?.txHash ? (
                     <div className="flex items-center justify-between gap-2">
                       <dt className="text-[11px] leading-4 text-jumpa-neutral-400">
-                        Stellar Tx
+                        {t.summary.stellarTx}
                       </dt>
                       <dd>
                         <a
@@ -1172,14 +1201,17 @@ export function Sep24Sheet({
                         setPinMode("withdraw");
                       }}
                     >
-                      Send {session.assetCode} to {activeOption.label}
+                      {t.portal.sendButton(
+                        session.assetCode,
+                        activeOption.label,
+                      )}
                     </Button>
                   ) : (
                     <Button variant="brand" size="cta" onClick={openPortal}>
                       <span className="flex items-center gap-2">
                         {portalOpened
-                          ? `Reopen ${activeOption.label}`
-                          : `Open ${activeOption.label}`}
+                          ? t.portal.reopen(activeOption.label)
+                          : t.portal.open(activeOption.label)}
                         <ArrowUpRightIcon className="size-3.5" />
                       </span>
                     </Button>
@@ -1198,8 +1230,8 @@ export function Sep24Sheet({
           zIndexClass="z-[65]"
           pendingLabel={
             pinMode === "withdraw"
-              ? "Sending funds to partner…"
-              : `Connecting to ${activeOption.label}…`
+              ? t.pin.sendingToPartner
+              : t.pin.connectingTo(activeOption.label)
           }
           onComplete={handlePinComplete}
           onRetry={() => setPinError(false)}

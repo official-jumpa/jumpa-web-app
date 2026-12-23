@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect } from "react";
+import { useTranslations } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
 import { TriangleWarningIcon } from "@/components/ui/icons/triangle-warning";
 import { SheetPortal } from "@/components/ui/sheet-portal";
 import { toast } from "@/components/ui/toast";
+import { COMMON_TEXT } from "@/lib/i18n/common";
 
 /**
  * A failed action, in place of the browser alert the flows used to raise.
@@ -16,7 +18,7 @@ import { toast } from "@/components/ui/toast";
 export function ResultSheet({
   title,
   message,
-  retryLabel = "Try again",
+  retryLabel,
   onRetry,
   onClose,
 }: {
@@ -27,6 +29,8 @@ export function ResultSheet({
   onRetry?: () => void;
   onClose: () => void;
 }) {
+  const t = useTranslations(COMMON_TEXT).resultSheet;
+
   // Every failed transaction surfaces through this sheet, so the failure toast
   // fires here rather than in each of the eleven flows that raise it.
   useEffect(() => {
@@ -54,7 +58,7 @@ export function ResultSheet({
           className="mt-6"
           onClick={onRetry}
         >
-          {retryLabel}
+          {retryLabel ?? t.retry}
         </Button>
       ) : null}
 
@@ -63,7 +67,7 @@ export function ResultSheet({
         className={onRetry ? "mt-2 font-semibold" : "mt-6 font-semibold"}
         onClick={onClose}
       >
-        Close
+        {t.close}
       </Button>
     </SheetPortal>
   );

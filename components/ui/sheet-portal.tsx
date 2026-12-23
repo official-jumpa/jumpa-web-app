@@ -3,9 +3,11 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { useTranslations } from "@/components/i18n/locale-provider";
 import { useScrollLock } from "@/hooks/use-scroll-lock";
 import { useSheetDrag } from "@/hooks/use-sheet-drag";
 import { cn } from "@/lib/cn";
+import { COMMON_TEXT } from "@/lib/i18n/common";
 
 /**
  * `account` is the delete-account sheet: ink scrim, small lavender handle, wider gutter.
@@ -63,6 +65,7 @@ export function SheetPortal({
   zIndexClass?: string;
   children: ReactNode;
 }) {
+  const { controls } = useTranslations(COMMON_TEXT);
   const style = LOOK[look];
   const drag = useSheetDrag(onClose);
   const [mounted, setMounted] = useState(false);
@@ -88,7 +91,7 @@ export function SheetPortal({
     >
       <button
         type="button"
-        aria-label="Dismiss"
+        aria-label={controls.dismiss}
         onClick={onClose}
         ref={drag.scrimRef}
         className={`absolute inset-0 animate-fade cursor-default ${style.scrim}`}

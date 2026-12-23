@@ -2,8 +2,10 @@
 
 import { type CSSProperties, useEffect, useRef } from "react";
 import { WAVE_BARS } from "@/components/chat/voice-waveform";
+import { useTranslations } from "@/components/i18n/locale-provider";
 import { CircleStopIcon } from "@/components/ui/icons/circle-stop";
 import { XmarkIcon } from "@/components/ui/icons/xmark";
+import { CHAT_TEXT } from "@/lib/i18n/chat";
 
 const PILL = "flex min-w-0 flex-1 items-center rounded-surface";
 
@@ -18,6 +20,7 @@ export function VoiceWave({
   duration?: number;
   onCancel?: () => void;
 }) {
+  const t = useTranslations(CHAT_TEXT).voice;
   const m = Math.floor(duration / 60);
   const s = duration % 60;
   const timeStr = `${m}:${s < 10 ? "0" : ""}${s}`;
@@ -31,8 +34,8 @@ export function VoiceWave({
           <button
             type="button"
             onClick={onCancel}
-            aria-label="Cancel recording"
-            title="Cancel recording"
+            aria-label={t.cancel}
+            title={t.cancel}
             className="tap shrink-0 text-white/80 hover:text-white active:scale-90 transition-transform cursor-pointer"
           >
             <XmarkIcon className="size-5" />
@@ -70,6 +73,7 @@ export function VoiceTranscript({
   onDiscard: () => void;
   onStop: () => void;
 }) {
+  const t = useTranslations(CHAT_TEXT).voice;
   const box = useRef<HTMLParagraphElement>(null);
 
   // Follow the words down. The newest speech is what matters while dictating,
@@ -87,7 +91,7 @@ export function VoiceTranscript({
       <button
         type="button"
         onClick={onDiscard}
-        aria-label="Discard recording"
+        aria-label={t.discard}
         className="tap shrink-0 text-jumpa-neutral-600 active:scale-90"
       >
         <XmarkIcon className="size-6" />
@@ -104,7 +108,7 @@ export function VoiceTranscript({
       <button
         type="button"
         onClick={onStop}
-        aria-label="Stop recording"
+        aria-label={t.stop}
         className="tap shrink-0 text-jumpa-primary-600 active:scale-90"
       >
         <CircleStopIcon className="size-6" />

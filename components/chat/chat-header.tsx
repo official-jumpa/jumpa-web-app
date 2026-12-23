@@ -1,12 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
+import { useLocale, useTranslations } from "@/components/i18n/locale-provider";
 import { ChevronDownIcon } from "@/components/ui/icons/chevron-down";
 import { CloseIcon } from "@/components/ui/icons/close";
 import { MessageCircleDotsIcon } from "@/components/ui/icons/message-circle-dots";
 import { PlusIcon } from "@/components/ui/icons/plus";
 import { TrashAltIcon } from "@/components/ui/icons/trash-alt";
+import { DEFAULT_CHAT_TITLE } from "@/lib/chat";
+import { CHAT_TEXT, type ChatText } from "@/lib/i18n/chat";
+import { formatDate } from "@/lib/i18n/format";
+import type { Locale } from "@/lib/i18n/locales";
 
 export interface SessionSummary {
   sessionId: string;
@@ -15,26 +20,28 @@ export interface SessionSummary {
   messageCount: number;
 }
 
-function formatRelativeTime(dateStr: string): string {
+function formatRelativeTime(
+  dateStr: string,
+  t: ChatText["header"],
+  locale: Locale,
+): string {
   try {
     const diff = Date.now() - new Date(dateStr).getTime();
     const mins = Math.floor(diff / 60000);
-    if (mins < 1) return "Just now";
-    if (mins < 60) return `${mins}m ago`;
+    if (mins < 1) return t.justNow;
+    if (mins < 60) return t.minutesAgo(mins);
     const hrs = Math.floor(mins / 60);
-    if (hrs < 24) return `${hrs}h ago`;
+    if (hrs < 24) return t.hoursAgo(hrs);
     const days = Math.floor(hrs / 24);
-    if (days < 7) return `${days}d ago`;
-    return new Date(dateStr).toLocaleDateString(undefined, {
-      month: "short",
-      day: "numeric",
-    });
+    if (days < 7) return t.daysAgo(days);
+    return formatDate(dateStr, locale, { month: "short", day: "numeric" });
   } catch {
     return "";
   }
 }
 
-const CONTROL =
+/** Frosted round control on the chat header; shared with what sits beside it. */
+export const CHAT_CONTROL =
   "flex items-center justify-center rounded-pill bg-jumpa-white/70 text-jumpa-grey-600 " +
   "ring-1 ring-jumpa-black/6 shadow-xs backdrop-blur-md tap " +
   "hover:bg-jumpa-white active:scale-95";
@@ -55,6 +62,8 @@ interface ChatHeaderProps {
   onClose?: () => void;
   /** Off where conversations aren't kept as a list. */
   recent?: boolean;
+  /** Extra controls left of the new-chat button, such as the language menu. */
+  actions?: ReactNode;
 }
 
 /** Close, recent-chats panel and new-thread controls, on one 40px line. */
@@ -66,8 +75,11 @@ export function ChatHeader({
   onDeleteSession,
   onClose,
   recent = true,
+  actions,
 }: ChatHeaderProps) {
   const [open, setOpen] = useState(false);
+  const t = useTranslations(CHAT_TEXT).header;
+  const { locale } = useLocale();
 
   useEffect(() => {
     if (!open) return;
@@ -82,14 +94,15 @@ export function ChatHeader({
     <>
       {/* z-50 keeps the toggle and close reachable while the panel is up. */}
       <header
-        className={`sticky top-0 z-50 flex items-center justify-between gap-3 px-4 pt-[calc(env(safe-area-inset-top)+13px)] pb-2 ${HEADER_BLUR}`}
+        className={`sticky top-0 z-50 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-4 pt-[calc(env(safe-area-inset-top)+13px)] pb-2 ${HEADER_BLUR}`}
       >
+        {/* Equal side columns, so Recent stays centred however much sits on the right. */}
         {onClose ? (
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close chat"
-            className={`${CONTROL} size-10`}
+            aria-label={t.close}
+            className={`${CHAT_CONTROL} size-10 justify-self-start`}
           >
             <CloseIcon className="size-4.5" />
           </button>
@@ -97,8 +110,8 @@ export function ChatHeader({
           <Link
             prefetch
             href="/home"
-            aria-label="Close chat"
-            className={`${CONTROL} size-10`}
+            aria-label={t.close}
+            className={`${CHAT_CONTROL} size-10 justify-self-start`}
           >
             <CloseIcon className="size-4.5" />
           </Link>
@@ -109,10 +122,10 @@ export function ChatHeader({
             type="button"
             onClick={() => setOpen((prev) => !prev)}
             aria-expanded={open}
-            aria-label="Recent chats"
-            className={`${CONTROL} h-10 gap-2 px-4 text-sm leading-4 font-medium text-jumpa-primary-950`}
+            aria-label={t.recentChats}
+            className={`${CHAT_CONTROL} h-10 gap-2 px-4 text-sm leading-4 font-medium text-jumpa-primary-950`}
           >
-            Recent
+            {t.recent}
             {sessions.length > 0 && (
               <span className="flex h-5 min-w-5 items-center justify-center rounded-pill bg-jumpa-primary-100 px-1.5 text-xs leading-4 font-semibold text-jumpa-primary-600">
                 {sessions.length}
@@ -124,23 +137,28 @@ export function ChatHeader({
               }`}
             />
           </button>
-        ) : null}
+        ) : (
+          <span />
+        )}
 
-        <button
-          type="button"
-          onClick={onNew}
-          aria-label="New conversation"
-          className="flex size-10 shrink-0 items-center justify-center rounded-pill bg-jumpa-primary-600 text-jumpa-white shadow-sm tap hover:bg-jumpa-primary-500 active:scale-95"
-        >
-          <PlusIcon className="size-4.5" />
-        </button>
+        <div className="flex items-center gap-2 justify-self-end">
+          {actions}
+          <button
+            type="button"
+            onClick={onNew}
+            aria-label={t.newConversation}
+            className="flex size-10 shrink-0 items-center justify-center rounded-pill bg-jumpa-primary-600 text-jumpa-white shadow-sm tap hover:bg-jumpa-primary-500 active:scale-95"
+          >
+            <PlusIcon className="size-4.5" />
+          </button>
+        </div>
       </header>
 
       {open && (
         <>
           <button
             type="button"
-            aria-label="Dismiss"
+            aria-label={t.dismiss}
             onClick={() => setOpen(false)}
             className="fixed inset-0 z-40 mx-auto max-w-app animate-fade cursor-default bg-jumpa-black/60 backdrop-blur-md"
           />
@@ -148,7 +166,7 @@ export function ChatHeader({
           <div className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+66px)] z-45 mx-auto max-w-app animate-drop-in overflow-hidden rounded-3xl bg-jumpa-white/95 shadow-2xl ring-1 ring-jumpa-black/6 backdrop-blur-xl">
             <div className="flex items-center justify-between gap-3 px-5 pt-4.5 pb-3">
               <h2 className="text-base leading-5 font-semibold text-jumpa-black">
-                Recent chats
+                {t.recentChats}
               </h2>
               <button
                 type="button"
@@ -159,7 +177,7 @@ export function ChatHeader({
                 className="flex h-8 items-center gap-1.5 rounded-pill bg-jumpa-primary-50 px-3 text-xs leading-4 font-semibold text-jumpa-primary-600 tap hover:bg-jumpa-primary-100 active:scale-95"
               >
                 <PlusIcon className="size-3.5" />
-                New chat
+                {t.newChat}
               </button>
             </div>
 
@@ -169,10 +187,10 @@ export function ChatHeader({
                   <MessageCircleDotsIcon className="size-6" />
                 </span>
                 <p className="text-sm leading-4.5 font-medium text-jumpa-black">
-                  No chats yet
+                  {t.noChats}
                 </p>
                 <p className="text-xs leading-4 text-jumpa-neutral-350">
-                  Ask Jumpa to send, swap or save something.
+                  {t.noChatsHint}
                 </p>
               </div>
             ) : (
@@ -212,10 +230,12 @@ export function ChatHeader({
                               : "font-medium text-jumpa-black"
                           }`}
                         >
-                          {session.title}
+                          {session.title === DEFAULT_CHAT_TITLE
+                            ? t.newChat
+                            : session.title}
                         </span>
                         <span className="shrink-0 text-xs leading-4 text-jumpa-neutral-350">
-                          {formatRelativeTime(session.updatedAt)}
+                          {formatRelativeTime(session.updatedAt, t, locale)}
                         </span>
                       </button>
 
@@ -226,7 +246,7 @@ export function ChatHeader({
                           event.stopPropagation();
                           onDeleteSession?.(session.sessionId);
                         }}
-                        aria-label={`Delete chat: ${session.title}`}
+                        aria-label={t.deleteChat(session.title)}
                         className="flex size-8 shrink-0 items-center justify-center rounded-pill text-jumpa-neutral-350 tap hover:bg-jumpa-danger/10 hover:text-jumpa-danger active:scale-90"
                       >
                         <TrashAltIcon className="size-4" />

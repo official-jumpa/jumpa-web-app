@@ -9,9 +9,11 @@ import {
   CardTitle,
   ChatCard,
 } from "@/components/chat/chat-card";
+import { useTranslations } from "@/components/i18n/locale-provider";
 import { getAssetLogo } from "@/lib/assets";
 import type { AssetOption, TransferCard as Transfer } from "@/lib/chat";
 import { cn } from "@/lib/cn";
+import { CARDS_TEXT } from "@/lib/i18n/cards";
 
 /** Outgoing transfer awaiting confirmation: who, how much, and paid from what. */
 export function TransferCard({
@@ -23,7 +25,8 @@ export function TransferCard({
   onSelectOption?: (symbol: string) => void;
   onReply?: (reply: string) => void;
 }) {
-  const contact = card?.contact || { name: "Recipient", handle: "" };
+  const t = useTranslations(CARDS_TEXT).transfer;
+  const contact = card?.contact || { name: t.recipient, handle: "" };
   const options = Array.isArray(card?.options) ? card.options : [];
   const [selectedSymbol, setSelectedSymbol] = useState(
     options.find((option) => option.selected)?.symbol ||
@@ -51,7 +54,7 @@ export function TransferCard({
       )}
 
       <CardRule />
-      <CardAmount row={card?.amount || { caption: "AMOUNT", value: "" }} />
+      <CardAmount row={card?.amount || { caption: t.amount, value: "" }} />
       <CardRule />
 
       {card?.prompt ? (
@@ -95,6 +98,7 @@ function AssetRow({
   isSelected: boolean;
   onSelect: () => void;
 }) {
+  const t = useTranslations(CARDS_TEXT).transfer;
   const logo = getAssetLogo(option.symbol);
 
   return (
@@ -124,7 +128,7 @@ function AssetRow({
           {option.symbol}
         </span>
         <span className="truncate text-[10px] leading-3 tracking-wider text-jumpa-black/50 uppercase">
-          Balance -{" "}
+          {t.balance}{" "}
           <span className="font-bold text-jumpa-black">{option.balance}</span>
         </span>
       </span>

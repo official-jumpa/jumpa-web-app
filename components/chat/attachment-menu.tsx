@@ -2,9 +2,11 @@
 
 import type { ComponentType, SVGProps } from "react";
 import { useEffect } from "react";
+import { useTranslations } from "@/components/i18n/locale-provider";
 import { CameraIcon } from "@/components/ui/icons/camera";
 import { FileIcon } from "@/components/ui/icons/file";
 import { ImageIcon } from "@/components/ui/icons/image";
+import { CHAT_TEXT } from "@/lib/i18n/chat";
 
 /** Which hidden input the chosen row opens. */
 export type AttachmentSource = "image" | "file" | "camera";
@@ -17,14 +19,14 @@ export interface AttachmentExtra {
   onPick: () => void;
 }
 
+/** Titles come from the dictionary, keyed by `id`. */
 const OPTIONS: {
   id: AttachmentSource;
   Icon: ComponentType<SVGProps<SVGSVGElement>>;
-  title: string;
 }[] = [
-  { id: "camera", Icon: CameraIcon, title: "Camera" },
-  { id: "image", Icon: ImageIcon, title: "Photos" },
-  { id: "file", Icon: FileIcon, title: "Files" },
+  { id: "camera", Icon: CameraIcon },
+  { id: "image", Icon: ImageIcon },
+  { id: "file", Icon: FileIcon },
 ];
 
 /**
@@ -41,6 +43,8 @@ export function AttachmentMenu({
   onClose: () => void;
   extras?: AttachmentExtra[];
 }) {
+  const t = useTranslations(CHAT_TEXT).attachments;
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -53,7 +57,7 @@ export function AttachmentMenu({
     <>
       <button
         type="button"
-        aria-label="Close attachment menu"
+        aria-label={t.closeMenu}
         onClick={onClose}
         className="fixed inset-0 z-40 cursor-default"
       />
@@ -63,9 +67,13 @@ export function AttachmentMenu({
         className="absolute bottom-full left-0 z-50 mb-2 w-44 origin-bottom-left animate-pop-in rounded-dock bg-jumpa-white p-1.5 shadow-jumpa-elevated ring-1 ring-jumpa-neutral-90"
       >
         <ul className="flex flex-col">
-          {OPTIONS.map(({ id, Icon, title }) => (
+          {OPTIONS.map(({ id, Icon }) => (
             <li key={id}>
-              <MenuRow Icon={Icon} title={title} onClick={() => onPick(id)} />
+              <MenuRow
+                Icon={Icon}
+                title={t.sources[id]}
+                onClick={() => onPick(id)}
+              />
             </li>
           ))}
           {extras.map((extra) => (

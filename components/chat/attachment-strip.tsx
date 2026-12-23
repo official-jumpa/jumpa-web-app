@@ -1,8 +1,10 @@
 "use client";
 
+import { useTranslations } from "@/components/i18n/locale-provider";
 import { FileIcon } from "@/components/ui/icons/file";
 import { XmarkIcon } from "@/components/ui/icons/xmark";
 import { type ChatAttachment, formatFileSize } from "@/lib/chat-attachments";
+import { CHAT_TEXT } from "@/lib/i18n/chat";
 
 /**
  * One file the composer is holding. It is on screen the moment it is picked and
@@ -26,6 +28,7 @@ export function AttachmentStrip({
   items: PendingAttachment[];
   onRemove: (key: string) => void;
 }) {
+  const t = useTranslations(CHAT_TEXT).attachments;
   if (!items.length) return null;
 
   return (
@@ -68,7 +71,7 @@ export function AttachmentStrip({
           <button
             type="button"
             onClick={() => onRemove(item.key)}
-            aria-label={`Remove ${item.name}`}
+            aria-label={t.remove(item.name)}
             className="tap absolute top-0 right-0 flex size-5 items-center justify-center rounded-full bg-jumpa-black text-jumpa-white active:scale-90"
           >
             <XmarkIcon className="size-3" />

@@ -35,6 +35,9 @@ export function isAwaitingConfirmation(message: {
   );
 }
 
+/** Stored title of a chat until its first message names it; shown in the chat's language. */
+export const DEFAULT_CHAT_TITLE = "New Chat";
+
 /** Answer to a confirm for a card that already ran; lib/errors.ts maps it to its own copy. */
 export const ALREADY_SUBMITTED = "This transaction was already submitted.";
 

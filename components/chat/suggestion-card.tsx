@@ -1,11 +1,13 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useTranslations } from "@/components/i18n/locale-provider";
 import { BadgePercentIcon } from "@/components/ui/icons/badge-percent";
 import { EuroCircleIcon } from "@/components/ui/icons/euro-circle";
 import { MoneyBillIcon } from "@/components/ui/icons/money-bill";
 import { SwitchHorizontalIcon } from "@/components/ui/icons/switch-horizontal";
 import { WalletPlusIcon } from "@/components/ui/icons/wallet-plus";
+import { CHAT_TEXT, type ChatText } from "@/lib/i18n/chat";
 
 /** `prompt` is what gets sent when the label is not a request on its own. */
 export type Suggestion = {
@@ -14,19 +16,18 @@ export type Suggestion = {
   prompt?: string;
 };
 
-const SUGGESTIONS: Suggestion[] = [
-  { label: "Add funds", Icon: WalletPlusIcon },
-  { label: "Cash In", Icon: EuroCircleIcon },
-  { label: "Check Balance", Icon: MoneyBillIcon },
-  { label: "Create Savings", Icon: BadgePercentIcon },
-  {
-    label: "Swap any token",
-    Icon: SwitchHorizontalIcon,
+/** The main chat's chips; label and prompt both come from the dictionary. */
+function defaultSuggestions(t: ChatText["suggestions"]): Suggestion[] {
+  return [
+    { ...t.addFunds, Icon: WalletPlusIcon },
+    { ...t.cashIn, Icon: EuroCircleIcon },
+    { ...t.checkBalance, Icon: MoneyBillIcon },
+    { ...t.createSavings, Icon: BadgePercentIcon },
     // The design's "Swap 20 USD to XLM" names the pair and the amount, so it
     // quoted immediately and there was nothing left to choose.
-    prompt: "I want to swap tokens",
-  },
-];
+    { ...t.swap, Icon: SwitchHorizontalIcon },
+  ];
+}
 
 /**
  * Opening prompts, shown until the conversation starts. Side padding is 8, not the
@@ -39,14 +40,17 @@ const SUGGESTIONS: Suggestion[] = [
  */
 export function SuggestionCard({
   onSelect,
-  suggestions = SUGGESTIONS,
+  suggestions,
 }: {
   onSelect?: (prompt: string) => void;
   suggestions?: Suggestion[];
 }) {
+  const t = useTranslations(CHAT_TEXT).suggestions;
+  const chips = suggestions ?? defaultSuggestions(t);
+
   return (
     <div className="flex flex-wrap gap-x-1 gap-y-2 rounded-surface bg-jumpa-white px-2 py-2.5">
-      {suggestions.map(({ label, Icon, prompt }) => (
+      {chips.map(({ label, Icon, prompt }) => (
         <button
           key={label}
           type="button"

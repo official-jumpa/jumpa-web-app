@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import { VoiceWaveform } from "@/components/chat/voice-waveform";
+import { useTranslations } from "@/components/i18n/locale-provider";
 import { ChevronDownIcon } from "@/components/ui/icons/chevron-down";
 import { PauseIcon } from "@/components/ui/icons/pause";
 import { PlayIcon } from "@/components/ui/icons/play";
 import { useVoiceAudio } from "@/hooks/use-voice-audio";
+import { CHAT_TEXT } from "@/lib/i18n/chat";
 
 interface VoicePlayerProps {
   url: string;
@@ -21,10 +23,12 @@ interface VoicePlayerProps {
  */
 export function VoicePlayer({
   url,
-  name = "voice note",
+  name: givenName,
   align = "user",
   transcript,
 }: VoicePlayerProps) {
+  const t = useTranslations(CHAT_TEXT).voice;
+  const name = givenName ?? t.noteName;
   const audio = useVoiceAudio();
   const [showTranscript, setShowTranscript] = useState(false);
 
@@ -40,7 +44,7 @@ export function VoicePlayer({
           <button
             type="button"
             onClick={audio.toggle}
-            aria-label={audio.isPlaying ? `Pause ${name}` : `Play ${name}`}
+            aria-label={audio.isPlaying ? t.pause(name) : t.play(name)}
             className="tap flex size-10 shrink-0 items-center justify-center rounded-full bg-jumpa-primary-600 text-jumpa-white active:scale-95"
           >
             {audio.isPlaying ? (
@@ -62,7 +66,7 @@ export function VoicePlayer({
                 step={0.1}
                 value={audio.currentTime}
                 onChange={audio.seek}
-                aria-label={`Seek ${name}`}
+                aria-label={t.seek(name)}
                 className="absolute inset-0 w-full cursor-pointer opacity-0"
               />
             </div>
@@ -74,7 +78,7 @@ export function VoicePlayer({
               <button
                 type="button"
                 onClick={audio.cycleSpeed}
-                aria-label="Change playback speed"
+                aria-label={t.speed}
                 className="tap rounded-pill bg-jumpa-white px-2 py-0.5 text-[10px] leading-3 font-semibold text-jumpa-primary-600 active:scale-95"
               >
                 {audio.speed}x
@@ -92,7 +96,7 @@ export function VoicePlayer({
               aria-expanded={showTranscript}
               className="tap flex w-full items-center justify-between gap-2 px-4 py-2.5 text-[11px] leading-3.5 font-medium text-jumpa-neutral-450"
             >
-              {showTranscript ? "Hide transcript" : "View transcript"}
+              {showTranscript ? t.hideTranscript : t.viewTranscript}
               <ChevronDownIcon
                 className={`size-4 transition-transform ${showTranscript ? "rotate-180" : ""}`}
               />

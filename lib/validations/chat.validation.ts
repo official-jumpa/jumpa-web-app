@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { MAX_ATTACHMENTS } from "@/lib/chat-attachments";
+import { DEFAULT_LOCALE, LOCALE_CODES } from "@/lib/i18n/locales";
 import { pinSchema } from "./user.validation";
+
+/** The chat's language; anything missing or unknown falls back to the default rather than failing the request. */
+const localeField = z.enum(LOCALE_CODES).catch(DEFAULT_LOCALE);
 
 export const chatAttachmentSchema = z.object({
   id: z.string().trim().min(1),
@@ -25,6 +29,7 @@ export const sendMessageSchema = z
       .array(chatAttachmentSchema)
       .max(MAX_ATTACHMENTS)
       .optional(),
+    locale: localeField,
   })
   // A file on its own is a message, so the text is only required without one.
   .refine(
@@ -51,6 +56,7 @@ export const confirmChatActionSchema = z.object({
   pin: pinSchema,
   updatedCardData: z.record(z.string(), z.any()).optional(),
   updatedParams: z.record(z.string(), z.any()).optional(),
+  locale: localeField,
 });
 
 export type ConfirmChatActionInput = z.infer<typeof confirmChatActionSchema>;
@@ -74,6 +80,7 @@ export const cancelChatActionSchema = z.object({
     .trim()
     .min(1, "Session ID is required"),
   messageId: z.string().trim().optional(),
+  locale: localeField,
 });
 
 export type CancelChatActionInput = z.infer<typeof cancelChatActionSchema>;

@@ -22,7 +22,8 @@
     "test:offramp": "node --import tsx --test lib/offramp-quote.test.ts",
     "test:cash-out": "node --import tsx --test lib/cash-out-limit.test.ts",
     "test:qr": "node --import tsx --test lib/qr-pay.test.ts lib/camera-crop.test.ts",
-    "test:festive": "node --import tsx --test lib/festive-season.test.ts"
+    "test:festive": "node --import tsx --test lib/festive-season.test.ts",
+    "test:i18n": "node --import tsx --test lib/amount-input.test.ts lib/i18n/intents/intents.test.ts"
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",

@@ -1,7 +1,10 @@
 import { connectDB } from "@/lib/db";
+import { DEFAULT_CHAT_TITLE } from "@/lib/chat";
 import { ChatLog, type IChatLog, type IChatMessage } from "@/models/ChatLog";
 import { Transaction } from "@/models/Transaction";
 import { generateId } from "@/lib/schema-ids";
+import { AGENT_REPLIES_TEXT } from "@/lib/i18n/agent-replies";
+import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
 
 /**
  * Loads or initializes a chat session strictly scoped to the userId.
@@ -25,7 +28,7 @@ export async function getOrCreateChatLog(params: {
     userId: params.userId,
     walletAddress: params.walletAddress || "",
     type: "personal",
-    title: "New Chat",
+    title: DEFAULT_CHAT_TITLE,
     messages: [],
   });
 
@@ -70,7 +73,7 @@ export async function listRecentChatSessions(
 
   return logs.map((c: any) => ({
     sessionId: c._id,
-    title: c.title || "New Chat",
+    title: c.title || DEFAULT_CHAT_TITLE,
     updatedAt: c.updatedAt,
     messageCount: c.messages?.length || 0,
   }));
@@ -133,6 +136,8 @@ export async function cancelPendingChatMessage(params: {
   sessionId: string;
   userId: string;
   messageId?: string;
+  /** Language of the "cancelled" reply. */
+  locale?: Locale;
 }): Promise<{
   success: boolean;
   cancelledMessageId?: string;
@@ -187,7 +192,7 @@ export async function cancelPendingChatMessage(params: {
   const cancelMsg: IChatMessage = {
     id: generateId("msg"),
     role: "assistant",
-    content: "Transaction cancelled.",
+    content: AGENT_REPLIES_TEXT[params.locale ?? DEFAULT_LOCALE].reply.cancelled,
     timestamp: new Date(),
   };
 

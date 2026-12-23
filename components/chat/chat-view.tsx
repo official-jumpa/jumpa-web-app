@@ -6,12 +6,18 @@ import { ChatComposer } from "@/components/chat/chat-composer";
 import { ChatDock } from "@/components/chat/chat-dock";
 import { ChatHeader, type SessionSummary } from "@/components/chat/chat-header";
 import { ChatIntro } from "@/components/chat/chat-intro";
+import { ChatLanguageMenu } from "@/components/chat/chat-language-menu";
 import { ChatTopFade } from "@/components/chat/chat-top-fade";
 import { SuggestionCard } from "@/components/chat/suggestion-card";
 import { Transcript } from "@/components/chat/transcript";
 import { TypingIndicator } from "@/components/chat/typing-indicator";
 import { ChatErrorBoundary } from "@/components/chat/chat-error-boundary";
 import { Snowfall } from "@/components/festive/snowfall";
+import {
+  LocaleProvider,
+  useLocale,
+  useTranslations,
+} from "@/components/i18n/locale-provider";
 import { TransferPinSheet } from "@/components/transfer/transfer-pin-sheet";
 import { ResultSheet } from "@/components/ui/result-sheet";
 import {
@@ -24,6 +30,8 @@ import { answersByCard } from "@/lib/chat-answer";
 import { type ChatAttachment, isAudioAttachment } from "@/lib/chat-attachments";
 import { errorMessage, type FriendlyError, friendlyError } from "@/lib/errors";
 import { invalidateClientBalances } from "@/lib/client-events";
+import { CHAT_TEXT } from "@/lib/i18n/chat";
+import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
 import type { IChatMessage } from "@/models/ChatLog";
 
 /**
@@ -183,14 +191,30 @@ export interface ChatViewProps {
   initialActiveSessionId?: string | null;
   initialMessages?: IChatMessage[];
   initialTotalMessagesCount?: number;
+  /** The user's saved chat language. */
+  initialLocale?: Locale;
 }
 
+/** The chat, in the language the user picked for it. */
 export function ChatView({
+  initialLocale = DEFAULT_LOCALE,
+  ...props
+}: ChatViewProps = {}) {
+  return (
+    <LocaleProvider initialLocale={initialLocale}>
+      <ChatScreen {...props} />
+    </LocaleProvider>
+  );
+}
+
+function ChatScreen({
   initialSessions = [],
   initialActiveSessionId = null,
   initialMessages = [],
   initialTotalMessagesCount = 0,
-}: ChatViewProps = {}) {
+}: Omit<ChatViewProps, "initialLocale">) {
+  const { locale } = useLocale();
+  const t = useTranslations(CHAT_TEXT).view;
   const [activeSessionId, setActiveSessionId] = useState<string | null>(
     initialActiveSessionId,
   );
@@ -448,6 +472,7 @@ export function ChatView({
             message: textToSend,
             attachments: attachments || undefined,
             attachmentIds: attachments?.map((file) => file.id),
+            locale,
           }),
         });
 
@@ -489,8 +514,7 @@ export function ChatView({
         const errorMsg: IChatMessage = {
           id: `err-${Date.now()}`,
           role: "assistant",
-          content:
-            "Sorry, I had trouble sending that. Please check your connection and try again.",
+          content: t.sendFailed,
           timestamp: new Date(),
         };
         setRevealId(errorMsg.id);
@@ -500,7 +524,7 @@ export function ChatView({
         setIsResponding(false);
       }
     },
-    [inputValue, isResponding, activeSessionId, refreshSessionsList],
+    [inputValue, isResponding, activeSessionId, refreshSessionsList, locale, t],
   );
 
   // Raising PIN sheet on transaction card confirmation
@@ -541,10 +565,10 @@ export function ChatView({
   // A rejected PIN stays in the sheet, where it can be retyped. Anything else
   // ended the attempt, so it leaves the sheet and says so in plain copy.
   const fail = useCallback((raw?: string) => {
-    setFailure(friendlyError(raw, "transaction"));
+    setFailure(friendlyError(raw, "transaction", locale));
     setPinOpen(false);
     setPinProcessing(false);
-  }, []);
+  }, [locale]);
 
   // Complete PIN verification & execute transaction confirmation
   const handlePinComplete = useCallback(
@@ -568,6 +592,7 @@ export function ChatView({
             messageId: targetId || undefined,
             pin,
             updatedCardData: pendingQuoteCard || undefined,
+            locale,
           }),
         });
 
@@ -610,6 +635,7 @@ export function ChatView({
       refreshSessionsList,
       fail,
       reloadMessages,
+      locale,
     ],
   );
 
@@ -650,6 +676,7 @@ export function ChatView({
         body: JSON.stringify({
           sessionId: activeSessionId,
           messageId: targetId,
+          locale,
         }),
       });
 
@@ -665,7 +692,7 @@ export function ChatView({
     } catch (err) {
       console.error("[ChatView] Error cancelling transaction:", err);
     }
-  }, [activeSessionId, pendingActionMsgId, messages, refreshSessionsList]);
+  }, [activeSessionId, pendingActionMsgId, messages, refreshSessionsList, locale]);
 
   const started = messages.length > 0;
   const hasMoreMessages = totalMessagesCount > messages.length;
@@ -683,6 +710,7 @@ export function ChatView({
           activeSessionId={activeSessionId}
           onSelectSession={handleSelectSession}
           onDeleteSession={handleDeleteSession}
+          actions={<ChatLanguageMenu />}
         />
       )}
 
@@ -708,16 +736,16 @@ export function ChatView({
                   {loadingEarlier ? (
                     <>
                       <span className="size-3 animate-spin rounded-full border-2 border-jumpa-primary-600 border-t-transparent" />
-                      Loading history...
+                      {t.loadingHistory}
                     </>
                   ) : (
-                    `↑ Load earlier messages (${totalMessagesCount - messages.length} more)`
+                    t.loadEarlier(totalMessagesCount - messages.length)
                   )}
                 </button>
               </div>
             )}
 
-            <ChatErrorBoundary fallbackTitle="Chat history could not be displayed">
+            <ChatErrorBoundary fallbackTitle={t.historyUnavailable}>
               <Transcript
                 entries={entries}
                 onConfirm={handleOpenPin}

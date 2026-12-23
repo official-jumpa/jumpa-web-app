@@ -1,11 +1,13 @@
 import Image from "next/image";
 import { type ReactNode, useEffect, useState } from "react";
+import { useTranslations } from "@/components/i18n/locale-provider";
 import { NairaSignIcon } from "@/components/ui/icons/naira-sign";
 import { LocalTime } from "@/components/ui/local-time";
 import { getAssetLogo } from "@/lib/assets";
 import type { CardRow, CardStatus, Stat } from "@/lib/chat";
 import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/cn";
+import { CARDS_TEXT } from "@/lib/i18n/cards";
 
 /** Rounded panel behind a structured agent reply — quote, receipt or chooser. */
 export function ChatCard({
@@ -96,6 +98,8 @@ export function StatText({
   stat: Stat;
   className?: string;
 }) {
+  const t = useTranslations(CARDS_TEXT).common;
+
   return (
     <div className={cn("flex items-center gap-1.5 text-[11px] leading-4 text-jumpa-black/50", className)}>
       <span>{stat.lead}</span>
@@ -113,7 +117,7 @@ export function StatText({
           />
           {stat.chain ? (
             <>
-              <span className="text-[10px] text-jumpa-neutral-400 font-normal">on</span>
+              <span className="text-[10px] text-jumpa-neutral-400 font-normal">{t.on}</span>
               <Image
                 src={getAssetLogo(stat.chain)}
                 alt={stat.chain}
@@ -135,6 +139,8 @@ export function StatText({
  * because two columns are too narrow for a network name or a hash.
  */
 export function CardStats({ stats = [] }: { stats?: Stat[] }) {
+  const t = useTranslations(CARDS_TEXT).common;
+
   if (!stats || stats.length === 0) return null;
 
   if (stats.length <= 2) {
@@ -173,7 +179,7 @@ export function CardStats({ stats = [] }: { stats?: Stat[] }) {
                 />
                 {stat.chain ? (
                   <>
-                    <span className="text-[10px] text-jumpa-neutral-400 font-normal">on</span>
+                    <span className="text-[10px] text-jumpa-neutral-400 font-normal">{t.on}</span>
                     <Image
                       src={getAssetLogo(stat.chain)}
                       alt={stat.chain}
@@ -205,6 +211,7 @@ export function AssetBadge({
   chain?: string;
   tone?: "default" | "brand";
 }) {
+  const t = useTranslations(CARDS_TEXT).common;
   const cleanSymbol = typeof symbol === "string" ? symbol.trim() : "";
   if (!cleanSymbol) return null;
 
@@ -235,7 +242,7 @@ export function AssetBadge({
 
       {chain ? (
         <>
-          <span className="text-[10px] font-normal">on</span>
+          <span className="text-[10px] font-normal">{t.on}</span>
           <Image
             src={getAssetLogo(chain)}
             alt={chain}
@@ -296,6 +303,7 @@ export function CardAmount({
 
 /** Foot of a ramp card: Truncated and copyable payment reference */
 export function ReferenceLine({ reference }: { reference: string }) {
+  const t = useTranslations(CARDS_TEXT).reference;
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -313,19 +321,19 @@ export function ReferenceLine({ reference }: { reference: string }) {
 
   return (
     <div className="flex items-center justify-between gap-2 px-2.5 text-[11px] leading-4 text-jumpa-black/50">
-      <span>Payment Reference:</span>
+      <span>{t.label}</span>
       <button
         type="button"
         onClick={() => {
           copyText(reference);
           setCopied(true);
         }}
-        title="Click to copy full reference"
+        title={t.copyHint}
         className="tap inline-flex items-center gap-1.5 rounded-md bg-jumpa-neutral-100 px-2 py-0.5 font-bold font-mono text-jumpa-black hover:bg-jumpa-neutral-200 active:scale-95"
       >
         <span>{truncated}</span>
         {copied ? (
-          <span className="text-[10px] text-jumpa-primary-600 font-semibold">Copied!</span>
+          <span className="text-[10px] text-jumpa-primary-600 font-semibold">{t.copied}</span>
         ) : (
           <svg
             className="size-3 text-jumpa-neutral-400"

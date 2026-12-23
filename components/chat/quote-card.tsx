@@ -9,8 +9,10 @@ import {
   ChatCard,
   StatText,
 } from "@/components/chat/chat-card";
+import { useTranslations } from "@/components/i18n/locale-provider";
 import { ArrowUpRightIcon } from "@/components/ui/icons/arrow-up-right";
 import type { QuoteCard as Quote } from "@/lib/chat";
+import { CARDS_TEXT } from "@/lib/i18n/cards";
 
 interface QuoteCardProps {
   card: Quote;
@@ -24,18 +26,16 @@ export function QuoteCard({
   isEditable = true,
   onUpdateQuote,
 }: QuoteCardProps) {
+  const t = useTranslations(CARDS_TEXT);
   const [fromToken, setFromToken] = useState(card?.pay?.badge || "XLM");
   const [toToken, setToToken] = useState(card?.receive?.badge || "USDC");
   const [payAmount, setPayAmount] = useState(card?.pay?.value || "30");
   const [receiveAmount, setReceiveAmount] = useState(
     card?.receive?.value || "",
   );
-  const [rateText, setRateText] = useState(
-    card?.stats?.find((s) => s.lead?.includes("Rate"))?.value || "—",
-  );
-  const [feeText, setFeeText] = useState(
-    card?.stats?.find((s) => s.lead?.includes("Fee"))?.value || "—",
-  );
+  // Stats are [rate, fee] (QuoteCard's tuple), read by position: their labels are in the card's language.
+  const [rateText, setRateText] = useState(card?.stats?.[0]?.value || "—");
+  const [feeText, setFeeText] = useState(card?.stats?.[1]?.value || "—");
   const [loadingQuote, setLoadingQuote] = useState(false);
   const [rotated, setRotated] = useState(false);
 
@@ -77,9 +77,13 @@ export function QuoteCard({
                 ...card,
                 pay: { ...card.pay, value: q.amountIn, badge: from },
                 receive: { ...card.receive, value: q.amountOut, badge: to },
+                // Same [rate, fee] order, keeping the card's own labels.
                 stats: [
-                  { lead: "Rate ", value: q.rate },
-                  { lead: "Est. Fee ", value: q.estimatedFee || "—" },
+                  { lead: card.stats?.[0]?.lead ?? "Rate ", value: q.rate },
+                  {
+                    lead: card.stats?.[1]?.lead ?? "Est. Fee ",
+                    value: q.estimatedFee || "—",
+                  },
                 ],
                 _rawQuote: q,
               } as any;
@@ -131,7 +135,7 @@ export function QuoteCard({
     <ChatCard>
       {showHeader ? (
         <>
-          <CardTitle title={card?.title || "Swap"}>
+          <CardTitle title={card?.title || t.quote.title}>
             {card?.status ? <StatText stat={card.status} /> : null}
           </CardTitle>
           <CardRule />
@@ -142,7 +146,7 @@ export function QuoteCard({
       <div className="relative flex w-full flex-col gap-2">
         <CardAmount
           row={{
-            caption: card?.pay?.caption || "YOU PAY",
+            caption: card?.pay?.caption || t.common.youPay,
             value: payAmount,
             badge: fromToken,
           }}
@@ -153,8 +157,8 @@ export function QuoteCard({
 
         <CardAmount
           row={{
-            caption: card?.receive?.caption || "YOU RECEIVE",
-            value: loadingQuote ? "Calculating…" : receiveAmount,
+            caption: card?.receive?.caption || t.common.youReceive,
+            value: loadingQuote ? t.common.calculating : receiveAmount,
             badge: toToken,
           }}
         />
@@ -163,7 +167,7 @@ export function QuoteCard({
           type="button"
           onClick={handleToggle}
           disabled={!isEditable}
-          aria-label="Swap direction"
+          aria-label={t.quote.swapDirection}
           className="tap absolute top-1/2 left-1/2 z-10 flex size-7.5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-jumpa-primary-600 text-jumpa-alt-400 shadow-md active:scale-90 disabled:cursor-default"
         >
           <ArrowUpRightIcon
@@ -178,8 +182,8 @@ export function QuoteCard({
 
       <CardStats
         stats={[
-          { lead: "Rate ", value: rateText },
-          { lead: "Fee ", value: feeText },
+          { lead: t.quote.rate, value: rateText },
+          { lead: t.quote.fee, value: feeText },
         ]}
       />
     </ChatCard>

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { toLocale } from "@/lib/i18n/locales";
 import { auth as authInstance } from "@/lib/auth";
 import {
   requireActiveUser,
@@ -53,6 +54,7 @@ function formatPreferencesDTO(pref: any) {
     haptics: pref.haptics ?? true,
     inAppSounds: pref.inAppSounds ?? true,
     autoLockTimeout: pref.autoLockTimeout ?? "15m",
+    language: toLocale(pref.language),
   };
 }
 
@@ -169,6 +171,7 @@ export async function PATCH(req: NextRequest) {
       "haptics",
       "inAppSounds",
       "autoLockTimeout",
+      "language",
     ] as const;
 
     for (const key of prefKeys) {

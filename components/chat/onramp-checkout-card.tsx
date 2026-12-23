@@ -11,8 +11,10 @@ import {
   ReferenceLine,
 } from "@/components/chat/chat-card";
 import { RampNotes, RampNotice } from "@/components/chat/ramp-parts";
+import { useLocale, useTranslations } from "@/components/i18n/locale-provider";
 import type { OnrampCard } from "@/lib/chat";
-import { ONRAMP_FAILED_MESSAGE } from "@/lib/naira-deposit";
+import { CARDS_TEXT, type CardsText } from "@/lib/i18n/cards";
+import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { formatAmount } from "@/lib/transfer";
 
 /** Shared with `ActionRow`'s pair, so the two read as the same control. */
@@ -28,13 +30,13 @@ type Phase = "awaiting" | "delivering" | "done" | "failed" | "error";
 
 const STATUS: Record<
   Phase,
-  { label: string; tone: "pending" | "done" | "failed" }
+  { text: keyof CardsText["status"]; tone: "pending" | "done" | "failed" }
 > = {
-  awaiting: { label: "Awaiting transfer", tone: "pending" },
-  delivering: { label: "Delivering", tone: "pending" },
-  done: { label: "Completed", tone: "done" },
-  failed: { label: "Failed", tone: "failed" },
-  error: { label: "Error", tone: "failed" },
+  awaiting: { text: "awaitingTransfer", tone: "pending" },
+  delivering: { text: "delivering", tone: "pending" },
+  done: { text: "completed", tone: "done" },
+  failed: { text: "failed", tone: "failed" },
+  error: { text: "error", tone: "failed" },
 };
 
 /** The status route is what triggers settlement, so a pending card keeps asking. */
@@ -60,6 +62,9 @@ export function OnrampCheckoutCard({
   onPaid,
   onCancel,
 }: OnrampCheckoutCardProps) {
+  const t = useTranslations(CARDS_TEXT);
+  // The status route writes English; in other languages the card's own copy stands in for it.
+  const serverCopy = useLocale().locale === DEFAULT_LOCALE;
   const [phase, setPhase] = useState<Phase>(() =>
     card.status === "confirmed" || card.status === "completed"
       ? "done"
@@ -89,6 +94,7 @@ export function OnrampCheckoutCard({
           `/api/v1/exchange/status?reference=${encodeURIComponent(card.reference)}`,
         );
         const data = await res.json();
+        const message = serverCopy ? data?.message : undefined;
 
         if (data?.success && data.isCompleted) {
           setPhase("done");
@@ -96,30 +102,24 @@ export function OnrampCheckoutCard({
           paidRef.current?.();
         } else if (data?.success && data.isFailed) {
           setPhase("failed");
-          setNotice(data.message || ONRAMP_FAILED_MESSAGE);
+          setNotice(message || t.onramp.failed);
         } else if (data?.success && data.isProcessing) {
           setPhase("delivering");
-          setNotice(
-            data.message ||
-              "Transfer received. Sending your tokens across now…",
-          );
+          setNotice(message || t.onramp.received);
         } else if (manual) {
           setNotice(
             data?.success && data.isAwaitingDeposit
-              ? "We haven't seen your transfer yet — it can take a minute to show up. We'll keep checking."
-              : data?.message ||
-                  data?.error ||
-                  "Could not verify payment. Try again.",
+              ? t.onramp.notSeenYet
+              : message || (serverCopy && data?.error) || t.onramp.verifyFailed,
           );
         }
       } catch {
-        if (manual)
-          setNotice("Network error checking status. Please try again.");
+        if (manual) setNotice(t.onramp.networkError);
       } finally {
         if (manual) setChecking(false);
       }
     },
-    [card.reference],
+    [card.reference, t, serverCopy],
   );
 
   // Settlement only happens when something asks for the status, so the card asks
@@ -142,12 +142,15 @@ export function OnrampCheckoutCard({
     return () => clearInterval(timer);
   }, [pending, card.reference, check]);
 
-  const status = STATUS[phase];
+  const status = {
+    label: t.status[STATUS[phase].text],
+    tone: STATUS[phase].tone,
+  };
 
   return (
     <>
       <ChatCard>
-        <CardTitle title={card.title || "Buy Crypto/Deposit"}>
+        <CardTitle title={card.title || t.onramp.title}>
           <CardStatusPill status={status} />
         </CardTitle>
 
@@ -155,39 +158,37 @@ export function OnrampCheckoutCard({
 
         <CardAmount
           row={{
-            caption: "YOU PAY",
+            caption: t.common.youPay,
             value: amountText(card.fiatAmount),
             badge: card.fiatCurrency || "NGN",
           }}
         />
         <CardAmount
           row={{
-            caption: "YOU RECEIVE",
+            caption: t.common.youReceive,
             value:
               card.cryptoAmount === "—"
-                ? "Calculating…"
+                ? t.common.calculating
                 : amountText(card.cryptoAmount),
             badge: card.cryptoToken,
           }}
         />
 
         {phase === "error" ? (
-          <RampNotice tone="error">
-            Could not load bank details. Please try again.
-          </RampNotice>
+          <RampNotice tone="error">{t.onramp.bankError}</RampNotice>
         ) : (
           <DetailPanel
             details={{
               lines: [
-                { label: "Bank Name", value: card.bankName },
-                { label: "Account Name", value: card.accountName },
+                { label: t.bank.bankName, value: card.bankName },
+                { label: t.bank.accountName, value: card.accountName },
               ],
               field: {
-                caption: "ACCOUNT NUMBER",
+                caption: t.bank.accountNumber,
                 value: card.accountNumber,
               },
               action: {
-                label: "Copy",
+                label: t.common.copy,
                 kind: "copy",
               },
             }}
@@ -223,7 +224,7 @@ export function OnrampCheckoutCard({
               disabled={checking}
               className={`${PILL} bg-jumpa-neutral-750 px-4 text-jumpa-neutral-275`}
             >
-              Cancel
+              {t.common.cancel}
             </button>
           ) : null}
           <button
@@ -235,12 +236,12 @@ export function OnrampCheckoutCard({
             {checking ? (
               <>
                 <span className="size-3 animate-spin rounded-full border-2 border-jumpa-white border-t-transparent" />
-                Checking…
+                {t.onramp.checking}
               </>
             ) : phase === "delivering" ? (
-              "Refresh status"
+              t.onramp.refresh
             ) : (
-              "I've sent the money"
+              t.onramp.sent
             )}
           </button>
         </div>

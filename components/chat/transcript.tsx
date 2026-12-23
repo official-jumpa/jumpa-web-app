@@ -1,3 +1,5 @@
+"use client";
+
 import type { CSSProperties, ReactNode } from "react";
 import { AccountsCard } from "@/components/chat/accounts-card";
 import { ActionRow } from "@/components/chat/action-row";
@@ -15,8 +17,10 @@ import { ReceiptCard } from "@/components/chat/receipt-card";
 import { Sep24Card } from "@/components/chat/sep24-card";
 import { TransferCard } from "@/components/chat/transfer-card";
 import { ChatErrorBoundary } from "@/components/chat/chat-error-boundary";
+import { useTranslations } from "@/components/i18n/locale-provider";
 import type { ChatEntry, ChatItem, QuoteCard as Quote } from "@/lib/chat";
 import { cn } from "@/lib/cn";
+import { CHAT_TEXT } from "@/lib/i18n/chat";
 
 type Handlers = {
   onConfirm: () => void;
@@ -117,6 +121,8 @@ function Item({
   onReply,
   renderSlot,
 }: { item: ChatItem; from: "user" | "agent" } & Handlers) {
+  const t = useTranslations(CHAT_TEXT).cardFallback;
+
   switch (item.kind) {
     case "text":
       return (
@@ -132,7 +138,7 @@ function Item({
       return <AttachmentList items={item.items} align={from} transcript={item.transcript} />;
     case "quote":
       return (
-        <ChatErrorBoundary fallbackTitle="Swap quote preview unavailable">
+        <ChatErrorBoundary fallbackTitle={t.quote}>
           <QuoteCard
             card={item.card}
             isEditable={item.isEditable !== false}
@@ -142,61 +148,61 @@ function Item({
       );
     case "bridge":
       return (
-        <ChatErrorBoundary fallbackTitle="Bridge quote preview unavailable">
+        <ChatErrorBoundary fallbackTitle={t.bridge}>
           <BridgeCard card={item.card} />
         </ChatErrorBoundary>
       );
     case "receipt":
       return (
-        <ChatErrorBoundary fallbackTitle="Receipt preview unavailable">
+        <ChatErrorBoundary fallbackTitle={t.receipt}>
           <ReceiptCard card={item.card} />
         </ChatErrorBoundary>
       );
     case "transfer":
       return (
-        <ChatErrorBoundary fallbackTitle="Transfer card preview unavailable">
+        <ChatErrorBoundary fallbackTitle={t.transfer}>
           <TransferCard card={item.card} onReply={onReply} />
         </ChatErrorBoundary>
       );
     case "onramp":
       return (
-        <ChatErrorBoundary fallbackTitle="Deposit card preview unavailable">
+        <ChatErrorBoundary fallbackTitle={t.onramp}>
           <OnrampCheckoutCard card={item.card} onCancel={onCancel} />
         </ChatErrorBoundary>
       );
     case "offramp":
       return (
-        <ChatErrorBoundary fallbackTitle="Withdrawal card preview unavailable">
+        <ChatErrorBoundary fallbackTitle={t.offramp}>
           <OfframpCheckoutCard card={item.card} onReply={onReply} />
         </ChatErrorBoundary>
       );
     case "options":
       return (
-        <ChatErrorBoundary fallbackTitle="Options card preview unavailable">
+        <ChatErrorBoundary fallbackTitle={t.options}>
           <OptionsCard card={item.card} answer={item.answer} onReply={onReply} />
         </ChatErrorBoundary>
       );
     case "plans":
       return (
-        <ChatErrorBoundary fallbackTitle="Savings plans preview unavailable">
+        <ChatErrorBoundary fallbackTitle={t.plans}>
           <PlansCard card={item.card} answer={item.answer} onReply={onReply} />
         </ChatErrorBoundary>
       );
     case "contacts":
       return (
-        <ChatErrorBoundary fallbackTitle="Contacts card preview unavailable">
+        <ChatErrorBoundary fallbackTitle={t.contacts}>
           <ContactsCard card={item.card} answer={item.answer} onReply={onReply} />
         </ChatErrorBoundary>
       );
     case "accounts":
       return (
-        <ChatErrorBoundary fallbackTitle="Account card preview unavailable">
+        <ChatErrorBoundary fallbackTitle={t.accounts}>
           <AccountsCard card={item.card} answer={item.answer} onReply={onReply} />
         </ChatErrorBoundary>
       );
     case "sep24":
       return (
-        <ChatErrorBoundary fallbackTitle="Sandbox window preview unavailable">
+        <ChatErrorBoundary fallbackTitle={t.sep24}>
           <Sep24Card card={item.card} />
         </ChatErrorBoundary>
       );

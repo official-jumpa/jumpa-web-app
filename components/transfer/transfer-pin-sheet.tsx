@@ -3,10 +3,12 @@
 import { useEffect, useRef } from "react";
 import { NumericKeypad } from "@/components/auth/numeric-keypad";
 import { PinDisplay } from "@/components/auth/pin-display";
+import { useTranslations } from "@/components/i18n/locale-provider";
 import { LoadingModal } from "@/components/ui/loading-modal";
 import { SheetPortal } from "@/components/ui/sheet-portal";
 import { useKeypadKeys } from "@/hooks/use-keypad-keys";
 import { usePinInput } from "@/hooks/use-pin-input";
+import { COMMON_TEXT } from "@/lib/i18n/common";
 
 const PIN_LENGTH = 4;
 
@@ -23,7 +25,7 @@ export function TransferPinSheet({
   length = PIN_LENGTH,
   error,
   pending,
-  pendingLabel = "Processing your transaction",
+  pendingLabel,
   zIndexClass,
   onComplete,
   onRetry,
@@ -41,6 +43,7 @@ export function TransferPinSheet({
   onRetry?: () => void;
   onClose: () => void;
 }) {
+  const t = useTranslations(COMMON_TEXT).pinSheet;
   const pin = usePinInput(length);
   const submitted = useRef<string | null>(null);
   const rejected = useRef(false);
@@ -85,7 +88,7 @@ export function TransferPinSheet({
 
   useKeypadKeys({ push, backspace, set, enabled: !pending });
 
-  const title = error && !pending ? "Incorrect PIN" : "Enter your PIN";
+  const title = error && !pending ? t.incorrectPin : t.enterPin;
 
   return (
     <>
@@ -120,7 +123,9 @@ export function TransferPinSheet({
           className="mt-5"
         />
       </SheetPortal>
-      {pending ? <LoadingModal label={pendingLabel} caption /> : null}
+      {pending ? (
+        <LoadingModal label={pendingLabel ?? t.processing} caption />
+      ) : null}
     </>
   );
 }

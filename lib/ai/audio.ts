@@ -19,6 +19,7 @@ SPECIAL DOMAIN RULES:
    - Accurately capture networks: Stellar, Solana, Base, Ethereum.
    - Accurately capture actions: send, transfer, swap, deposit, withdraw, buy airtime, buy data.
 3. Formatting:
+   - Transcribe in the language spoken (English, French, Nigerian Pidgin or a mix of them). NEVER translate.
    - Output ONLY the clean verbatim transcription.
    - Do NOT add markdown ticks, quotation marks, conversational greetings, explanations, or assistant replies.
    - If the audio contains only background noise or is completely inaudible, return an empty string.`;

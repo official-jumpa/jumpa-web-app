@@ -6,17 +6,21 @@ import {
   ChatCard,
   StatText,
 } from "@/components/chat/chat-card";
+import { useTranslations } from "@/components/i18n/locale-provider";
 import { ArrowUpIcon } from "@/components/ui/icons/arrow-up";
 import type { BridgeCard as Bridge } from "@/lib/chat";
+import { CARDS_TEXT } from "@/lib/i18n/cards";
 
 /**
  * Cross-chain quote. Same shape as a swap quote, except each side names its
  * chain and the direction is fixed — a bridge only runs one way.
  */
 export function BridgeCard({ card }: { card: Bridge }) {
+  const t = useTranslations(CARDS_TEXT);
+
   return (
     <ChatCard>
-      <CardTitle title={card?.title || "Bridge"}>
+      <CardTitle title={card?.title || t.bridge.title}>
         {card?.status ? <StatText stat={card.status} /> : null}
       </CardTitle>
 
@@ -25,10 +29,10 @@ export function BridgeCard({ card }: { card: Bridge }) {
       {/* The direction disc sits on the seam between the two rows. */}
       <div className="relative flex w-full flex-col gap-2">
         <CardAmount
-          row={card?.pay || { caption: "YOU PAY", value: "" }}
+          row={card?.pay || { caption: t.common.youPay, value: "" }}
         />
         <CardAmount
-          row={card?.receive || { caption: "YOU RECEIVE", value: "" }}
+          row={card?.receive || { caption: t.common.youReceive, value: "" }}
         />
 
         <span

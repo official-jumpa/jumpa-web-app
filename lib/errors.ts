@@ -1,3 +1,6 @@
+import { ERRORS_TEXT, type ErrorsText } from "@/lib/i18n/errors";
+import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
+
 /**
  * Failures reach the UI as raw provider strings — the vault client throws
  * `[DeFindex POST /vault/deposit] Failed (403): Forbidden`, Horizon answers
@@ -24,32 +27,26 @@ export type ErrorSubject =
   | "deposit"
   | "withdrawal";
 
-const OFFLINE: FriendlyError = {
-  title: "You're offline",
-  message:
-    "We couldn't reach Jumpa. Check your connection and try again. Nothing left your wallet.",
+// Copy lives in lib/i18n/errors; these fix only whether a retry can help.
+const OFFLINE = (t: ErrorsText): FriendlyError => ({
+  ...t.offline,
   retry: true,
-};
+});
 
-const UNAVAILABLE: FriendlyError = {
-  title: "Jumpa is busy",
-  message:
-    "Our provider didn't respond just now. Nothing left your wallet. Please try again in a few minutes.",
+const UNAVAILABLE = (t: ErrorsText): FriendlyError => ({
+  ...t.unavailable,
   retry: true,
-};
+});
 
-const SESSION: FriendlyError = {
-  title: "Session expired",
-  message: "Sign in again to carry on. Nothing left your wallet.",
+const SESSION = (t: ErrorsText): FriendlyError => ({
+  ...t.session,
   retry: false,
-};
+});
 
-const UNKNOWN: FriendlyError = {
-  title: "That didn't go through",
-  message:
-    "Something went wrong on our side and the transaction was not completed. Nothing left your wallet.",
+const UNKNOWN = (t: ErrorsText): FriendlyError => ({
+  ...t.unknown,
   retry: true,
-};
+});
 
 /** A fetch that never reached us — the browser's own wording, per engine. */
 const OFFLINE_PHRASES = ["failed to fetch", "networkerror", "load failed"];
@@ -132,30 +129,31 @@ export function errorMessage(err: unknown): string | undefined {
 export function friendlyError(
   raw?: string | null,
   subject: ErrorSubject = "transaction",
+  /** Language of the returned copy; matching always reads the raw English text. */
+  locale: Locale = DEFAULT_LOCALE,
 ): FriendlyError {
+  const t = ERRORS_TEXT[locale];
   const text = (raw ?? "").trim();
   if (text) console.error("[jumpa]", text);
-  if (!text) return UNKNOWN;
+  if (!text) return UNKNOWN(t);
 
   const lower = text.toLowerCase();
 
-  if (any(lower, OFFLINE_PHRASES)) return OFFLINE;
+  if (any(lower, OFFLINE_PHRASES)) return OFFLINE(t);
 
   // The card already ran once; the server refused to send it again.
   if (has(lower, "already submitted")) {
     return {
-      title: "Already submitted",
-      message:
-        "This was already submitted, so it wasn't sent again. Check Transactions for its status.",
+      title: t.alreadySubmitted.title,
+      message: t.alreadySubmitted.message,
       retry: false,
     };
   }
 
   if (has(lower, "vault address not configured")) {
     return {
-      title: "Savings isn't ready yet",
-      message:
-        "This savings product isn't switched on for your account. Nothing left your wallet.",
+      title: t.savingsNotReady.title,
+      message: t.savingsNotReady.message,
       retry: false,
     };
   }
@@ -164,32 +162,28 @@ export function friendlyError(
   // PIN, and the server sentence carries the time left, so it is shown as-is.
   if (has(lower, "pin attempts") || has(lower, "wallet is locked")) {
     return {
-      title: "Too many PIN attempts",
-      message: readsAsCopy(text)
-        ? text
-        : "This wallet locks for a few minutes after five incorrect PINs. Nothing left your wallet.",
+      title: t.pinLocked.title,
+      message: readsAsCopy(text) ? text : t.pinLocked.message,
       retry: false,
     };
   }
 
   if (has(lower, "unauthorized") || has(lower, "session expired")) {
-    return SESSION;
+    return SESSION(t);
   }
 
   if (has(lower, "wallet not found") || has(lower, "no wallet found")) {
     return {
-      title: "We couldn't find your wallet",
-      message:
-        "This wallet isn't available right now. Sign in again to carry on. Nothing left your wallet.",
+      title: t.walletNotFound.title,
+      message: t.walletNotFound.message,
       retry: false,
     };
   }
 
   if (has(lower, "decrypt wallet") || has(lower, "decrypt")) {
     return {
-      title: "We couldn't unlock your wallet",
-      message:
-        "Your PIN didn't unlock the wallet. Check it and try again. Nothing left your wallet.",
+      title: t.walletLocked.title,
+      message: t.walletLocked.message,
       retry: true,
     };
   }
@@ -199,64 +193,57 @@ export function friendlyError(
   // nothing the user can act on.
   if (any(lower, UNDERFUNDED)) {
     return {
-      title: "Insufficient balance",
-      message: readsAsCopy(text)
-        ? text
-        : `Your wallet doesn't hold enough for this ${subject}. Add funds or lower the amount, then try again.`,
+      title: t.insufficient.title,
+      message: readsAsCopy(text) ? text : t.insufficient.message(subject),
       retry: false,
     };
   }
 
   if (any(lower, INACTIVE)) {
     return {
-      title: "That account isn't active yet",
-      message: readsAsCopy(text)
-        ? text
-        : "A Stellar account needs a small starting balance before it can send or receive. Fund it, then try again.",
+      title: t.inactive.title,
+      message: readsAsCopy(text) ? text : t.inactive.message,
       retry: false,
     };
   }
 
   if (any(lower, NO_TRUST)) {
     return {
-      title: "That asset isn't accepted yet",
-      message: readsAsCopy(text)
-        ? text
-        : "The account has no trustline for this asset, so it cannot hold it. Nothing left your wallet.",
+      title: t.noTrust.title,
+      message: readsAsCopy(text) ? text : t.noTrust.message,
       retry: false,
     };
   }
 
   if (any(lower, STALE_QUOTE)) {
     return {
-      title: "The price moved",
-      message: `Your quote is no longer valid, so the ${subject} was not completed. Nothing left your wallet. Get a fresh quote and try again.`,
+      title: t.staleQuote.title,
+      message: t.staleQuote.message(subject),
       retry: true,
     };
   }
 
   if (has(lower, "not found")) {
     return {
-      title: "We couldn't find that",
-      message:
-        "It is no longer available. Go back and pick it again. Nothing left your wallet.",
+      title: t.notFound.title,
+      message: t.notFound.message,
       retry: false,
     };
   }
 
   // Anything a provider client threw, whatever the status on it.
   if (has(text, "DeFindex") || has(lower, "broadcast failed")) {
-    return UNAVAILABLE;
+    return UNAVAILABLE(t);
   }
 
   const status = Number(/\((\d{3})\)/.exec(text)?.[1]);
-  if (status >= 500) return UNAVAILABLE;
-  if (status === 401 || status === 403) return SESSION;
+  if (status >= 500) return UNAVAILABLE(t);
+  if (status === 401 || status === 403) return SESSION(t);
 
   // Last resort: a sentence the server already wrote beats our generic copy.
   if (readsAsCopy(text)) {
-    return { title: "That didn't go through", message: text, retry: false };
+    return { title: t.unknown.title, message: text, retry: false };
   }
 
-  return UNKNOWN;
+  return UNKNOWN(t);
 }

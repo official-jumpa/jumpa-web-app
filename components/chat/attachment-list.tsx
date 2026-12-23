@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslations } from "@/components/i18n/locale-provider";
 import { FileIcon } from "@/components/ui/icons/file";
 import {
   type ChatAttachment,
@@ -8,6 +9,7 @@ import {
   isAudioAttachment,
   isImageAttachment,
 } from "@/lib/chat-attachments";
+import { CHAT_TEXT } from "@/lib/i18n/chat";
 import { VoicePlayer } from "@/components/chat/voice-player";
 
 /** What came with a message: images as thumbnails with inline zoom, audio as playable voice notes, anything else as a file row. */
@@ -20,6 +22,7 @@ export function AttachmentList({
   align: "user" | "agent";
   transcript?: string;
 }) {
+  const t = useTranslations(CHAT_TEXT).attachments;
   const [zoomedImage, setZoomedImage] = useState<ChatAttachment | null>(null);
   const [scale, setScale] = useState(1);
 
@@ -60,7 +63,7 @@ export function AttachmentList({
                   setScale(1);
                 }}
                 className="tap group relative block size-30 overflow-hidden rounded-surface bg-jumpa-neutral-95 active:scale-[0.98] cursor-zoom-in text-left focus:outline-hidden"
-                aria-label={`Zoom ${item.name}`}
+                aria-label={t.zoom(item.name)}
               >
                 {/* biome-ignore lint/performance/noImgElement: the file is served from a session-scoped route or CDN */}
                 <img
@@ -129,7 +132,7 @@ export function AttachmentList({
               setScale(1);
             }}
             className="absolute top-4 right-4 z-50 flex size-10 items-center justify-center rounded-full bg-white/20 text-white backdrop-blur-md transition hover:bg-white/30 active:scale-95 cursor-pointer"
-            aria-label="Close zoomed view"
+            aria-label={t.closeZoom}
           >
             <svg
               className="size-5"
@@ -168,9 +171,7 @@ export function AttachmentList({
 
           {/* Subtitle / Hint badge */}
           <div className="absolute bottom-6 left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-4 py-1.5 text-xs font-medium text-white/90 backdrop-blur-md select-none pointer-events-none">
-            {scale === 1
-              ? "Tap image to zoom in • Tap outside to close"
-              : "Tap image to reset • Tap outside to close"}
+            {scale === 1 ? t.zoomInHint : t.resetHint}
           </div>
         </div>
       )}

@@ -8,7 +8,7 @@ import { executeTool } from "@/lib/ai/tool-executor";
 import { requireActiveUser } from "@/lib/functions/permissionFunctions";
 import { detectTargetChains } from "@/lib/blockchain";
 import { describeAttachments, isAudioAttachment } from "@/lib/chat-attachments";
-import { isAwaitingConfirmation } from "@/lib/chat";
+import { DEFAULT_CHAT_TITLE, isAwaitingConfirmation } from "@/lib/chat";
 import { analyzeImageWithGemini } from "@/lib/ai/vision";
 import { getChatAttachments } from "@/lib/functions/chatAttachmentFunctions";
 import { generateId } from "@/lib/schema-ids";
@@ -18,6 +18,8 @@ import {
 import { getActiveAellaNgnAccount } from "@/lib/functions/aellaFunctions";
 import { findWalletForUser } from "@/lib/functions/walletFunctions";
 import { getOrCreateChatLog } from "@/lib/functions/chatFunctions";
+import { AGENT_REPLIES_TEXT } from "@/lib/i18n/agent-replies";
+import { saysAny } from "@/lib/i18n/intents";
 import { sendMessageSchema } from "@/lib/validations/chat.validation";
 import { formatZodError } from "@/lib/validations/validation-helper";
 import { type IChatMessage } from "@/models/ChatLog";
@@ -46,8 +48,10 @@ export async function POST(req: NextRequest) {
       message,
       attachmentIds,
       attachments: rawAttachments,
+      locale,
     } = validation.data;
     const userId = auth.userId;
+    const replyText = AGENT_REPLIES_TEXT[locale].reply;
 
     // Use direct attachments when provided; otherwise resolve by attachmentIds
     const attachments = rawAttachments?.length
@@ -158,6 +162,7 @@ export async function POST(req: NextRequest) {
       nairaAccount,
       balances: liveBalances,
       testnetBalances,
+      locale,
     };
 
     const messages: ChatHistoryMessage[] = [
@@ -179,18 +184,13 @@ export async function POST(req: NextRequest) {
     const hasNumericalAmount =
       /(?:\$|₦|£|€)?\b\d+(\.\d+)?\s*(k|m|thousand|million)?\b/i.test(sanitizedMsg) ||
       /\b\d+(\.\d+)?\s*(usdc|usdt|xlm|sol|eth|naira|ngn)\b/i.test(sanitizedMsg);
-    const isLookupAction =
-      /\b(balance|balances|portfolio|holdings|net worth|history|naira\s*(account|acct))\b/i.test(
-        message,
-      );
+    // Every language's words count: people often type in one other than the chat's.
+    const isLookupAction = saysAny("lookup", message);
     const isSep24Prompt =
       /\b(sep[\s-]?24|anclap|testanchor|moneygram|stellar\s+anchor)\b/i.test(
         message,
       );
-    const isTransactionalAction =
-      /\b(send|transfer|pay|swap|convert|trade|exchange|buy|deposit|withdraw|onramp|offramp|cash\s*out)\b/i.test(
-        message,
-      );
+    const isTransactionalAction = saysAny("transactional", message);
 
     const lastAssistantCard = [...(chatLog.messages || [])]
       .reverse()
@@ -206,24 +206,17 @@ export async function POST(req: NextRequest) {
       isSep24Prompt ||
       (isTransactionalAction &&
         (hasNumericalAmount ||
-          /\b(opay|palmpay|kuda|gtbank|access|zenith|bank|\d{10})\b/i.test(
+          /\b(opay|palmpay|kuda|gtbank|access|zenith|\d{10})\b/i.test(
             sanitizedMsg,
-          )));
+          ) ||
+          saysAny("bank", sanitizedMsg)));
 
     // Fast-path for pure confirmations without modifications
     const trimmedMsg = message.trim();
-    const hasModifyingIntent =
-      /\b(add|change|modify|fee|fees|top|account|bank|instead|different|regenerate|redo|update)\b/i.test(
-        trimmedMsg,
-      );
+    const hasModifyingIntent = saysAny("modifying", trimmedMsg);
     const isPureAffirmativeReply =
-      /^(yes|yeah|yep|confirm|approved|proceed|send it|ok|okay)[.!]?$/i.test(
-        trimmedMsg,
-      ) ||
-      (/^(yes|yeah|yep|confirm|approved|proceed|send it|ok|okay)\b/i.test(
-        trimmedMsg,
-      ) &&
-        !hasModifyingIntent);
+      saysAny("affirmative", trimmedMsg) ||
+      (saysAny("affirmativeLead", trimmedMsg) && !hasModifyingIntent);
 
     // Only a card with a Confirm button turns "yes" into a PIN reminder; a receipt never does.
     const lastPendingTxMsg = [...(chatLog.messages || [])]
@@ -231,8 +224,7 @@ export async function POST(req: NextRequest) {
       .find(isAwaitingConfirmation);
 
     if (isPureAffirmativeReply && lastPendingTxMsg) {
-      const reminderContent =
-        "Please review the card above and confirm to enter your PIN to complete this transaction.";
+      const reminderContent = replyText.reviewCard;
       const assistantMessage: IChatMessage = {
         id: generateId("msg"),
         role: "assistant",
@@ -301,6 +293,7 @@ export async function POST(req: NextRequest) {
         const toolResult = await executeTool(tc.toolName, tc.toolArgs, {
           stellarAddress,
           userId,
+          locale,
         });
 
         lastToolSummaries.push(toolResult.summaryForAI);
@@ -366,7 +359,7 @@ export async function POST(req: NextRequest) {
           assetCode: inferredAsset,
           amount: inferredAmount,
         },
-        { stellarAddress, userId },
+        { stellarAddress, userId, locale },
       );
       if (fallbackResult.cardHint?.type === "sep24") {
         primaryCardHint = fallbackResult.cardHint;
@@ -375,7 +368,7 @@ export async function POST(req: NextRequest) {
 
     if (!finalAssistantContent && !cardOnlyResponse) {
       finalAssistantContent =
-        lastToolSummaries.join("\n\n") || "I've processed your request.";
+        lastToolSummaries.join("\n\n") || replyText.processed;
     }
 
     let assistantMessage: IChatMessage;
@@ -489,7 +482,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (!assistantMessage.content && !cardOnlyResponse) {
-      assistantMessage.content = "I've processed your request.";
+      assistantMessage.content = replyText.processed;
     }
 
     // Supersede any older pending transaction card when a new transaction card replaces it
@@ -504,8 +497,8 @@ export async function POST(req: NextRequest) {
     chatLog.messages.push(userMessage);
     chatLog.messages.push(assistantMessage);
 
-    if (!chatLog.title || chatLog.title === "New Chat") {
-      const subject = message.trim() || attachments[0]?.name || "New Chat";
+    if (!chatLog.title || chatLog.title === DEFAULT_CHAT_TITLE) {
+      const subject = message.trim() || attachments[0]?.name || DEFAULT_CHAT_TITLE;
       chatLog.title = subject.slice(0, 35) + (subject.length > 35 ? "…" : "");
     }
 

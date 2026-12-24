@@ -1,3 +1,4 @@
+import { revealStep } from "@/components/landing/reveal";
 import { Eyebrow } from "@/components/referral-leaderboard/eyebrow";
 import { ArrowLeftRightIcon } from "@/components/ui/icons/arrow-left-right";
 import { CircleDollarIcon } from "@/components/ui/icons/circle-dollar";
@@ -5,6 +6,7 @@ import { GiftIcon } from "@/components/ui/icons/gift";
 import { ShieldCheckOutlineIcon } from "@/components/ui/icons/shield-check-outline";
 import { TrophyIcon } from "@/components/ui/icons/trophy";
 import { UserPlusIcon } from "@/components/ui/icons/user-plus";
+import { cn } from "@/lib/cn";
 import { REFERRAL_CHALLENGE } from "@/lib/landing";
 import { REQUIRE_FIRST_TRADE } from "@/lib/referrals/rules";
 
@@ -16,8 +18,8 @@ const STEP_ICONS = [
 ] as const;
 const STRIP_ICONS = [CircleDollarIcon, TrophyIcon] as const;
 
-/** The three numbered step cards. Also used by the landing page's referral section. */
-export function StepCards() {
+/** The three numbered step cards. Also used by the landing page's referral section, which asks for `reveal` so they enter one by one. */
+export function StepCards({ reveal = false }: { reveal?: boolean }) {
   return (
     <ol className="flex w-354 flex-col gap-19 md:w-auto md:flex-row md:gap-30">
       {REFERRAL_CHALLENGE.steps.items.map((step, index) => {
@@ -25,9 +27,19 @@ export function StepCards() {
         return (
           <li
             key={step.title}
-            className="relative flex h-118 items-start gap-17 rounded-u-28 bg-jumpa-primary-50 px-19 pt-25 text-left md:h-270 md:w-380 md:flex-col md:gap-0 md:rounded-u-32 md:bg-jumpa-surface md:px-32 md:pt-32"
+            style={revealStep(index * 2)}
+            className={cn(
+              "relative flex h-118 items-start gap-17 rounded-u-28 bg-jumpa-primary-50 px-19 pt-25 text-left md:h-270 md:w-380 md:flex-col md:gap-0 md:rounded-u-32 md:bg-jumpa-surface md:px-32 md:pt-32",
+              reveal && "reveal",
+            )}
           >
-            <span className="flex size-52 shrink-0 items-center justify-center rounded-u-18 bg-linear-to-r from-jumpa-primary-450 to-jumpa-primary-600 text-jumpa-alt-400 md:size-60 md:rounded-u-20">
+            <span
+              style={revealStep(index * 2 + 3)}
+              className={cn(
+                "flex size-52 shrink-0 items-center justify-center rounded-u-18 bg-linear-to-r from-jumpa-primary-450 to-jumpa-primary-600 text-jumpa-alt-400 md:size-60 md:rounded-u-20",
+                reveal && "reveal-pop",
+              )}
+            >
               <Icon className="size-26 md:size-28" />
             </span>
             <span

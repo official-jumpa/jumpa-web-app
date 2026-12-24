@@ -1,5 +1,6 @@
 import Image from "next/image";
 import type { CSSProperties } from "react";
+import { HeadlineWords } from "@/components/landing/headline-words";
 import { LandingButton } from "@/components/landing/landing-button";
 import { revealStep } from "@/components/landing/reveal";
 import { SLIDE_IMAGE } from "@/components/landing/slide-image";
@@ -9,6 +10,9 @@ const IMG = "/images/landing";
 
 /** Enough sets to cover a 3840 screen with one to spare, so the loop never shows its end. */
 const MARQUEE = { "--copies": 5, "--marquee-s": "30s" } as CSSProperties;
+
+/** Where the heading's accent picks up the count. */
+const LEAD_WORDS = CLOSING.heading.lead.trim().split(/\s+/).length;
 
 const PILL =
   "glass-landing-pill flex h-28 items-center rounded-u-15 bg-jumpa-white/10 p-10 font-medium text-u-8.25/12 -tracking-u-0.25";
@@ -63,10 +67,10 @@ export function CtaSection() {
         className="absolute inset-0 hidden bg-[image:var(--gradient-jumpa-cta-band-fade)] mix-blend-multiply md:block"
       />
       <div className="relative mx-auto h-701 w-402 text-center md:h-750 md:w-1440 md:text-left">
-        <h2 className="reveal absolute inset-x-20 top-56 font-extrabold text-jumpa-ink text-u-40/40.75 -tracking-u-2 md:top-199.5 md:right-auto md:left-89 md:w-728.75 md:-translate-y-1/2 md:text-u-94.5/96.5 md:-tracking-u-5">
-          {CLOSING.heading.lead}
+        <h2 className="reveal-words absolute inset-x-20 top-56 font-extrabold text-jumpa-ink text-u-40/40.75 -tracking-u-2 md:top-199.5 md:right-auto md:left-89 md:w-728.75 md:-translate-y-1/2 md:text-u-94.5/96.5 md:-tracking-u-5">
+          <HeadlineWords text={CLOSING.heading.lead} />{" "}
           <span className="text-jumpa-primary-600">
-            {CLOSING.heading.accent}
+            <HeadlineWords text={CLOSING.heading.accent} start={LEAD_WORDS} />
           </span>
         </h2>
         <p
@@ -83,58 +87,69 @@ export function CtaSection() {
           {CTA.start.label}
         </LandingButton>
 
-        <div className="reveal-zoom absolute top-320.5 left-22.75 h-239.5 w-359.25 overflow-clip md:hidden">
+        <div className="scene absolute top-320.5 left-22.75 h-239.5 w-359.25 overflow-clip md:hidden">
           <Image
             src={`${IMG}/cta-phone-mobile.webp`}
             width={718}
             height={479}
             sizes="(min-width: 768px) 1px, 90vw"
             alt=""
-            className="absolute top-3.5 -left-0.75 h-239.5 w-359"
+            className="reveal absolute top-3.5 -left-0.75 h-239.5 w-359"
           />
-          <div className="absolute top-72.5 left-200.25 h-30.5 w-135 rounded-u-15 bg-jumpa-primary-50">
+          <div
+            style={revealStep(4)}
+            className="reveal-pop absolute top-72.5 left-200.25 h-30.5 w-135 origin-bottom-right rounded-u-15 bg-jumpa-primary-50"
+          >
             <Bubble className="absolute top-15.5 left-11.5 -translate-y-1/2 whitespace-nowrap font-medium text-jumpa-ink-muted text-u-8.25/12 -tracking-u-0.25" />
           </div>
         </div>
         <p
-          className={`${PILL} reveal absolute top-328 left-20 text-jumpa-ink-muted md:hidden`}
+          style={revealStep(3)}
+          className={`${PILL} reveal-pop absolute top-328 left-20 origin-bottom-left text-jumpa-ink-muted md:hidden`}
         >
           {CLOSING.pills[0]}
         </p>
 
-        <div className="reveal-zoom absolute top-149 left-563 hidden h-599.25 w-899 md:block">
+        {/* The phone comes up first, then the chat lands on it a message at a time. */}
+        <div className="scene absolute top-149 left-563 hidden h-599.25 w-899 md:block">
           <Image
             src={`${IMG}/cta-phone.webp`}
             width={1798}
             height={1199}
             sizes="(min-width: 1440px) 899px, 62vw"
             alt=""
-            className="size-full"
+            className="reveal size-full"
           />
-        </div>
-        <Image
-          src={`${IMG}/cta-message-cedis.webp`}
-          width={483}
-          height={109}
-          sizes="(min-width: 1440px) 242px, 17vw"
-          alt=""
-          style={revealStep(3)}
-          className="reveal absolute top-477 left-629 hidden h-54.5 w-241.5 md:block"
-        />
-        <Image
-          src={`${IMG}/cta-message-dollars.webp`}
-          width={303}
-          height={109}
-          sizes="(min-width: 1440px) 152px, 11vw"
-          alt=""
-          style={revealStep(4)}
-          className="reveal absolute top-396 left-1122 hidden h-54.5 w-151.5 md:block"
-        />
-        <div
-          style={revealStep(2)}
-          className="reveal absolute top-194 left-1046 hidden h-67 w-296 rounded-u-25 bg-jumpa-primary-50 md:block"
-        >
-          <Bubble className="absolute top-33.5 left-25 -translate-y-1/2 whitespace-nowrap font-medium text-jumpa-ink-muted text-u-18/26.25 -tracking-u-0.5" />
+          <div className="float-a absolute top-45 left-483">
+            <div
+              style={revealStep(5)}
+              className="reveal-pop relative h-67 w-296 origin-bottom-right rounded-u-25 bg-jumpa-primary-50"
+            >
+              <Bubble className="absolute top-33.5 left-25 -translate-y-1/2 whitespace-nowrap font-medium text-jumpa-ink-muted text-u-18/26.25 -tracking-u-0.5" />
+            </div>
+          </div>
+          <div className="float-b absolute top-328 left-66 h-54.5 w-241.5">
+            <Image
+              src={`${IMG}/cta-message-cedis.webp`}
+              width={483}
+              height={109}
+              sizes="(min-width: 1440px) 242px, 17vw"
+              alt=""
+              style={revealStep(10)}
+              className="reveal-pop size-full origin-bottom-left"
+            />
+          </div>
+          <div className="float-c absolute top-247 left-559 h-54.5 w-151.5">
+            <Image
+              src={`${IMG}/cta-message-dollars.webp`}
+              width={303}
+              height={109}
+              sizes="(min-width: 1440px) 152px, 11vw"
+              alt=""
+              style={revealStep(15)}
+              className="reveal-pop size-full origin-bottom-right"
+            />
+          </div>
         </div>
 
         <Image
@@ -154,7 +169,8 @@ export function CtaSection() {
           className="absolute top-564 left-638 hidden h-219 w-823 blur-u-30 md:block"
         />
         <p
-          className={`${PILL} reveal absolute top-505 left-44 text-jumpa-white md:hidden`}
+          style={revealStep(1)}
+          className={`${PILL} reveal-pop absolute top-505 left-44 origin-bottom-left text-jumpa-white md:hidden`}
         >
           {CLOSING.pills[1]}
         </p>

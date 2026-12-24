@@ -1,0 +1,445 @@
+/*
+ * Landing choreography. Loaded with `RevealObserver`, so only the marketing
+ * pages pay for it. The shared parts (easings, `.reveal*`, reduced motion,
+ * print) live in `globals.css`; this file adds what only the landing plays:
+ *
+ *   Entrances   `.reveal-*`, played once by `RevealObserver`.
+ *   Idle loops  run only inside a `.scene` that is on screen (`data-live`).
+ *
+ * Entrances move `transform` or `clip-path`; loops move `translate`, `rotate`
+ * and `scale`, so the two never fight. None of them can reflow the page.
+ */
+
+/* ---- Entrances --------------------------------------------------------- */
+
+.reveal-pop[data-reveal-in] {
+  animation: pop 640ms var(--ease-jumpa-pop) both;
+}
+.reveal-drop[data-reveal-in] {
+  animation: drop 900ms var(--ease-jumpa-pop) both;
+}
+.reveal-deal[data-reveal-in] {
+  animation: deal 1000ms var(--ease-jumpa) both;
+}
+.reveal-sweep[data-reveal-in] {
+  animation: sweep 1700ms var(--ease-jumpa) both;
+}
+.reveal-unlock[data-reveal-in] {
+  animation: unlock 620ms var(--ease-jumpa-pop) both;
+}
+.reveal-hop[data-reveal-in] {
+  animation: hop 1300ms both;
+}
+/* Uncovers from one edge. `--from` is the `inset()` that hides it. */
+.reveal-wipe[data-reveal-in] {
+  animation: wipe 560ms var(--ease-jumpa) both;
+}
+/* The section pill, opening out of its own flash disc. */
+.reveal-open[data-reveal-in] {
+  animation: open 760ms var(--ease-jumpa) both;
+}
+.reveal-open[data-reveal-in] .bolt {
+  animation: bolt 620ms 160ms var(--ease-jumpa-pop) both;
+}
+
+/* Every entrance deals itself out by `--i`, as in `globals.css`. */
+.reveal-pop[data-reveal-in],
+.reveal-drop[data-reveal-in],
+.reveal-deal[data-reveal-in],
+.reveal-sweep[data-reveal-in],
+.reveal-unlock[data-reveal-in],
+.reveal-hop[data-reveal-in],
+.reveal-wipe[data-reveal-in],
+.reveal-open[data-reveal-in] {
+  animation-delay: calc(var(--i, 0) * var(--step, 80ms));
+}
+
+/* Headings arrive a word at a time; `--i` is the word's place. */
+.reveal-words[data-reveal-in] .word {
+  animation: word-up 760ms var(--ease-jumpa) both;
+  animation-delay: calc(60ms + var(--i, 0) * 45ms);
+}
+
+.wipe-right {
+  --from: 0 100% 0 0;
+}
+.wipe-left {
+  --from: 0 0 0 100%;
+}
+.wipe-up {
+  --from: 100% 0 0 0;
+}
+.wipe-down {
+  --from: 0 0 100% 0;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-70 * var(--spacing))) rotate(-7deg);
+  }
+}
+/* The Jumpa card, dealt onto the table. */
+@keyframes deal {
+  from {
+    opacity: 0;
+    transform: translate(calc(150 * var(--spacing)), calc(-60 * var(--spacing)))
+      rotate(16deg);
+  }
+}
+/* The magnifier, reading down the details before it settles. */
+@keyframes sweep {
+  from {
+    opacity: 0;
+    transform: translate(calc(-120 * var(--spacing)), calc(-8 * var(--spacing)))
+      scale(0.8);
+  }
+  30% {
+    opacity: 1;
+    transform: translate(
+      calc(-104 * var(--spacing)),
+      calc(58 * var(--spacing))
+    );
+  }
+}
+@keyframes unlock {
+  from {
+    transform: translate(calc(2 * var(--spacing)), calc(6 * var(--spacing)))
+      rotate(9deg);
+  }
+}
+@keyframes wipe {
+  from {
+    clip-path: inset(var(--from));
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes open {
+  from {
+    clip-path: inset(0 calc(100% - 24 * var(--spacing)) 0 0 round 99em);
+    transform: translateX(calc(-10 * var(--spacing)));
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 99em);
+  }
+}
+@keyframes bolt {
+  from {
+    transform: scale(0) rotate(-40deg);
+  }
+}
+@keyframes word-up {
+  from {
+    opacity: 0;
+    transform: translateY(0.55em) rotate(2deg);
+  }
+}
+/* The logo's ball: three low bounces along the swoosh, clear of the legal line. */
+@keyframes hop {
+  0% {
+    opacity: 0;
+    transform: translate(70%, -34%);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+  }
+  14% {
+    opacity: 1;
+  }
+  28% {
+    transform: translate(50%, 0);
+    animation-timing-function: cubic-bezier(0.1, 0.5, 0.5, 1);
+  }
+  46% {
+    transform: translate(31%, -28%);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5);
+  }
+  64% {
+    transform: translate(14%, 0);
+    animation-timing-function: cubic-bezier(0.1, 0.5, 0.5, 1);
+  }
+  80% {
+    transform: translate(5%, -12%);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+/* ---- Idle loops -------------------------------------------------------- */
+
+[data-live] .float-a {
+  animation: float-a 6.5s ease-in-out infinite;
+}
+[data-live] .float-b {
+  animation: float-b 7.5s ease-in-out infinite;
+}
+[data-live] .float-c {
+  animation: float-c 8.5s ease-in-out infinite;
+}
+
+@keyframes float-a {
+  50% {
+    translate: 0 calc(-5 * var(--spacing));
+    rotate: 1.5deg;
+  }
+}
+@keyframes float-b {
+  50% {
+    translate: calc(2 * var(--spacing)) calc(-6 * var(--spacing));
+    rotate: -2deg;
+  }
+}
+@keyframes float-c {
+  50% {
+    translate: calc(-2 * var(--spacing)) calc(-4 * var(--spacing));
+    rotate: 1deg;
+  }
+}
+
+/* Swap: the coins trade stands along the arrows, rest, then trade back.
+   One stand to the other is `--gap`, as a share of the coin's own width. */
+[data-live] .trade-naira {
+  animation: trade-over 10s infinite;
+}
+[data-live] .trade-btc {
+  animation: trade-under 10s infinite;
+}
+[data-live] .trade-shadow {
+  animation: trade-shadow 10s infinite;
+}
+
+@keyframes trade-over {
+  0%,
+  34%,
+  100% {
+    translate: 0 0;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.7, 0.7);
+  }
+  41% {
+    translate: calc(var(--gap) / 2) -34%;
+    rotate: 12deg;
+    animation-timing-function: cubic-bezier(0.3, 0.3, 0.4, 1);
+  }
+  48%,
+  84% {
+    translate: var(--gap) 0;
+    rotate: 0deg;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.7, 0.7);
+  }
+  91% {
+    translate: calc(var(--gap) / 2) 16%;
+    rotate: -8deg;
+    scale: 0.92;
+    animation-timing-function: cubic-bezier(0.3, 0.3, 0.4, 1);
+  }
+}
+@keyframes trade-under {
+  0%,
+  34%,
+  100% {
+    translate: 0 0;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.7, 0.7);
+  }
+  41% {
+    translate: calc(var(--gap) / -2) 16%;
+    rotate: -8deg;
+    scale: 0.92;
+    animation-timing-function: cubic-bezier(0.3, 0.3, 0.4, 1);
+  }
+  48%,
+  84% {
+    translate: calc(var(--gap) * -1) 0;
+    rotate: 0deg;
+    scale: 1;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.7, 0.7);
+  }
+  91% {
+    translate: calc(var(--gap) / -2) -34%;
+    rotate: 12deg;
+    animation-timing-function: cubic-bezier(0.3, 0.3, 0.4, 1);
+  }
+}
+@keyframes trade-shadow {
+  0%,
+  34%,
+  48%,
+  84%,
+  100% {
+    opacity: 1;
+  }
+  38%,
+  44%,
+  88%,
+  96% {
+    opacity: 0;
+  }
+}
+
+/* Save: the lid lifts, a coin drops in behind the glass, the lid closes. The
+   falling coin is an extra, so it is invisible whenever nothing is playing. */
+.save-coin {
+  opacity: 0;
+}
+[data-live] .save-coin {
+  animation: save-coin 7s infinite;
+}
+[data-live] .save-lid {
+  animation: save-lid 7s infinite;
+}
+
+@keyframes save-lid {
+  0%,
+  22%,
+  62%,
+  100% {
+    translate: 0 0;
+    rotate: 0deg;
+    animation-timing-function: var(--ease-jumpa);
+  }
+  32%,
+  52% {
+    translate: 70% -120%;
+    rotate: 24deg;
+    animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0);
+  }
+}
+@keyframes save-coin {
+  0%,
+  31% {
+    opacity: 0;
+    translate: 0 0;
+    rotate: -30deg;
+  }
+  35% {
+    opacity: 1;
+    translate: 0 0;
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+  }
+  46% {
+    opacity: 1;
+    translate: 0 var(--fall);
+    rotate: 50deg;
+    animation-timing-function: ease-out;
+  }
+  49% {
+    translate: 0 calc(var(--fall) - 9%);
+  }
+  52%,
+  58% {
+    opacity: 1;
+    translate: 0 var(--fall);
+    rotate: 62deg;
+  }
+  68%,
+  100% {
+    opacity: 0;
+    translate: 0 var(--fall);
+    rotate: 62deg;
+  }
+}
+
+/* Spend: light crossing the card, clipped to the card's own tilted outline. */
+[data-live] .card-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 4.2% 1.5%;
+  rotate: -3.2deg;
+  border-radius: 6.75% / 12%;
+  background:
+    linear-gradient(
+      105deg,
+      transparent 42%,
+      color-mix(in srgb, var(--color-jumpa-white) 38%, transparent) 50%,
+      transparent 58%
+    )
+    160% 0 / 250% 100% no-repeat;
+  animation: card-sheen 7s 1200ms infinite;
+}
+
+@keyframes card-sheen {
+  0% {
+    background-position: 160% 0;
+    animation-timing-function: ease-in-out;
+  }
+  22%,
+  100% {
+    background-position: -60% 0;
+  }
+}
+
+/* Stars land one by one each time their card takes the centre. */
+[data-active="true"] .star {
+  animation: pop 520ms var(--ease-jumpa-pop) both;
+  animation-delay: calc(260ms + var(--i, 0) * 70ms);
+}
+
+/* The nav's sign, swinging from its ring until it hangs still. */
+.sign-swing {
+  transform-origin: 50% 12%;
+  animation: sign-swing 3200ms 500ms ease-in-out both;
+}
+
+@keyframes sign-swing {
+  0% {
+    transform: rotate(0deg);
+  }
+  12% {
+    transform: rotate(5deg);
+  }
+  30% {
+    transform: rotate(-3.6deg);
+  }
+  48% {
+    transform: rotate(2.4deg);
+  }
+  66% {
+    transform: rotate(-1.4deg);
+  }
+  84% {
+    transform: rotate(0.6deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+/* The hero sinks back a little as the page scrolls over it. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .hero-exit {
+      animation: hero-exit linear both;
+      animation-timeline: view();
+      animation-range: exit 10% exit 100%;
+    }
+  }
+}
+
+@keyframes hero-exit {
+  to {
+    opacity: 0.15;
+    transform: translateY(calc(110 * var(--spacing))) scale(0.96);
+  }
+}
+
+/* How it works: the open step's rule, filling until the next step's turn. */
+.step-fill {
+  animation: step-fill linear both;
+}
+
+@keyframes step-fill {
+  from {
+    transform: scaleX(0);
+  }
+}

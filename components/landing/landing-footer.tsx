@@ -95,12 +95,24 @@ export function LandingFooter() {
 
         <div
           aria-hidden="true"
-          className="absolute top-414 left-204 hidden gap-49.75 md:flex"
+          className="scene absolute top-414 left-204 hidden gap-49.75 md:flex"
         >
-          <Art src={`${IMG}/footer-mark-lg.svg`} className="h-172.25 w-367" />
+          {/* The logo acts itself out: the swoosh draws, then the ball hops home. */}
+          <div className="relative h-172.25 w-367">
+            <Art
+              src={`${IMG}/footer-mark-lg-swoosh.svg`}
+              className="reveal-wipe wipe-left absolute inset-0 size-full"
+            />
+            <Art
+              src={`${IMG}/footer-mark-lg-ball.svg`}
+              style={revealStep(3)}
+              className="reveal-hop absolute inset-0 size-full"
+            />
+          </div>
           <Art
             src={`${IMG}/footer-wordmark-lg.svg`}
-            className="h-173 w-549.5"
+            style={revealStep(4)}
+            className="reveal h-173 w-549.5"
           />
         </div>
         <span

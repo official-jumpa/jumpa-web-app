@@ -1,12 +1,11 @@
-import Image from "next/image";
+import { FEATURE_ART } from "@/components/landing/card-art";
+import { HeadlineWords } from "@/components/landing/headline-words";
+import { LayeredArt } from "@/components/landing/layered-art";
 import { revealStep } from "@/components/landing/reveal";
 import { SectionBadge } from "@/components/landing/section-badge";
-import { SLIDE_IMAGE } from "@/components/landing/slide-image";
 import { SnapCarousel } from "@/components/landing/snap-carousel";
 import { cn } from "@/lib/cn";
 import { FEATURES, type Feature, type FeatureId } from "@/lib/landing";
-
-const IMG = "/images/landing";
 
 /** Each text block is centred on its y, as the design places it. */
 const BLOCK = "absolute flex -translate-y-1/2 flex-col justify-center";
@@ -58,40 +57,20 @@ const MOBILE_TITLE: Record<FeatureId, string> = {
   spend: "text-u-24/25.5 -tracking-u-0.75",
 };
 
-const DESKTOP_ART = {
-  send: { width: 1480, height: 916, sizes: "(min-width: 1440px) 740px, 52vw" },
-  receive: {
-    width: 932,
-    height: 916,
-    sizes: "(min-width: 1440px) 466px, 33vw",
-  },
-  swap: { width: 791, height: 944, sizes: "(min-width: 1440px) 396px, 28vw" },
-  save: { width: 791, height: 944, sizes: "(min-width: 1440px) 396px, 28vw" },
-  spend: { width: 791, height: 944, sizes: "(min-width: 1440px) 396px, 28vw" },
-} as const;
-
 const PILL =
   "flex items-center whitespace-nowrap rounded-full bg-jumpa-primary-600 px-14 font-semibold text-jumpa-alt-400";
 
 function DesktopCard({ feature, step }: { feature: Feature; step: number }) {
   const layout = DESKTOP[feature.id];
-  const art = DESKTOP_ART[feature.id];
   return (
     <article
       style={revealStep(step)}
       className={cn(
-        "reveal relative overflow-clip rounded-u-38.25 bg-jumpa-surface text-jumpa-ink",
+        "reveal scene relative overflow-clip rounded-u-38.25 bg-jumpa-surface text-jumpa-ink",
         layout.card,
       )}
     >
-      <Image
-        src={`${IMG}/feature-${feature.id}.webp`}
-        width={art.width}
-        height={art.height}
-        sizes={art.sizes}
-        alt=""
-        className="absolute inset-0 size-full object-cover"
-      />
+      <LayeredArt art={FEATURE_ART[feature.id].desktop} className="inset-0" />
       <p
         className={cn(PILL, "absolute h-34.25 text-u-13.75/21.5", layout.pill)}
       >
@@ -117,15 +96,11 @@ function DesktopCard({ feature, step }: { feature: Feature; step: number }) {
 
 function MobileCard({ feature }: { feature: Feature }) {
   return (
-    <article className="relative h-432 w-362 shrink-0 snap-start overflow-clip rounded-u-24 bg-jumpa-surface text-jumpa-ink">
-      <Image
-        src={`${IMG}/feature-${feature.id}-mobile.webp`}
-        width={724}
-        height={864}
-        sizes="(min-width: 768px) 1px, 90vw"
-        alt=""
-        {...SLIDE_IMAGE}
-        className="absolute inset-0 size-full object-cover"
+    <article className="scene relative h-432 w-362 shrink-0 snap-start overflow-clip rounded-u-24 bg-jumpa-surface text-jumpa-ink">
+      <LayeredArt
+        art={FEATURE_ART[feature.id].mobile}
+        mobile
+        className="inset-0"
       />
       <div className="absolute top-23 left-20 flex w-322 flex-col items-start gap-16">
         <p className={cn(PILL, "h-26 text-u-10/21.5")}>{feature.pill}</p>
@@ -151,14 +126,11 @@ export function FeaturesSection() {
       className="-mt-36 scroll-mt-65 md:mt-0 md:scroll-mt-95"
     >
       <div className="relative mx-auto h-755 w-402 md:h-1400 md:w-1440">
-        <SectionBadge className="reveal absolute top-56 left-20 md:top-99 md:left-108.5">
+        <SectionBadge className="absolute top-56 left-20 md:top-99 md:left-108.5">
           {FEATURES.badge}
         </SectionBadge>
-        <h2
-          style={revealStep(1)}
-          className="reveal absolute inset-x-20 top-100 font-semibold text-jumpa-ink text-u-32/37.25 -tracking-u-1.75 md:top-173 md:right-auto md:left-107 md:w-897 md:text-u-60/70 md:-tracking-u-3.25"
-        >
-          {FEATURES.heading}
+        <h2 className="reveal-words absolute inset-x-20 top-100 font-semibold text-jumpa-ink text-u-32/37.25 -tracking-u-1.75 md:top-173 md:right-auto md:left-107 md:w-897 md:text-u-60/70 md:-tracking-u-3.25">
+          <HeadlineWords text={FEATURES.heading} />
         </h2>
 
         <div className="absolute top-352 left-106 hidden h-964 w-1228 grid-cols-3 grid-rows-2 gap-x-21 gap-y-20 md:grid">

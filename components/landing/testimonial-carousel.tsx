@@ -1,12 +1,23 @@
 "use client";
 
-import { Children, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  Children,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { cn } from "@/lib/cn";
 
 const ADVANCE_MS = 5000;
 /** Centre-to-centre distance between neighbouring cards, in design px. */
 const PITCH = 289.5;
 const SIDE_SCALE = 0.884;
+
+function prefersReducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
 
 /** Signed distance from the active card, wrapped so neighbours sit either side. */
 function offsetOf(index: number, active: number, count: number) {
@@ -30,13 +41,25 @@ export function TestimonialCarousel({
   const [active, setActive] = useState(0);
   const [held, setHeld] = useState(false);
   const [inView, setInView] = useState(false);
+  /** False only while the deck waits below the fold to be dealt out. */
+  const [dealt, setDealt] = useState(true);
   const root = useRef<HTMLElement>(null);
+
+  // Before paint, so the row is never seen snapping shut.
+  useLayoutEffect(() => {
+    if (prefersReducedMotion()) return;
+    const top = root.current?.getBoundingClientRect().top ?? 0;
+    if (top >= window.innerHeight) setDealt(false);
+  }, []);
 
   useEffect(() => {
     const el = root.current;
     if (!el) return;
     const observer = new IntersectionObserver(
-      ([entry]) => setInView(entry.isIntersecting),
+      ([entry]) => {
+        setInView(entry.isIntersecting);
+        if (entry.isIntersecting) setDealt(true);
+      },
       {
         threshold: 0.4,
       },
@@ -49,7 +72,7 @@ export function TestimonialCarousel({
   // biome-ignore lint/correctness/useExhaustiveDependencies: `active` is the trigger.
   useEffect(() => {
     if (held || !inView || count < 2) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (prefersReducedMotion()) return;
     const timer = setTimeout(
       () => setActive((i) => (i + 1) % count),
       ADVANCE_MS,
@@ -72,19 +95,22 @@ export function TestimonialCarousel({
         {cards.map((card, i) => {
           const offset = offsetOf(i, active, count);
           const far = Math.abs(offset) > 1;
+          const front = offset === 0;
           return (
             <div
               // biome-ignore lint/suspicious/noArrayIndexKey: cards keep their order.
               key={i}
-              aria-hidden={offset !== 0}
+              aria-hidden={!front}
+              data-active={front && dealt}
               style={{
-                translate: `calc(${offset * PITCH} * var(--spacing)) 0`,
-                scale: offset === 0 ? 1 : SIDE_SCALE,
-                zIndex: offset === 0 ? 2 : far ? 0 : 1,
+                translate: `calc(${dealt ? offset * PITCH : 0} * var(--spacing)) 0`,
+                rotate: dealt ? "0deg" : `${offset * 5}deg`,
+                scale: front && dealt ? 1 : SIDE_SCALE,
+                zIndex: front ? 2 : far ? 0 : 1,
               }}
               className={cn(
-                "col-start-1 row-start-1 transition-[translate,scale,opacity] duration-700 ease-jumpa",
-                offset === 0 ? "opacity-100" : far ? "opacity-0" : "opacity-50",
+                "col-start-1 row-start-1 transition-[translate,rotate,scale,opacity] duration-900 ease-jumpa",
+                front ? "opacity-100" : far ? "opacity-0" : "opacity-50",
               )}
             >
               {card}

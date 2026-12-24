@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import { Art } from "@/components/landing/art";
+import { revealStep } from "@/components/landing/reveal";
 import { cn } from "@/lib/cn";
 import type { FaqItem } from "@/lib/landing";
 
@@ -17,14 +18,20 @@ export function FaqAccordion({
   const id = useId();
 
   return (
-    <ul className={cn("flex flex-col font-inter md:gap-20", className)}>
+    <ul
+      className={cn(
+        "flex flex-col font-inter [--step:45ms] md:gap-20",
+        className,
+      )}
+    >
       {items.map((item, i) => {
         const expanded = open === i;
         const panel = `${id}-${i}`;
         return (
           <li
             key={item.question}
-            className="border-jumpa-lavender-250 border-b first:border-t md:rounded-u-20 md:border-0 md:bg-jumpa-white md:px-25 md:py-20"
+            style={revealStep(i)}
+            className="reveal border-jumpa-lavender-250 border-b first:border-t md:rounded-u-20 md:border-0 md:bg-jumpa-white md:px-25 md:py-20"
           >
             <button
               type="button"

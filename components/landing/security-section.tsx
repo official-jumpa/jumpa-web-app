@@ -1,5 +1,8 @@
 import Image from "next/image";
 import { Art } from "@/components/landing/art";
+import { SECURITY_ART } from "@/components/landing/card-art";
+import { HeadlineWords } from "@/components/landing/headline-words";
+import { LayeredArt } from "@/components/landing/layered-art";
 import { PinPreview } from "@/components/landing/pin-preview";
 import { revealStep } from "@/components/landing/reveal";
 import { SectionBadge } from "@/components/landing/section-badge";
@@ -52,46 +55,28 @@ function CardArt({ id, mobile }: { id: SecurityId; mobile?: boolean }) {
             mobile ? "top-176.75 -left-75.5" : "top-279.75 -left-55.75",
           )}
         />
-        <Image
-          src={`${IMG}/security-access.webp`}
-          width={553}
-          height={466}
-          sizes={
-            mobile
-              ? "(min-width: 768px) 1px, 60vw"
-              : "(min-width: 1440px) 277px, 20vw"
-          }
-          alt=""
-          {...(mobile ? SLIDE_IMAGE : {})}
-          className={cn(
-            "absolute",
+        <LayeredArt
+          art={SECURITY_ART.access[mobile ? "mobile" : "desktop"]}
+          mobile={mobile}
+          className={
             mobile
               ? "top-31 left-55 h-194.75 w-231"
-              : "top-88 left-56 h-233 w-276.5",
-          )}
+              : "top-88 left-56 h-233 w-276.5"
+          }
         />
       </>
     );
   }
   if (id === "review") {
     return (
-      <Image
-        src={`${IMG}/security-review.webp`}
-        width={628}
-        height={502}
-        sizes={
-          mobile
-            ? "(min-width: 768px) 1px, 66vw"
-            : "(min-width: 1440px) 314px, 22vw"
-        }
-        alt=""
-        {...(mobile ? SLIDE_IMAGE : {})}
-        className={cn(
-          "absolute",
+      <LayeredArt
+        art={SECURITY_ART.review[mobile ? "mobile" : "desktop"]}
+        mobile={mobile}
+        className={
           mobile
             ? "top-47 left-53 h-204.75 w-256"
-            : "top-88.75 left-44 h-251 w-314",
-        )}
+            : "top-88.75 left-44 h-251 w-314"
+        }
       />
     );
   }
@@ -124,7 +109,7 @@ function CardArt({ id, mobile }: { id: SecurityId; mobile?: boolean }) {
 
 function MobileNdpc() {
   return (
-    <article className="relative h-424 w-362 shrink-0 snap-start overflow-clip rounded-u-30 bg-jumpa-surface text-jumpa-ink">
+    <article className="scene relative h-424 w-362 shrink-0 snap-start overflow-clip rounded-u-30 bg-jumpa-surface text-jumpa-ink">
       <div className="absolute top-103 -left-171 flex h-347.5 w-362 items-center justify-center">
         <Art
           src={`${IMG}/ndpc-wave-a.svg`}
@@ -144,7 +129,8 @@ function MobileNdpc() {
         sizes="(min-width: 768px) 1px, 34vw"
         alt=""
         {...SLIDE_IMAGE}
-        className="absolute top-27 left-115.5 size-130.5"
+        style={revealStep(1)}
+        className="reveal-drop absolute top-27 left-115.5 size-130.5"
       />
       <Art
         src={`${IMG}/ndpc-base.svg`}
@@ -167,14 +153,11 @@ export function SecuritySection() {
       className="-mt-36 scroll-mt-65 md:mt-0 md:scroll-mt-95"
     >
       <div className="relative mx-auto h-774 w-402 md:h-1429 md:w-1440">
-        <SectionBadge className="reveal absolute top-56 left-21 md:top-87 md:left-107">
+        <SectionBadge className="absolute top-56 left-21 md:top-87 md:left-107">
           {SECURITY.badge}
         </SectionBadge>
-        <h2
-          style={revealStep(1)}
-          className="reveal absolute inset-x-20 top-100 font-semibold text-jumpa-ink text-u-32/37.25 -tracking-u-1.75 md:top-201 md:right-auto md:left-103 md:w-548 md:text-u-60/70 md:-tracking-u-3.25"
-        >
-          {SECURITY.heading}
+        <h2 className="reveal-words absolute inset-x-20 top-100 font-semibold text-jumpa-ink text-u-32/37.25 -tracking-u-1.75 md:top-201 md:right-auto md:left-103 md:w-548 md:text-u-60/70 md:-tracking-u-3.25">
+          <HeadlineWords text={SECURITY.heading} />
         </h2>
         <p
           style={revealStep(2)}
@@ -187,9 +170,9 @@ export function SecuritySection() {
           {SECURITY.cards.map((card, i) => (
             <article
               key={card.id}
-              style={revealStep(i + 3)}
+              style={revealStep(i)}
               className={cn(
-                "reveal absolute top-381 h-594 w-394 overflow-clip rounded-u-30 text-jumpa-ink",
+                "reveal scene absolute top-381 h-594 w-394 overflow-clip rounded-u-30 text-jumpa-ink",
                 DESKTOP_LEFT[card.id],
               )}
             >
@@ -215,18 +198,8 @@ export function SecuritySection() {
             </article>
           ))}
 
-          <article
-            style={revealStep(6)}
-            className="reveal absolute top-999 left-107 h-318 w-1226 overflow-clip rounded-u-30 bg-jumpa-surface text-jumpa-ink"
-          >
-            <Image
-              src={`${IMG}/security-ndpc.webp`}
-              width={2452}
-              height={636}
-              sizes="(min-width: 1440px) 1226px, 85vw"
-              alt=""
-              className="absolute inset-0 size-full object-cover"
-            />
+          <article className="reveal scene absolute top-999 left-107 h-318 w-1226 overflow-clip rounded-u-30 bg-jumpa-surface text-jumpa-ink">
+            <LayeredArt art={SECURITY_ART.ndpc.desktop} className="inset-0" />
             <h3
               className={cn(
                 BLOCK,
@@ -256,7 +229,7 @@ export function SecuritySection() {
             <article
               key={card.id}
               className={cn(
-                "relative h-424 w-362 shrink-0 snap-start overflow-clip rounded-u-30 text-jumpa-ink",
+                "scene relative h-424 w-362 shrink-0 snap-start overflow-clip rounded-u-30 text-jumpa-ink",
                 card.id === "access"
                   ? "bg-[image:var(--gradient-jumpa-security-card-mobile)]"
                   : "bg-jumpa-surface",

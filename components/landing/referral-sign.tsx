@@ -13,7 +13,7 @@ export function ReferralSign({ className }: { className?: string }) {
 
   return (
     <div className={cn("frame-301 pointer-events-none", className)}>
-      <div className="relative h-112 w-301">
+      <div className="sign-swing relative h-112 w-301">
         <svg
           aria-hidden="true"
           viewBox="0 0 301 112"

@@ -9,12 +9,13 @@ import { HOW_IT_WORKS } from "@/lib/landing";
 const STEPS = HOW_IT_WORKS.steps;
 const ADVANCE_MS = 6000;
 
-/** Desktop steps: an accordion that walks itself until the visitor picks one. */
+/** Desktop steps: an accordion that walks itself until the visitor picks one, its rule filling as the hold runs down. */
 export function HowItWorksSteps() {
   const [active, setActive] = useState(0);
   const [picked, setPicked] = useState(false);
   const [inView, setInView] = useState(false);
   const list = useRef<HTMLOListElement>(null);
+  const walking = inView && !picked;
 
   useEffect(() => {
     const el = list.current;
@@ -32,14 +33,14 @@ export function HowItWorksSteps() {
   // Keyed on `active` so a step always gets its full hold.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `active` is the trigger.
   useEffect(() => {
-    if (picked || !inView) return;
+    if (!walking) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const timer = setTimeout(
       () => setActive((i) => (i + 1) % STEPS.length),
       ADVANCE_MS,
     );
     return () => clearTimeout(timer);
-  }, [active, picked, inView]);
+  }, [active, walking]);
 
   return (
     <>
@@ -83,16 +84,25 @@ export function HowItWorksSteps() {
                   </p>
                 </div>
               </div>
-              <Art
-                src="/images/landing/step-rule.svg"
-                className="h-1 w-592.5"
-              />
+              <div className="relative h-1 w-592.5">
+                <Art
+                  src="/images/landing/step-rule.svg"
+                  className="absolute inset-0 size-full"
+                />
+                {open && walking && (
+                  <span
+                    aria-hidden="true"
+                    style={{ animationDuration: `${ADVANCE_MS}ms` }}
+                    className="step-fill absolute inset-x-0 -top-0.5 h-2 origin-left rounded-full bg-jumpa-primary-600"
+                  />
+                )}
+              </div>
             </li>
           );
         })}
       </ol>
 
-      <div className="absolute top-355 left-819 h-800 w-514 overflow-clip rounded-u-50 bg-jumpa-surface-alt">
+      <div className="reveal-zoom absolute top-355 left-819 h-800 w-514 overflow-clip rounded-u-50 bg-jumpa-surface-alt">
         <span
           aria-hidden="true"
           className="absolute top-636 right-[-6.69%] left-[-3.59%] h-223 rounded-full bg-jumpa-primary-50 opacity-28 blur-u-43.25"
@@ -112,8 +122,11 @@ export function HowItWorksSteps() {
               }
               aria-hidden={i !== active}
               className={cn(
-                "absolute inset-0 size-full object-cover transition-opacity duration-500 ease-jumpa",
-                i === active ? "opacity-100" : "opacity-0",
+                "absolute inset-0 size-full object-cover transition-[clip-path] duration-900 ease-jumpa",
+                // Later screens lie on top, so each one wipes up over the last.
+                i <= active
+                  ? "[clip-path:inset(0)]"
+                  : "[clip-path:inset(100%_0_0)]",
               )}
             />
           ))}

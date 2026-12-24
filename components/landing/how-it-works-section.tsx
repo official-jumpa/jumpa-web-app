@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { HeadlineWords } from "@/components/landing/headline-words";
 import { HowItWorksSteps } from "@/components/landing/how-it-works-steps";
 import { revealStep } from "@/components/landing/reveal";
 import { SectionBadge } from "@/components/landing/section-badge";
@@ -13,14 +14,11 @@ export function HowItWorksSection() {
       className="scroll-mt-65 md:mt-116.5 md:scroll-mt-95"
     >
       <div className="relative mx-auto h-1033 w-402 md:h-1232 md:w-1440">
-        <SectionBadge className="reveal absolute top-56 left-20 md:top-64 md:left-106.5">
+        <SectionBadge className="absolute top-56 left-20 md:top-64 md:left-106.5">
           {HOW_IT_WORKS.badge}
         </SectionBadge>
-        <h2
-          style={revealStep(1)}
-          className="reveal absolute inset-x-20 top-100 font-semibold text-jumpa-black text-u-32/32.5 -tracking-u-1.75 md:top-148.5 md:right-auto md:left-107 md:w-448 md:text-u-60/61 md:-tracking-u-3.25"
-        >
-          {HOW_IT_WORKS.heading}
+        <h2 className="reveal-words absolute inset-x-20 top-100 font-semibold text-jumpa-black text-u-32/32.5 -tracking-u-1.75 md:top-148.5 md:right-auto md:left-107 md:w-448 md:text-u-60/61 md:-tracking-u-3.25">
+          <HeadlineWords text={HOW_IT_WORKS.heading} />
         </h2>
         <p
           style={revealStep(2)}
@@ -42,7 +40,7 @@ export function HowItWorksSection() {
           {HOW_IT_WORKS.steps.map((step) => (
             <article
               key={step.title}
-              className="w-362 shrink-0 snap-start text-jumpa-black"
+              className="scene w-362 shrink-0 snap-start text-jumpa-black"
             >
               <div className="h-124 pt-18">
                 <h3 className="font-bold text-u-22/21.25 -tracking-u-1">
@@ -65,7 +63,7 @@ export function HowItWorksSection() {
                   sizes="(min-width: 768px) 1px, 63vw"
                   alt=""
                   {...SLIDE_IMAGE}
-                  className="absolute top-29.5 left-59.25 h-479 w-228 object-cover"
+                  className="reveal absolute top-29.5 left-59.25 h-479 w-228 object-cover"
                 />
               </div>
             </article>

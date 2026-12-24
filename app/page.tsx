@@ -30,9 +30,9 @@ import { siteGraph } from "@/lib/structured-data";
  * distance on a monitor, so only the backgrounds, marquees and grids widen.
  *
  * Motion: nav and hero animate at first paint; everything below carries a
- * `.reveal*` marker that `RevealObserver` plays on scroll, and decorative
- * layers carry the scroll-linked `.drift`. None of it moves a property that
- * reflows, so the geometry at rest is the design's.
+ * `.reveal*` marker that `RevealObserver` plays on scroll. Illustrations are
+ * `.scene`s built from parts (`card-art.ts`). None of it moves a property that
+ * reflows, so the page's length and its geometry at rest are the design's.
  */
 export default async function LandingPage() {
   const session = await getCachedAuthSession();

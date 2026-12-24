@@ -46,7 +46,8 @@ export function LandingNav({
             <a
               key={link.href}
               href={link.href}
-              className={`tap flex h-31 shrink-0 items-center justify-center whitespace-nowrap font-medium text-jumpa-black text-u-14/17.75 -tracking-u-0.5 hover:text-jumpa-primary-600 ${TAB_WIDTH[index]}`}
+              data-section-link=""
+              className={`tap flex h-31 shrink-0 items-center justify-center whitespace-nowrap font-medium text-jumpa-black text-u-14/17.75 -tracking-u-0.5 hover:text-jumpa-primary-600 aria-[current=location]:text-jumpa-primary-600 ${TAB_WIDTH[index]}`}
             >
               {link.label}
             </a>

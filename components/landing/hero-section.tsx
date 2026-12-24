@@ -43,7 +43,7 @@ export function HeroSection() {
       <div className="relative mx-auto h-494 w-402 md:h-765.5 md:w-1440">
         {/* Plays at the first paint from `animate-*` utilities: the hero is
             always above the fold, so it cannot wait for hydration. */}
-        <div className="absolute inset-x-20 top-111 flex flex-col items-center gap-20.75 text-center md:top-127 md:right-auto md:left-267 md:w-895 md:gap-26">
+        <div className="hero-exit absolute inset-x-20 top-111 flex flex-col items-center gap-20.75 text-center md:top-127 md:right-auto md:left-267 md:w-895 md:gap-26">
           <p className="relative flex animate-drop-in items-center gap-6 rounded-full border-u-1 bg-jumpa-white px-12 py-6 font-medium font-sans text-jumpa-black text-u-12/13.75 border-jumpa-lavender-250 md:h-38 md:w-255 md:justify-center md:border-jumpa-lavender-200 md:p-0 md:text-u-14/16">
             <Art
               src="/images/landing/badge-dot.svg"

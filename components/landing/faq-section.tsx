@@ -1,5 +1,6 @@
 import { Art } from "@/components/landing/art";
 import { FaqAccordion } from "@/components/landing/faq-accordion";
+import { HeadlineWords } from "@/components/landing/headline-words";
 import { LandingButton } from "@/components/landing/landing-button";
 import { revealStep } from "@/components/landing/reveal";
 import { SectionBadge } from "@/components/landing/section-badge";
@@ -22,14 +23,11 @@ export function FaqSection() {
           />
         </div>
 
-        <SectionBadge className="reveal md:absolute md:top-108 md:left-104">
+        <SectionBadge className="md:absolute md:top-108 md:left-104">
           {FAQ.badge}
         </SectionBadge>
-        <h2
-          style={revealStep(1)}
-          className="reveal font-medium text-jumpa-ink text-u-32/34.75 -tracking-u-1.25 md:absolute md:top-255 md:left-104 md:w-479 md:-translate-y-1/2 md:text-u-60/65.25 md:-tracking-u-2.25"
-        >
-          {FAQ.heading}
+        <h2 className="reveal-words font-medium text-jumpa-ink text-u-32/34.75 -tracking-u-1.25 md:absolute md:top-255 md:left-104 md:w-479 md:-translate-y-1/2 md:text-u-60/65.25 md:-tracking-u-2.25">
+          <HeadlineWords text={FAQ.heading} />
         </h2>
         <p
           style={revealStep(2)}
@@ -58,10 +56,7 @@ export function FaqSection() {
           </LandingButton>
         </div>
 
-        <FaqAccordion
-          items={FAQ.items}
-          className="reveal w-full md:ml-736 md:w-598"
-        />
+        <FaqAccordion items={FAQ.items} className="w-full md:ml-736 md:w-598" />
 
         <div className="reveal relative h-105 w-full rounded-u-24 bg-jumpa-surface-faq md:hidden">
           <div className="absolute top-35 left-26 flex items-center gap-16">

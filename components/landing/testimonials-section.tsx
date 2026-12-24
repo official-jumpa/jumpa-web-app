@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { Art } from "@/components/landing/art";
+import { HeadlineWords } from "@/components/landing/headline-words";
 import { revealStep } from "@/components/landing/reveal";
 import { SectionBadge } from "@/components/landing/section-badge";
 import {
@@ -26,14 +27,11 @@ export function TestimonialsSection() {
           src="/images/landing/testimonial-glow.svg"
           className="drift absolute top-198 left-647 hidden h-574.5 w-654 md:block"
         />
-        <SectionBadge className="reveal absolute top-56 left-20 md:top-39 md:left-106.5">
+        <SectionBadge className="absolute top-56 left-20 md:top-39 md:left-106.5">
           {TESTIMONIALS.badge}
         </SectionBadge>
-        <h2
-          style={revealStep(1)}
-          className="reveal absolute inset-x-20 top-100 font-semibold text-jumpa-ink text-u-32/37.25 -tracking-u-1.75 md:top-152 md:right-auto md:left-104 md:w-547 md:text-u-60/70 md:-tracking-u-3.25"
-        >
-          {TESTIMONIALS.heading}
+        <h2 className="reveal-words absolute inset-x-20 top-100 font-semibold text-jumpa-ink text-u-32/37.25 -tracking-u-1.75 md:top-152 md:right-auto md:left-104 md:w-547 md:text-u-60/70 md:-tracking-u-3.25">
+          <HeadlineWords text={TESTIMONIALS.heading} />
         </h2>
         <p
           style={revealStep(2)}
@@ -44,7 +42,7 @@ export function TestimonialsSection() {
 
         <TestimonialCarousel
           label={TESTIMONIALS.heading}
-          className="reveal absolute top-44 left-541 hidden h-832 w-823 md:block"
+          className="absolute top-44 left-541 hidden h-832 w-823 md:block"
         >
           {TESTIMONIALS.items.map((item) => (
             <TestimonialCard key={item.name} item={item} />

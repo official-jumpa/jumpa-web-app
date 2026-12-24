@@ -1,3 +1,4 @@
+import { HeadlineWords } from "@/components/landing/headline-words";
 import { LandingButton } from "@/components/landing/landing-button";
 import { revealStep } from "@/components/landing/reveal";
 import { SectionBadge } from "@/components/landing/section-badge";
@@ -11,12 +12,9 @@ export function ReferralSection() {
   return (
     <section id="referral" className="scroll-mt-65 md:scroll-mt-95">
       <div className="mx-auto flex w-402 flex-col items-center py-56 text-center md:w-1440 md:py-108">
-        <SectionBadge className="reveal">{REFERRAL_TEASER.badge}</SectionBadge>
-        <h2
-          style={revealStep(1)}
-          className="reveal mt-20 w-362 font-semibold text-jumpa-ink text-u-32/37.25 -tracking-u-1.75 md:mt-24 md:w-900 md:text-u-60/70 md:-tracking-u-3.25"
-        >
-          {REFERRAL_TEASER.heading}
+        <SectionBadge>{REFERRAL_TEASER.badge}</SectionBadge>
+        <h2 className="reveal-words mt-20 w-362 font-semibold text-jumpa-ink text-u-32/37.25 -tracking-u-1.75 md:mt-24 md:w-900 md:text-u-60/70 md:-tracking-u-3.25">
+          <HeadlineWords text={REFERRAL_TEASER.heading} />
         </h2>
         <p
           style={revealStep(2)}
@@ -24,8 +22,8 @@ export function ReferralSection() {
         >
           {REFERRAL_TEASER.subhead}
         </p>
-        <div style={revealStep(3)} className="reveal mt-32 md:mt-56">
-          <StepCards />
+        <div className="scene mt-32 md:mt-56">
+          <StepCards reveal />
         </div>
         <LandingButton
           href={REFERRAL_TEASER.cta.href}

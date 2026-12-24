@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { Art } from "@/components/landing/art";
+import { revealStep } from "@/components/landing/reveal";
 import { SLIDE_IMAGE } from "@/components/landing/slide-image";
 import { cn } from "@/lib/cn";
 import type { Testimonial } from "@/lib/landing";
@@ -34,8 +35,13 @@ function Stars({ className }: { className?: string }) {
       className={cn("flex gap-4.25", className)}
     >
       {Array.from({ length: STARS }, (_, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: fixed, identical stars.
-        <Art key={i} src="/images/landing/star.svg" className="size-11.75" />
+        <Art
+          // biome-ignore lint/suspicious/noArrayIndexKey: fixed, identical stars.
+          key={i}
+          src="/images/landing/star.svg"
+          style={revealStep(i)}
+          className="star size-11.75"
+        />
       ))}
     </span>
   );

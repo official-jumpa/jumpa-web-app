@@ -38,10 +38,7 @@ export function HowItWorksSection() {
           trackClassName="scroll-px-20 gap-37 px-20"
         >
           {HOW_IT_WORKS.steps.map((step) => (
-            <article
-              key={step.title}
-              className="scene w-362 shrink-0 snap-start text-jumpa-black"
-            >
+            <article key={step.title} className="scene w-362 text-jumpa-black">
               <div className="h-124 pt-18">
                 <h3 className="font-bold text-u-22/21.25 -tracking-u-1">
                   {step.title}

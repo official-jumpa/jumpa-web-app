@@ -34,6 +34,7 @@ export function StepCards({ reveal = false }: { reveal?: boolean }) {
             )}
           >
             <span
+              data-ball-step={reveal ? "" : undefined}
               style={revealStep(index * 2 + 3)}
               className={cn(
                 "flex size-52 shrink-0 items-center justify-center rounded-u-18 bg-linear-to-r from-jumpa-primary-450 to-jumpa-primary-600 text-jumpa-alt-400 md:size-60 md:rounded-u-20",

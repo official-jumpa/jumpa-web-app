@@ -1,7 +1,6 @@
-import Image from "next/image";
-import Link from "next/link";
 import { LandingButton } from "@/components/landing/landing-button";
 import { MobileMenu } from "@/components/landing/mobile-menu";
+import { NavLogo } from "@/components/landing/nav-logo";
 import { ReferralSign } from "@/components/landing/referral-sign";
 import { CTA, NAV_LINKS } from "@/lib/landing";
 
@@ -23,20 +22,7 @@ export function LandingNav({
         className="absolute inset-0 -z-10 bg-jumpa-white/4 backdrop-blur-u-20"
       />
       <div className="relative mx-auto h-full w-402 md:w-1440">
-        <Link
-          href="/"
-          aria-label="Jumpa home"
-          className="absolute top-25.75 left-43.75 w-65 md:top-33.75 md:left-108.75 md:w-140.25"
-        >
-          <Image
-            src="/logo/wordmark/purple.png"
-            alt=""
-            width={384}
-            height={80}
-            priority
-            className="h-auto w-full"
-          />
-        </Link>
+        <NavLogo className="absolute top-25.75 left-43.75 z-10 w-65 md:top-33.75 md:left-108.75 md:w-140.25" />
 
         <nav
           aria-label="Sections"

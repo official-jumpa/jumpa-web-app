@@ -11,6 +11,8 @@ import { revealStep } from "@/components/landing/reveal";
  * word are `inline-block` too, because a transform does not apply to a plain
  * inline box.
  *
+ * `data-ball-word` marks what the logo's ball bounces on (`logo-ball.ts`).
+ *
  * The split is decorative — the caller renders the real sentence for a screen
  * reader, which would otherwise read the heading letter by letter.
  */
@@ -35,7 +37,10 @@ export function HeadlineChars({
 
           return (
             <Fragment key={`${at}-${word}`}>
-              <span className="inline-block whitespace-nowrap">
+              <span
+                data-ball-word=""
+                className="inline-block whitespace-nowrap"
+              >
                 {chars.map((char, offset) => (
                   <span
                     key={`${at + offset}-${char}`}

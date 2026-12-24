@@ -9,15 +9,12 @@ import {
   useState,
 } from "react";
 import { cn } from "@/lib/cn";
+import { prefersReducedMotion } from "@/lib/prefers-reduced-motion";
 
 const ADVANCE_MS = 5000;
 /** Centre-to-centre distance between neighbouring cards, in design px. */
 const PITCH = 289.5;
 const SIDE_SCALE = 0.884;
-
-function prefersReducedMotion() {
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
 
 /** Signed distance from the active card, wrapped so neighbours sit either side. */
 function offsetOf(index: number, active: number, count: number) {

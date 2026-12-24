@@ -96,7 +96,7 @@ function DesktopCard({ feature, step }: { feature: Feature; step: number }) {
 
 function MobileCard({ feature }: { feature: Feature }) {
   return (
-    <article className="scene relative h-432 w-362 shrink-0 snap-start overflow-clip rounded-u-24 bg-jumpa-surface text-jumpa-ink">
+    <article className="scene relative h-432 w-362 overflow-clip rounded-u-24 bg-jumpa-surface text-jumpa-ink">
       <LayeredArt
         art={FEATURE_ART[feature.id].mobile}
         mobile

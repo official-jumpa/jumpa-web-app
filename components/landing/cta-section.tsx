@@ -123,7 +123,7 @@ export function CtaSection() {
           <div className="float-a absolute top-45 left-483">
             <div
               style={revealStep(5)}
-              className="reveal-pop relative h-67 w-296 origin-bottom-right rounded-u-25 bg-jumpa-primary-50"
+              className="reveal-pop depth relative h-67 w-296 origin-bottom-right rounded-u-25 bg-jumpa-primary-50 [--depth:10]"
             >
               <Bubble className="absolute top-33.5 left-25 -translate-y-1/2 whitespace-nowrap font-medium text-jumpa-ink-muted text-u-18/26.25 -tracking-u-0.5" />
             </div>
@@ -136,7 +136,7 @@ export function CtaSection() {
               sizes="(min-width: 1440px) 242px, 17vw"
               alt=""
               style={revealStep(10)}
-              className="reveal-pop size-full origin-bottom-left"
+              className="reveal-pop depth size-full origin-bottom-left [--depth:14]"
             />
           </div>
           <div className="float-c absolute top-247 left-559 h-54.5 w-151.5">
@@ -147,7 +147,7 @@ export function CtaSection() {
               sizes="(min-width: 1440px) 152px, 11vw"
               alt=""
               style={revealStep(15)}
-              className="reveal-pop size-full origin-bottom-right"
+              className="reveal-pop depth size-full origin-bottom-right [--depth:16]"
             />
           </div>
         </div>

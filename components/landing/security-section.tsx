@@ -100,7 +100,7 @@ function CardArt({ id, mobile }: { id: SecurityId; mobile?: boolean }) {
         className={
           mobile
             ? "absolute top-49 left-59 origin-top-left scale-91"
-            : "absolute top-113.75 left-66"
+            : "depth absolute top-113.75 left-66 [--depth:6]"
         }
       />
     </>
@@ -109,7 +109,7 @@ function CardArt({ id, mobile }: { id: SecurityId; mobile?: boolean }) {
 
 function MobileNdpc() {
   return (
-    <article className="scene relative h-424 w-362 shrink-0 snap-start overflow-clip rounded-u-30 bg-jumpa-surface text-jumpa-ink">
+    <article className="scene relative h-424 w-362 overflow-clip rounded-u-30 bg-jumpa-surface text-jumpa-ink">
       <div className="absolute top-103 -left-171 flex h-347.5 w-362 items-center justify-center">
         <Art
           src={`${IMG}/ndpc-wave-a.svg`}
@@ -229,7 +229,7 @@ export function SecuritySection() {
             <article
               key={card.id}
               className={cn(
-                "scene relative h-424 w-362 shrink-0 snap-start overflow-clip rounded-u-30 text-jumpa-ink",
+                "scene relative h-424 w-362 overflow-clip rounded-u-30 text-jumpa-ink",
                 card.id === "access"
                   ? "bg-[image:var(--gradient-jumpa-security-card-mobile)]"
                   : "bg-jumpa-surface",

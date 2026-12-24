@@ -66,6 +66,7 @@ export function HeroSection() {
               <HeadlineChars text={HERO.heading.lead} />
               {/* One unit: a per-character opacity stops `bg-clip-text` painting. */}
               <span
+                data-ball-word=""
                 style={revealStep(LEAD_CHARS)}
                 className="headline-accent inline-block"
               >

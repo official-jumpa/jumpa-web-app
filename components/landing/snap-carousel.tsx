@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Children,
   type FocusEvent,
   type ReactNode,
   useEffect,
@@ -16,8 +17,8 @@ const TRACK =
 
 /**
  * A native scroll-snap row with live dots that walks itself while on screen.
- * Slides are passed in as children so they stay server-rendered; each one
- * should carry `snap-start shrink-0`.
+ * Slides are passed in as children so they stay server-rendered. Each sits in a
+ * still slot that does the snapping, since a card that turns would snap askew.
  */
 export function SnapCarousel({
   label,
@@ -128,7 +129,11 @@ export function SnapCarousel({
       className={cn("flex flex-col", className)}
     >
       <div ref={track} className={cn(TRACK, trackClassName)}>
-        {children}
+        {Children.map(children, (slide) => (
+          <div className="shrink-0 snap-start">
+            <div className="swipe-turn">{slide}</div>
+          </div>
+        ))}
       </div>
       <div className="mx-auto mt-20 flex h-16 items-center gap-2 rounded-full border-u-1 border-jumpa-primary-100 bg-jumpa-primary-50 px-3">
         {Array.from({ length: count }, (_, i) => (

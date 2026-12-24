@@ -46,7 +46,7 @@ export function FaqAccordion({
               <Art
                 src="/images/landing/faq-toggle.svg"
                 className={cn(
-                  "size-17 shrink-0 transition-transform duration-300 ease-jumpa md:size-27",
+                  "size-17 shrink-0 transition-transform duration-500 ease-jumpa-pop md:size-27",
                   expanded ? "rotate-0" : "rotate-180",
                 )}
               />

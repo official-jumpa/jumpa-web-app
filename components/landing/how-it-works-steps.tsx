@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { Art } from "@/components/landing/art";
 import { cn } from "@/lib/cn";
 import { HOW_IT_WORKS } from "@/lib/landing";
@@ -9,7 +9,7 @@ import { HOW_IT_WORKS } from "@/lib/landing";
 const STEPS = HOW_IT_WORKS.steps;
 const ADVANCE_MS = 6000;
 
-/** Desktop steps: an accordion that walks itself until the visitor picks one, its rule filling as the hold runs down. */
+/** Desktop steps: an accordion that walks itself until the visitor picks one. The logo's ball rolls along the open step's rule as the hold runs down, then drops to the next. */
 export function HowItWorksSteps() {
   const [active, setActive] = useState(0);
   const [picked, setPicked] = useState(false);
@@ -92,9 +92,13 @@ export function HowItWorksSteps() {
                 {open && walking && (
                   <span
                     aria-hidden="true"
-                    style={{ animationDuration: `${ADVANCE_MS}ms` }}
-                    className="step-fill absolute inset-x-0 -top-0.5 h-2 origin-left rounded-full bg-jumpa-primary-600"
-                  />
+                    style={{ "--hold": `${ADVANCE_MS}ms` } as CSSProperties}
+                  >
+                    <span className="step-fill absolute inset-x-0 -top-0.5 h-2 origin-left rounded-full bg-jumpa-primary-600" />
+                    <span className="step-roll absolute inset-x-0 bottom-1.5 h-14">
+                      <span className="step-ball absolute top-0 right-0 size-14 rounded-full bg-jumpa-logo" />
+                    </span>
+                  </span>
                 )}
               </div>
             </li>
@@ -107,7 +111,8 @@ export function HowItWorksSteps() {
           aria-hidden="true"
           className="absolute top-636 right-[-6.69%] left-[-3.59%] h-223 rounded-full bg-jumpa-primary-50 opacity-28 blur-u-43.25"
         />
-        <div className="absolute top-1/2 left-1/2 h-711.25 w-338.5 -translate-1/2">
+        {/* Centred by margins: a scroll timeline measures the box before any transform. */}
+        <div className="stand-up absolute inset-0 m-auto h-711.25 w-338.5">
           {STEPS.map((step, i) => (
             <Image
               key={step.title}

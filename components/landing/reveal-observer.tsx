@@ -2,6 +2,8 @@
 
 import "@/components/landing/landing-motion.css";
 import { useCallback } from "react";
+import { hurryMarquees } from "@/components/landing/marquee-pace";
+import { leanToPointer } from "@/components/landing/pointer-depth";
 
 /**
  * Plays a marketing page's motion as it scrolls into view. One island for the
@@ -143,12 +145,16 @@ function watch(node: HTMLElement): () => void {
   };
   view.addEventListener("scroll", flush, { passive: true });
 
-  const unmark = markCurrentSection(doc);
+  const stops = [
+    markCurrentSection(doc),
+    leanToPointer(doc),
+    hurryMarquees(doc),
+  ];
 
   return () => {
     edges.disconnect();
     stage.disconnect();
-    unmark();
+    for (const stop of stops) stop();
     view.removeEventListener("scroll", flush);
   };
 }

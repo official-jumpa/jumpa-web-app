@@ -6,13 +6,15 @@
  */
 
 export interface ArtLayer {
-  /** File in `public/images/landing/art`, without the extension. */
-  file: string;
+  /** File in `public/images/landing/art`, without the extension. Left out, the layer is the logo's ball. */
+  file?: string;
   /** x, y, width, height on the canvas. */
   box: readonly [number, number, number, number];
   /** Entrance class, and its place in the run. */
   enter?: string;
   step?: number;
+  /** Lean towards the pointer, in design px. Only for parts that touch no edge. */
+  depth?: number;
   /** Idle loop class, with any custom properties it reads. */
   idle?: string;
   vars?: Readonly<Record<`--${string}`, string>>;
@@ -26,6 +28,30 @@ export interface CardArt {
   /** Bottom to top. */
   layers: readonly ArtLayer[];
 }
+
+/** Diameter of the ball on the canvases. */
+const BALL = 24;
+
+type Spot = readonly [number, number];
+
+/** The ball as money on its way: in at the first spot, gone at the last. `at` is its share of `--lap`. */
+function courier(at: number, [start, ...rest]: readonly Spot[]): ArtLayer {
+  const [x, y] = start;
+  const vars: Record<`--${string}`, string> = { "--at": `${at}` };
+  rest.forEach(([px, py], i) => {
+    vars[`--p${i + 1}`] =
+      `${((px - x) / BALL) * 100}% ${((py - y) / BALL) * 100}%`;
+  });
+  return {
+    box: [x - BALL / 2, y - BALL / 2, BALL, BALL],
+    idle: "courier",
+    vars,
+  };
+}
+
+/** When each of the Send card's three deliveries leaves, and lands. */
+const SENDS = [0.16, 0.48, 0.8] as const;
+const landing = (at: number) => ({ "--at": `${at + 0.15}` });
 
 /** Stand to stand on the Swap card, in widths of the box that carries it. */
 const COIN_GAP = { "--gap": "176.84%" };
@@ -124,27 +150,11 @@ export const FEATURE_ART = {
       canvas: [1480, 916],
       width: 740,
       layers: [
-        { file: "send-phone", box: [550, 380, 650, 516], enter: "reveal" },
         {
-          file: "send-bank",
-          box: [1196, 104, 204, 196],
-          enter: "reveal-pop",
-          step: 5,
-          idle: "float-a",
-        },
-        {
-          file: "send-user",
-          box: [1276, 370, 174, 200],
-          enter: "reveal-pop",
-          step: 8,
-          idle: "float-b",
-        },
-        {
-          file: "send-wallet",
-          box: [1248, 644, 198, 206],
-          enter: "reveal-pop",
-          step: 11,
-          idle: "float-c",
+          file: "send-phone",
+          box: [550, 380, 650, 516],
+          enter: "reveal",
+          depth: 3,
         },
         {
           file: "send-arrow-bank",
@@ -164,6 +174,51 @@ export const FEATURE_ART = {
           enter: "reveal-wipe wipe-down",
           step: 10,
         },
+        courier(SENDS[0], [
+          [1124, 408],
+          [1131, 345],
+          [1165, 292],
+          [1236, 232],
+        ]),
+        courier(SENDS[1], [
+          [1156, 456],
+          [1205, 470],
+          [1244, 458],
+          [1310, 436],
+        ]),
+        courier(SENDS[2], [
+          [1158, 556],
+          [1170, 624],
+          [1212, 676],
+          [1284, 700],
+        ]),
+        {
+          file: "send-bank",
+          box: [1196, 104, 204, 196],
+          enter: "reveal-pop",
+          step: 5,
+          depth: 8,
+          idle: "float-a bump",
+          vars: landing(SENDS[0]),
+        },
+        {
+          file: "send-user",
+          box: [1276, 370, 174, 200],
+          enter: "reveal-pop",
+          step: 8,
+          depth: 12,
+          idle: "float-b bump",
+          vars: landing(SENDS[1]),
+        },
+        {
+          file: "send-wallet",
+          box: [1248, 644, 198, 206],
+          enter: "reveal-pop",
+          step: 11,
+          depth: 8,
+          idle: "float-c bump",
+          vars: landing(SENDS[2]),
+        },
       ],
     },
     mobile: {
@@ -171,27 +226,6 @@ export const FEATURE_ART = {
       width: 362,
       layers: [
         { file: "send-m-phone", box: [142, 412, 542, 412], enter: "reveal" },
-        {
-          file: "send-m-bank",
-          box: [106, 470, 120, 124],
-          enter: "reveal-pop",
-          step: 5,
-          idle: "float-a",
-        },
-        {
-          file: "send-m-user",
-          box: [122, 728, 86, 112],
-          enter: "reveal-pop",
-          step: 8,
-          idle: "float-b",
-        },
-        {
-          file: "send-m-wallet",
-          box: [576, 596, 114, 124],
-          enter: "reveal-pop",
-          step: 11,
-          idle: "float-c",
-        },
         {
           file: "send-m-arrow-bank",
           box: [226, 496, 74, 32],
@@ -209,6 +243,48 @@ export const FEATURE_ART = {
           box: [506, 686, 70, 36],
           enter: "reveal-wipe wipe-right",
           step: 10,
+        },
+        courier(SENDS[0], [
+          [312, 532],
+          [276, 508],
+          [240, 512],
+          [190, 530],
+        ]),
+        courier(SENDS[1], [
+          [128, 640],
+          [92, 650],
+          [98, 700],
+          [150, 760],
+        ]),
+        courier(SENDS[2], [
+          [494, 712],
+          [532, 718],
+          [566, 694],
+          [620, 664],
+        ]),
+        {
+          file: "send-m-bank",
+          box: [106, 470, 120, 124],
+          enter: "reveal-pop",
+          step: 5,
+          idle: "float-a bump",
+          vars: landing(SENDS[0]),
+        },
+        {
+          file: "send-m-user",
+          box: [122, 728, 86, 112],
+          enter: "reveal-pop",
+          step: 8,
+          idle: "float-b bump",
+          vars: landing(SENDS[1]),
+        },
+        {
+          file: "send-m-wallet",
+          box: [576, 596, 114, 124],
+          enter: "reveal-pop",
+          step: 11,
+          idle: "float-c bump",
+          vars: landing(SENDS[2]),
         },
       ],
     },
@@ -230,14 +306,16 @@ export const FEATURE_ART = {
           box: [602, 204, 124, 96],
           enter: "reveal-pop",
           step: 6,
-          idle: "float-b",
+          depth: 8,
+          idle: "float-b bump",
+          vars: { "--at": "0.6" },
         },
         {
           file: "receive-coin",
           box: [770, 258, 104, 104],
           enter: "reveal-pop",
           step: 11,
-          idle: "float-a",
+          idle: "coin-ride",
         },
       ],
     },
@@ -257,14 +335,15 @@ export const FEATURE_ART = {
           box: [460, 207.6, 108.6, 84.1],
           enter: "reveal-pop",
           step: 6,
-          idle: "float-b",
+          idle: "float-b bump",
+          vars: { "--at": "0.6" },
         },
         {
           file: "receive-coin",
           box: [607.1, 254.8, 91.1, 91.1],
           enter: "reveal-pop",
           step: 11,
-          idle: "float-a",
+          idle: "coin-ride",
         },
       ],
     },
@@ -308,6 +387,7 @@ export const FEATURE_ART = {
           box: [202, 594, 450, 268],
           enter: "reveal-deal card-sheen",
           step: 1,
+          depth: 9,
           idle: "float-c",
         },
       ],
@@ -331,12 +411,20 @@ export const FEATURE_ART = {
 
 const ACCESS_LAYERS: readonly ArtLayer[] = [
   { file: "access-stage", box: [0, 0, 553, 466] },
+  // Centred on the ring the arrows draw, which it circles once a lap.
+  {
+    box: [276 - BALL / 2, 240 - BALL / 2, BALL, BALL],
+    enter: "orbit-y",
+    idle: "orbit-x",
+  },
   {
     file: "access-code",
     box: [202, 0, 150, 118],
     enter: "reveal-pop",
     step: 7,
-    idle: "float-a",
+    depth: 6,
+    idle: "float-a bump",
+    vars: { "--at": "0.97" },
   },
   {
     file: "access-arrow-a",
@@ -349,7 +437,9 @@ const ACCESS_LAYERS: readonly ArtLayer[] = [
     box: [394, 278, 118, 112],
     enter: "reveal-pop",
     step: 11,
-    idle: "float-b",
+    depth: 9,
+    idle: "float-b bump",
+    vars: { "--at": "0.3" },
   },
   {
     file: "access-arrow-b",
@@ -362,7 +452,9 @@ const ACCESS_LAYERS: readonly ArtLayer[] = [
     box: [32, 278, 116, 112],
     enter: "reveal-pop",
     step: 15,
-    idle: "float-c",
+    depth: 9,
+    idle: "float-c bump",
+    vars: { "--at": "0.62" },
   },
   {
     file: "access-arrow-c",
@@ -375,12 +467,14 @@ const ACCESS_LAYERS: readonly ArtLayer[] = [
     box: [214, 148, 134, 176],
     enter: "reveal-drop",
     step: 1,
+    depth: 4,
   },
   {
     file: "access-tick",
     box: [304, 254, 62, 62],
     enter: "reveal-pop",
     step: 20,
+    depth: 4,
   },
 ];
 
@@ -391,6 +485,7 @@ const REVIEW_LAYERS: readonly ArtLayer[] = [
     box: [414, 122, 196, 196],
     enter: "reveal-sweep",
     step: 3,
+    depth: 14,
     idle: "float-b",
   },
   {
@@ -398,6 +493,7 @@ const REVIEW_LAYERS: readonly ArtLayer[] = [
     box: [470, 174, 86, 94],
     enter: "reveal-sweep",
     step: 3,
+    depth: 14,
     idle: "float-b",
   },
 ];
@@ -422,6 +518,7 @@ export const SECURITY_ART = {
           box: [286, 112, 260, 340],
           enter: "reveal-drop",
           step: 2,
+          depth: 6,
           idle: "float-c",
         },
       ],

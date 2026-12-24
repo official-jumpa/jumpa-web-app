@@ -34,7 +34,19 @@ import {
   type OfframpAllowance,
   offrampSenderAddress,
 } from "@/lib/chains/offramp-transfer";
-import { chatCashOutFeeNote, planTokenCashOut } from "@/lib/offramp-quote";
+import {
+  type CashOutPlan,
+  cashOutCardFees,
+  chatCashOutFeeNote,
+  chatNairaCashOutFeeNote,
+  nairaForTokens,
+  type OfframpRates,
+  offrampRates,
+  planNairaCashOut,
+  planTokenCashOut,
+  tokensForNaira,
+  UNLIMITED,
+} from "@/lib/offramp-quote";
 import { captureRequestAuditContext } from "@/lib/audit/request-context";
 import {
   createTransactionRecord,
@@ -2717,6 +2729,8 @@ export async function executeTool(
         let amount: number;
         let appliedRate: number | undefined;
         let useExactOutput = false;
+        // Rates from the quote that met a typed naira amount; null until one has
+        let nairaRates: OfframpRates | null = null;
 
         const targetToken =
           effectiveToken || cryptoToken || targetAsset.split(":")[1]?.toUpperCase() || "USDC";
@@ -2745,7 +2759,10 @@ export async function executeTool(
               const recv = Number(checkQuote.estimatedReceivableAmount || "0");
               if (!(recv > 0)) break;
               appliedRate = Number(checkQuote.rate) || appliedRate;
-              if (recv >= cleanFiat) break;
+              if (recv >= cleanFiat) {
+                nairaRates = offrampRates({ rate: appliedRate, destination: { amount: recv } }, amount);
+                break;
+              }
               amount = Math.ceil(((amount * cleanFiat) / recv) * 10000) / 10000;
             }
           } else {
@@ -2764,6 +2781,10 @@ export async function executeTool(
               amount = quoteRes.data.source.amount;
               appliedRate = quoteRes.data.rate;
               useExactOutput = true;
+              nairaRates = offrampRates(
+                { rate: appliedRate, destination: { amount: quoteRes.data.destination?.amount || cleanFiat } },
+                amount,
+              );
             } else {
               const rateRes = await SwitchService.getOfframpRate(targetAsset);
               if (!rateRes.success || !rateRes.rate) {
@@ -2791,6 +2812,11 @@ export async function executeTool(
 
         // Check wallet balance to provide a clear error if insufficient
         let knownBalance: number | undefined;
+        // A naira amount only needs its worth at the plain rate; fees the balance can't cover come out of it
+        const nairaWorth = cleanFiat > 0 && nairaRates ? nairaRates : null;
+        const needed = nairaWorth ? tokensForNaira(cleanFiat, nairaWorth.plain) : amount;
+        const coversAmount = (bal: number) =>
+          nairaWorth ? cleanFiat <= nairaForTokens(bal, nairaWorth.plain) : bal >= amount;
         try {
           let balances = await getCachedWalletBalances(userId);
           const targetChain = targetAsset.split(":")[0]?.toLowerCase();
@@ -2826,10 +2852,10 @@ export async function executeTool(
 
           const chainLabel = targetChain.charAt(0).toUpperCase() + targetChain.slice(1);
           console.log(
-            `[ToolExecutor] [User: ${userId}] Balance check for ${targetAsset}: found ${currentBal} ${targetToken} on ${tokenObj?.network || chainLabel}, needed: ${amount}`,
+            `[ToolExecutor] [User: ${userId}] Balance check for ${targetAsset}: found ${currentBal} ${targetToken} on ${tokenObj?.network || chainLabel}, needed: ${needed}`,
           );
 
-          if (tokenObj && currentBal < amount) {
+          if (tokenObj && !coversAmount(currentBal)) {
             // Only print a naira figure we actually have — with no rate fetched
             // this used to render a bare "₦".
             const naira = cleanFiat
@@ -2839,7 +2865,7 @@ export async function executeTool(
                 : "";
             return {
               toolName: name,
-              summaryForAI: `Insufficient balance: you have **${formatBalance(currentBal)} ${targetToken}** on **${chainLabel}**, but **${amount} ${targetToken}**${naira ? ` (approx. **₦${naira}**)` : ""} is required for this withdrawal. Keep every figure bold in your reply, and do not state any rate or naira value beyond the ones given here. Please fund your ${chainLabel} wallet or choose a smaller amount.`,
+              summaryForAI: `Insufficient balance: you have **${formatBalance(currentBal)} ${targetToken}** on **${chainLabel}**, but **${needed} ${targetToken}**${naira ? ` (approx. **₦${naira}**)` : ""} is required for this withdrawal. Keep every figure bold in your reply, and do not state any rate or naira value beyond the ones given here. Please fund your ${chainLabel} wallet or choose a smaller amount.`,
               cardHint: { type: "none" },
               requiresConfirmation: false,
             };
@@ -2871,9 +2897,10 @@ export async function executeTool(
             : null;
         }
 
-        // A token amount converts at the plain rate with fees on top; without a quote or balance it goes as typed
+        // Fees go on top from the balance, and come out of the amount only when it can't cover them; without a quote or balance it goes as typed
         const planBalance = isStellar ? knownBalance : allowance?.balance;
         const planSpendable = isStellar ? knownBalance : allowance?.max;
+        let feePlan: CashOutPlan | null = null;
         if (cleanCrypto > 0 && planBalance !== undefined && planSpendable !== undefined) {
           const rates = await getOfframpRates(targetAsset, cleanCrypto);
           const plan = rates
@@ -2884,9 +2911,30 @@ export async function executeTool(
               `[ToolExecutor] [User: ${userId}] offramp_ngn fees ${plan.feesFromAmount ? "from amount" : "on top"}: asked ${cleanCrypto}, sending ${plan.send} ${targetToken}`,
             );
             amount = plan.send;
+            feePlan = plan;
             feeNote = chatCashOutFeeNote(cleanCrypto, plan, allowance?.fee ?? 0, targetToken);
           }
+        } else if (nairaWorth && planBalance !== undefined && planSpendable !== undefined) {
+          // The provider's figure decides whether the fees fit on top, not a re-rounded one
+          const plan = planNairaCashOut(
+            cleanFiat,
+            nairaWorth,
+            amount <= planSpendable ? UNLIMITED : { balance: planBalance, spendable: planSpendable },
+          );
+          if (plan) {
+            console.log(
+              `[ToolExecutor] [User: ${userId}] offramp_ngn fees ${plan.feesFromAmount ? "from amount" : "on top"}: asked ₦${cleanFiat}, sending ${plan.feesFromAmount ? plan.send : amount} ${targetToken}`,
+            );
+            // On top the provider's own figure is sent; from the amount, all that's spendable
+            if (plan.feesFromAmount) {
+              amount = plan.send;
+              useExactOutput = false;
+            }
+            feePlan = plan;
+            feeNote = chatNairaCashOutFeeNote(cleanFiat, plan, allowance?.fee ?? 0, targetToken);
+          }
         }
+        let feesFromAmount = Boolean(feePlan?.feesFromAmount);
 
         if (allowance && amount > allowance.max) {
           // The balance as formatBalance shows it, so "all of it" still counts after rounding down
@@ -2902,6 +2950,7 @@ export async function executeTool(
           }
           amount = allowance.max;
           useExactOutput = false;
+          feesFromAmount = true;
           feeNote = ` The **${allowance.fee} ${targetToken}** network fee was taken off their full balance, so **${amount} ${targetToken}** is being cashed out. Tell them this.`;
         }
 
@@ -2932,15 +2981,20 @@ export async function executeTool(
             totalAmount: amount,
             address: res.temporaryWallet.publicAddress,
           };
-          const quoteRes = await getCentiivQuote({ fromAsset: "USDC", toAsset: "NGN", amount });
-          const rawQuoteRate = appliedRate || Number(quoteRes.rate);
-          const quotedReceivable = quoteRes.estimatedReceivableAmount
-            ? Number(quoteRes.estimatedReceivableAmount)
-            : parseFloat((amount * rawQuoteRate).toFixed(2));
-          destinationAmount =
-            cleanFiat > 0 && Math.abs(quotedReceivable - cleanFiat) <= 1
-              ? cleanFiat
-              : parseFloat(quotedReceivable.toFixed(2));
+          if (nairaWorth && !feesFromAmount) {
+            // The quote above already met the typed naira, and that is what the bank gets; a later quote only moves with the rate
+            destinationAmount = cleanFiat;
+          } else {
+            const quoteRes = await getCentiivQuote({ fromAsset: "USDC", toAsset: "NGN", amount });
+            const rawQuoteRate = appliedRate || Number(quoteRes.rate);
+            const quotedReceivable = quoteRes.estimatedReceivableAmount
+              ? Number(quoteRes.estimatedReceivableAmount)
+              : parseFloat((amount * rawQuoteRate).toFixed(2));
+            destinationAmount =
+              cleanFiat > 0 && !feesFromAmount && Math.abs(quotedReceivable - cleanFiat) <= 1
+                ? cleanFiat
+                : parseFloat(quotedReceivable.toFixed(2));
+          }
         } else {
           providerName = "switch";
           if (!switchBank) {
@@ -3034,6 +3088,12 @@ export async function executeTool(
           provider: providerName,
           feeAmount: deposit.feeAmount,
           feeRecipient: deposit.feeRecipient,
+          fees: cashOutCardFees(
+            Number(deposit.totalAmount || deposit.amount),
+            feePlan?.serviceFee ?? 0,
+            allowance?.fee ?? 0,
+            feesFromAmount,
+          ),
         };
 
         const destinationLabel = isJumpaNairaDestination

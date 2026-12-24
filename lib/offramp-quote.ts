@@ -127,20 +127,44 @@ export function planTokenCashOut(
   };
 }
 
-/** Cashing out so the bank gets exactly `naira`, fees on top; null when `spendable` can't cover it. */
+/**
+ * Cashing out so the bank gets exactly `naira`, fees on top. Where they don't fit
+ * in `spendable`, everything spendable is sent and the fees come out of the amount.
+ * Null when `naira` is worth more than the balance or nothing is spendable.
+ */
 export function planNairaCashOut(
   naira: number,
   rates: OfframpRates,
-  spendable: number,
+  wallet: { balance: number; spendable: number },
 ): CashOutPlan | null {
   const send = tokensForNaira(naira, rates.net);
-  if (!(send > 0) || send > spendable) return null;
+  if (!(send > 0)) return null;
+  if (send <= wallet.spendable) {
+    return {
+      send,
+      bankGets: naira,
+      serviceFee: serviceFeeIn(send, rates),
+      feesFromAmount: false,
+    };
+  }
+
+  if (naira > nairaForTokens(wallet.balance, rates.plain)) return null;
+  const all = floorTokens(wallet.spendable);
+  if (!(all > 0)) return null;
   return {
-    send,
-    bankGets: naira,
-    serviceFee: serviceFeeIn(send, rates),
-    feesFromAmount: false,
+    send: all,
+    bankGets: nairaForTokens(all, rates.net),
+    serviceFee: serviceFeeIn(all, rates),
+    feesFromAmount: true,
   };
+}
+
+/** The most naira that can be typed: the whole balance at the plain rate, or 0 when nothing is spendable. */
+export function maxCashOutNaira(
+  rates: OfframpRates,
+  wallet: { balance: number; spendable: number },
+): number {
+  return wallet.spendable > 0 ? nairaForTokens(wallet.balance, rates.plain) : 0;
 }
 
 /** Said beside the payout when the balance couldn't cover the fees on top. */
@@ -148,7 +172,8 @@ export const FEES_FROM_AMOUNT = "fees taken from this amount";
 
 export type FeeRow = { label: string; value: string };
 
-const tokenFigure = (n: number, token: string) =>
+/** A token figure as the fee rows print it: grouped, up to 6 places. */
+export const tokenFigure = (n: number, token: string) =>
   `${n.toLocaleString("en-US", { maximumFractionDigits: 6 })} ${token}`;
 
 /** A cash-out review's fee rows: each fee, then everything that leaves the balance. */
@@ -177,6 +202,20 @@ export function cashOutFeeRows(
   ];
 }
 
+/** "the **X** service fee and the **Y** network fee", naming only the fees that apply. */
+function feeNames(
+  plan: CashOutPlan,
+  networkFee: number,
+  token: string,
+): string {
+  return [
+    plan.serviceFee > 0 && `the **${plan.serviceFee} ${token}** service fee`,
+    networkFee > 0 && `the **${networkFee} ${token}** network fee`,
+  ]
+    .filter(Boolean)
+    .join(" and ");
+}
+
 /** What the chat tells the bot about a token cash-out's fees; "" when they change nothing. */
 export function chatCashOutFeeNote(
   asked: number,
@@ -184,16 +223,54 @@ export function chatCashOutFeeNote(
   networkFee: number,
   token: string,
 ): string {
-  const fees = [
-    plan.serviceFee > 0 && `the **${plan.serviceFee} ${token}** service fee`,
-    networkFee > 0 && `the **${networkFee} ${token}** network fee`,
-  ]
-    .filter(Boolean)
-    .join(" and ");
+  const fees = feeNames(plan, networkFee, token);
   if (!fees) return "";
   if (plan.feesFromAmount) {
     return ` Their balance can't cover the fees on top of **${asked} ${token}**, so the fees (${fees}) come out of the amount and their whole balance is used: **${plan.send} ${token}** is being cashed out. Tell them this.`;
   }
   if (!(plan.serviceFee > 0)) return "";
   return ` Fees are added on top of the **${asked} ${token}** they asked for, not taken from it: the fees (${fees}) come from the rest of their balance, so **${plan.send} ${token}** is being cashed out and the bank gets the full value of **${asked} ${token}**. Tell them this.`;
+}
+
+/** What the chat tells the bot about a naira cash-out's fees; "" when they change nothing. */
+export function chatNairaCashOutFeeNote(
+  naira: number,
+  plan: CashOutPlan,
+  networkFee: number,
+  token: string,
+): string {
+  const fees = feeNames(plan, networkFee, token);
+  if (!fees) return "";
+  const asked = `₦${naira.toLocaleString("en-US")}`;
+  if (plan.feesFromAmount) {
+    return ` Their balance can't cover the fees on top of **${asked}**, so the fees (${fees}) come out of the amount and their whole balance is used: **${plan.send} ${token}** is being cashed out and the bank gets **₦${plan.bankGets.toLocaleString("en-US")}**, not ${asked}. Tell them this.`;
+  }
+  if (!(plan.serviceFee > 0)) return "";
+  return ` Fees are added on top of the **${asked}** they asked for, not taken from it: the fees (${fees}) come from the rest of their balance, so the bank gets the full **${asked}**. Tell them this.`;
+}
+
+/** A chat cash-out card's fees, in the token. */
+export type CashOutCardFees = {
+  /** Jumpa's and the provider's fee, inside what is sent. */
+  service: number;
+  /** The gas sponsor's fee, sent on top of it. */
+  network: number;
+  /** Everything that leaves the balance: what is sent plus the network fee. */
+  total: number;
+  /** True when the balance couldn't cover the fees, so they came out of the amount. */
+  fromAmount: boolean;
+};
+
+/** The card's fees for `send` tokens; undefined when there are none. */
+export function cashOutCardFees(
+  send: number,
+  serviceFee: number,
+  networkFee: number,
+  fromAmount: boolean,
+): CashOutCardFees | undefined {
+  // `|| 0` turns a missing figure into no fee rather than NaN
+  const service = Math.max(serviceFee || 0, 0);
+  const network = Math.max(networkFee || 0, 0);
+  if (!service && !network) return undefined;
+  return { service, network, total: roundTokens(send + network), fromAmount };
 }

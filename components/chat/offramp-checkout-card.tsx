@@ -10,11 +10,31 @@ import {
 import { RampNotice } from "@/components/chat/ramp-parts";
 import { useTranslations } from "@/components/i18n/locale-provider";
 import type { OfframpCard } from "@/lib/chat";
-import { CARDS_TEXT } from "@/lib/i18n/cards";
+import { CARDS_TEXT, type CardsText } from "@/lib/i18n/cards";
+import { tokenFigure } from "@/lib/offramp-quote";
 
 interface OfframpCheckoutCardProps {
   card: OfframpCard;
   onReply?: (reply: string) => void;
+}
+
+/** The fees as panel lines; the total only when a network fee makes it differ from "You pay". */
+function feeLines(card: OfframpCard, t: CardsText["offramp"]) {
+  const fees = card.fees;
+  if (!fees) return [];
+  const token = card.cryptoToken || "USDC";
+  return [
+    ...(fees.service > 0
+      ? [{ label: t.serviceFee, value: tokenFigure(fees.service, token) }]
+      : []),
+    ...(fees.network > 0
+      ? [
+          { label: t.networkFee, value: tokenFigure(fees.network, token) },
+          { label: t.totalFromBalance, value: tokenFigure(fees.total, token) },
+        ]
+      : []),
+    ...(fees.fromAmount ? [{ label: t.fees, value: t.feesFromAmount }] : []),
+  ];
 }
 
 /** Cash-out quote: what leaves the wallet, what lands in the bank. */
@@ -87,6 +107,7 @@ export function OfframpCheckoutCard({
                     },
                   ]
                 : []),
+              ...feeLines(card, t.offramp),
             ],
             field: {
               caption: t.bank.accountNumber,

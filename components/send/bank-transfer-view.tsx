@@ -24,7 +24,7 @@ import { getAssetLogo } from "@/lib/assets";
 import {
   cashOutFeeRows,
   FEES_FROM_AMOUNT,
-  nairaForTokens,
+  maxCashOutNaira,
   planNairaCashOut,
   planTokenCashOut,
   tokensForNaira,
@@ -214,17 +214,15 @@ export function BankTransferView({
   const networkFee = allowance?.fee ?? 0;
   const spendableCrypto = allowance?.max ?? cryptoBalance;
 
-  // Fees go on top. Where the balance can't cover them, a token amount sends all
-  // it can with the fees out of the amount; a naira amount stays exact and is capped.
+  // Fees go on top. Where the balance can't cover them, all it can is sent with
+  // the fees out of the amount, whether tokens or naira were typed.
+  const wallet = { balance: tokenBalance, spendable: spendableCrypto };
   const plan =
     isFiatWithdrawal || !rates
       ? null
       : currencyMode === "crypto"
-        ? planTokenCashOut(rawTypedNumber, rates, {
-            balance: tokenBalance,
-            spendable: spendableCrypto,
-          })
-        : planNairaCashOut(rawTypedNumber, rates, spendableCrypto);
+        ? planTokenCashOut(rawTypedNumber, rates, wallet)
+        : planNairaCashOut(rawTypedNumber, rates, wallet);
   // The same figures without the balance, so an amount over it still shows its price.
   const priced =
     plan ??
@@ -232,7 +230,7 @@ export function BankTransferView({
       ? null
       : currencyMode === "crypto"
         ? planTokenCashOut(rawTypedNumber, rates, UNLIMITED)
-        : planNairaCashOut(rawTypedNumber, rates, UNLIMITED.spendable));
+        : planNairaCashOut(rawTypedNumber, rates, UNLIMITED));
 
   // Tokens paid to the provider and the naira the bank gets; zero until the rate is in.
   const numCryptoAmount = priced?.send ?? 0;
@@ -248,10 +246,11 @@ export function BankTransferView({
     : `${tokenBalance.toFixed(2)} ${selectedAsset}`;
 
   // Undefined for a cash-out until the rate is in: there is no naira ceiling to show yet.
+  // The balance's worth: fees it can't cover come out of the amount, as with tokens.
   const maxFiatSpendable = isFiatWithdrawal
     ? calculateMaxSpendableNgn(ngnBalance, isInternal)
     : rates
-      ? nairaForTokens(spendableCrypto, rates.net)
+      ? maxCashOutNaira(rates, wallet)
       : undefined;
   // Proceed waits for the rate, since every figure on the review comes from it.
   const rateBlocked = isFiatWithdrawal
@@ -262,15 +261,10 @@ export function BankTransferView({
 
   // MAX is the whole balance: fees it can't cover come out of the amount.
   const maxCryptoAmount = spendableCrypto > 0 ? tokenBalance : 0;
-  const hasFees = networkFee > 0 || Boolean(rates?.feeIncluded);
   const lowBalanceError =
-    currencyMode === "crypto"
-      ? networkFee > 0 && spendableCrypto <= 0
-        ? `Insufficient balance. The ${networkFee} ${selectedAsset} network fee is more than your balance.`
-        : undefined
-      : hasFees && maxFiatSpendable !== undefined
-        ? `Insufficient balance. Fees are added to this cash-out, so you can send up to ₦${maxFiatSpendable.toLocaleString()}.`
-        : undefined;
+    networkFee > 0 && spendableCrypto <= 0
+      ? `Insufficient balance. The ${networkFee} ${selectedAsset} network fee is more than your balance.`
+      : undefined;
 
   const feeRows = isFiatWithdrawal
     ? []
@@ -628,16 +622,19 @@ export function BankTransferView({
             }
             // The figure the user typed leads; the conversion is its own line
             // rather than a parenthetical crammed into the 32px headline.
+            // Naira shows what the bank gets, which is less once fees come out of it.
             headline={
-              isFiatWithdrawal || currencyMode === "fiat"
+              isFiatWithdrawal
                 ? `₦${rawTypedNumber.toLocaleString()}`
-                : `${rawTypedNumber} ${selectedAsset}`
+                : currencyMode === "fiat"
+                  ? `₦${(plan?.bankGets ?? rawTypedNumber).toLocaleString()}`
+                  : `${rawTypedNumber} ${selectedAsset}`
             }
             headlineNote={
               isFiatWithdrawal
                 ? undefined
                 : currencyMode === "fiat"
-                  ? `≈ ${numCryptoAmount} ${selectedAsset}`
+                  ? `≈ ${numCryptoAmount} ${selectedAsset}${fromAmountNote}`
                   : `≈ ₦${targetFiatAmount.toLocaleString()}${fromAmountNote}`
             }
             onConfirm={() => setSheet("pin")}

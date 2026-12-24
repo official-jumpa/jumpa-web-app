@@ -83,6 +83,11 @@ export const en = {
     change: "Change",
     /** Sent as the user's reply when they tap Change. */
     changeReply: "Change destination bank account",
+    serviceFee: "Service fee",
+    networkFee: "Network fee",
+    totalFromBalance: "Total from balance",
+    fees: "Fees",
+    feesFromAmount: "Taken from this amount",
   },
   sep24: {
     withdrawTitle: "Partner Withdrawal",

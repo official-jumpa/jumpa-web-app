@@ -80,6 +80,11 @@ export const fr: CardsText = {
     failed: "Impossible de traiter le retrait. Veuillez réessayer.",
     change: "Modifier",
     changeReply: "Changer le compte bancaire de destination",
+    serviceFee: "Frais de service",
+    networkFee: "Frais de réseau",
+    totalFromBalance: "Total débité du solde",
+    fees: "Frais",
+    feesFromAmount: "Déduits de ce montant",
   },
   sep24: {
     withdrawTitle: "Retrait partenaire",

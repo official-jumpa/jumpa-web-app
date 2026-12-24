@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
+  cashOutCardFees,
   cashOutFeeRows,
   chatCashOutFeeNote,
+  chatNairaCashOutFeeNote,
+  maxCashOutNaira,
   nairaForTokens,
   OFFRAMP_QUOTE_SAMPLE,
   offrampRates,
@@ -215,9 +218,10 @@ describe("fees on top of a token amount", () => {
 
 describe("a naira amount with fees on top", () => {
   const rates = { net: 1435.5, plain: 1450, feeIncluded: true };
+  const wallet = { balance: 100, spendable: 99.65 };
 
   test("enough is sent for the bank to get exactly what was typed", () => {
-    assert.deepEqual(planNairaCashOut(5000, rates, 99.65), {
+    assert.deepEqual(planNairaCashOut(5000, rates, wallet), {
       send: 3.4832,
       bankGets: 5000,
       serviceFee: 0.0348,
@@ -225,15 +229,107 @@ describe("a naira amount with fees on top", () => {
     });
   });
 
-  test("the most the balance allows still fits", () => {
+  test("the most the fees fit on top of still reaches the bank in full", () => {
     const most = nairaForTokens(99.65, rates.net);
     assert.equal(most, 143047);
-    assert.ok(planNairaCashOut(most, rates, 99.65));
-    assert.equal(planNairaCashOut(most + 2, rates, 99.65), null);
+    const plan = planNairaCashOut(most, rates, wallet);
+    assert.equal(plan?.bankGets, most);
+    assert.equal(plan?.feesFromAmount, false);
+  });
+
+  test("past that, everything spendable goes and the fees come out of the amount", () => {
+    // ₦143,100 is worth 98.69 at the plain rate: the balance holds it, not its fees.
+    const plan = planNairaCashOut(143100, rates, wallet);
+    assert.deepEqual(plan, {
+      send: 99.65,
+      bankGets: 143047,
+      serviceFee: 0.9965,
+      feesFromAmount: true,
+    });
+    assert.ok((plan?.bankGets ?? 0) < 143100);
+  });
+
+  test("the balance's whole worth can be typed, and no more", () => {
+    const max = maxCashOutNaira(rates, wallet);
+    assert.equal(max, 145000);
+    assert.equal(planNairaCashOut(max, rates, wallet)?.send, 99.65);
+    assert.equal(planNairaCashOut(max + 1, rates, wallet), null);
+  });
+
+  test("a network fee bigger than the balance leaves nothing to send", () => {
+    const empty = { balance: 0.3, spendable: 0 };
+    assert.equal(planNairaCashOut(400, rates, empty), null);
+    assert.equal(maxCashOutNaira(rates, empty), 0);
+  });
+
+  test("no limit prices an amount the balance can't cover", () => {
+    assert.equal(
+      planNairaCashOut(500000, rates, UNLIMITED)?.feesFromAmount,
+      false,
+    );
   });
 
   test("nothing typed gives no plan", () => {
-    assert.equal(planNairaCashOut(0, rates, 99.65), null);
+    assert.equal(planNairaCashOut(0, rates, wallet), null);
+  });
+});
+
+describe("the chat's note on a naira cash-out", () => {
+  const rates = { net: 1435.5, plain: 1450, feeIncluded: true };
+  const flat = { net: 1450, plain: 1450, feeIncluded: false };
+  const wallet = { balance: 100, spendable: 99.65 };
+
+  test("fees on top come from the balance and the bank gets the full naira", () => {
+    const plan = planNairaCashOut(200000, rates, UNLIMITED);
+    assert.ok(plan);
+    const note = chatNairaCashOutFeeNote(200000, plan, 0, "USDC");
+    assert.match(
+      note,
+      /the fees \(the \*\*1\.3932 USDC\*\* service fee\) come from the rest of their balance/,
+    );
+    assert.match(note, /the bank gets the full \*\*₦200,000\*\*/);
+  });
+
+  test("fees from the amount name the smaller payout", () => {
+    const plan = planNairaCashOut(143100, rates, wallet);
+    assert.ok(plan);
+    const note = chatNairaCashOutFeeNote(143100, plan, 0.35, "USDC");
+    assert.match(note, /can't cover the fees on top of \*\*₦143,100\*\*/);
+    assert.match(
+      note,
+      /\*\*99\.65 USDC\*\* is being cashed out and the bank gets \*\*₦143,047\*\*, not ₦143,100/,
+    );
+  });
+
+  test("nothing to say when the fees change nothing", () => {
+    const plan = planNairaCashOut(14500, flat, wallet);
+    assert.ok(plan);
+    assert.equal(chatNairaCashOutFeeNote(14500, plan, 0.35, "USDC"), "");
+    assert.equal(chatNairaCashOutFeeNote(14500, plan, 0, "USDC"), "");
+  });
+});
+
+describe("fees on the chat's cash-out card", () => {
+  test("no fees, no figures", () => {
+    assert.equal(cashOutCardFees(10, 0, 0, false), undefined);
+  });
+
+  test("a service fee alone leaves the total at what is sent", () => {
+    assert.deepEqual(cashOutCardFees(138.5485, 0.1332, 0, false), {
+      service: 0.1332,
+      network: 0,
+      total: 138.5485,
+      fromAmount: false,
+    });
+  });
+
+  test("a network fee is added to the total", () => {
+    assert.deepEqual(cashOutCardFees(99.65, 0.9965, 0.35, true), {
+      service: 0.9965,
+      network: 0.35,
+      total: 100,
+      fromAmount: true,
+    });
   });
 });
 

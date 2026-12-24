@@ -1,5 +1,6 @@
 /** Chat types and data structures for Jumpa Assistant. */
 import type { ChatAttachment } from "@/lib/chat-attachments";
+import type { CashOutCardFees } from "@/lib/offramp-quote";
 
 /** Muted lead-in followed by an emphasised value, e.g. "Fee **0.3 XLM**". */
 export type Stat = {
@@ -142,6 +143,8 @@ export type OfframpCard = {
   /** Switch / other provider transaction reference */
   reference?: string;
   status: string;
+  /** Fees in the token, shown under the bank; absent when there are none. */
+  fees?: CashOutCardFees;
 };
 
 /**

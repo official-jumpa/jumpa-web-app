@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { CardRule } from "@/components/chat/chat-card";
+import { useTranslations } from "@/components/i18n/locale-provider";
 import { BadgePercentIcon } from "@/components/ui/icons/badge-percent";
 import { BankIcon } from "@/components/ui/icons/bank";
 import { CheckIcon } from "@/components/ui/icons/check";
@@ -30,6 +31,7 @@ import {
 } from "@/lib/chat-answer";
 import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/cn";
+import { CARDS_TEXT } from "@/lib/i18n/cards";
 
 /** Glyphs a chooser row can name. Anything unknown simply renders no icon. */
 const OPTION_ICONS = {
@@ -131,6 +133,7 @@ function CustomField({
   onCancel: () => void;
   onSubmit: (value: string) => void;
 }) {
+  const t = useTranslations(CARDS_TEXT).options;
   const field = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState("");
   const entered = value.trim();
@@ -164,7 +167,7 @@ function CustomField({
       <button
         type="submit"
         disabled={!entered}
-        aria-label={`Send this ${option.label.toLowerCase()}`}
+        aria-label={t.sendThis(option.label)}
         className="tap -m-2 shrink-0 p-2 text-jumpa-primary-600 active:scale-90 disabled:text-jumpa-primary-200"
       >
         <SendAltIcon aria-hidden="true" className="size-6" />
@@ -463,6 +466,7 @@ function ActionPill({
   chosen?: boolean;
   onReply?: (reply: string) => void;
 }) {
+  const t = useTranslations(CARDS_TEXT).common;
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -490,7 +494,7 @@ function ActionPill({
       )}
     >
       {lit ? <CheckIcon aria-hidden="true" className="size-3" /> : null}
-      {copied ? "Copied" : action.label}
+      {copied ? t.copied : action.label}
     </button>
   );
 }
@@ -509,6 +513,7 @@ export function DetailPanel({
   answer?: string;
   onReply?: (reply: string) => void;
 }) {
+  const t = useTranslations(CARDS_TEXT).bank;
   // Covers the tap itself; once the reply lands, `answer` resolves it too.
   const [tapped, setTapped] = useState(false);
   const chosen = tapped || answeredAction(details, answer);
@@ -516,7 +521,7 @@ export function DetailPanel({
   if (!details) return null;
 
   const safeLines = Array.isArray(details.lines) ? details.lines : [];
-  const safeField = details.field || { caption: "ACCOUNT", value: "" };
+  const safeField = details.field || { caption: t.account, value: "" };
 
   return (
     <div

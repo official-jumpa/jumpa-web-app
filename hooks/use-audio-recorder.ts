@@ -9,13 +9,16 @@ export interface RecordedAudioResult {
   previewUrl: string;
 }
 
+/** Why recording couldn't start; the caller words it in its own language. */
+export type RecorderError = "unsupported" | "denied" | "unavailable";
+
 export function useAudioRecorder() {
   const [isRecording, setIsRecording] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [duration, setDuration] = useState(0);
   const [audioLevel, setAudioLevel] = useState(0);
   const [isSupported, setIsSupported] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<RecorderError | null>(null);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -73,7 +76,7 @@ export function useAudioRecorder() {
     setDuration(0);
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setError("Audio recording is not supported in this browser.");
+      setError("unsupported");
       return false;
     }
 
@@ -187,8 +190,8 @@ export function useAudioRecorder() {
       cleanupAudioNodes();
       setError(
         err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError"
-          ? "Microphone access was denied. Please allow microphone permissions to record."
-          : "Could not access microphone.",
+          ? "denied"
+          : "unavailable",
       );
       setIsRecording(false);
       return false;

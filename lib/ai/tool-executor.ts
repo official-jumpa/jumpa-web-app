@@ -7,6 +7,9 @@
  */
 
 import { getBridgeQuote } from "@/lib/bridge";
+import { AGENT_CARDS_TEXT, type AgentCardsText } from "@/lib/i18n/agent-cards";
+import { DEFAULT_LOCALE, LOCALE_CODES, type Locale } from "@/lib/i18n/locales";
+import { normalizeAmount, parseAmountInput } from "@/lib/amount-input";
 import { quoteEthereumDeliveryFeeUsdc } from "@/lib/chains/evm/ethereum-delivery-fee";
 import {
   canReceiveStellarUsdc,
@@ -173,18 +176,19 @@ function formatBalance(raw: string | number): string {
  * no savings balance yet, so the rows are the holdings that can actually be sold
  * — which is also what the offramp needs (token + network) and saves asking twice.
  */
-function fundingOptions(tokens: TokenBalanceInfo[]): ChatOption[] {
+function fundingOptions(
+  tokens: TokenBalanceInfo[],
+  t: AgentCardsText,
+): ChatOption[] {
   return tokens
     .filter((token) => isSellable(token) && Number(token.balance) > 0)
     .map((token) => ({
       label: token.network
-        ? `${token.symbol} on ${token.network}`
+        ? t.common.tokenOn(token.symbol, token.network)
         : token.symbol,
       amount: formatBalance(token.balance),
       logo: getAssetLogo(token.symbol),
-      reply: token.network
-        ? `Sell my ${token.symbol} on ${token.network}`
-        : `Sell my ${token.symbol}`,
+      reply: t.offramp.sell(token.symbol, token.network),
     }));
 }
 
@@ -192,18 +196,19 @@ function fundingOptions(tokens: TokenBalanceInfo[]): ChatOption[] {
  * Every pair that can be cashed out, as a chooser. Used only when balances
  * cannot be read — the user picks the network, we never assume one for them.
  */
-const SELLABLE_ASSETS: ChatOption[] = [
-  { symbol: "USDC", network: "Base" },
-  { symbol: "USDC", network: "Solana" },
-  { symbol: "USDC", network: "Ethereum" },
-  { symbol: "USDC", network: "Stellar" },
-  { symbol: "USDT", network: "Solana" },
-  { symbol: "USDT", network: "Ethereum" },
-].map(({ symbol, network }) => ({
-  label: `${symbol} on ${network}`,
-  logo: getAssetLogo(symbol),
-  reply: `Sell my ${symbol} on ${network}`,
-}));
+const sellableAssets = (t: AgentCardsText): ChatOption[] =>
+  [
+    { symbol: "USDC", network: "Base" },
+    { symbol: "USDC", network: "Solana" },
+    { symbol: "USDC", network: "Ethereum" },
+    { symbol: "USDC", network: "Stellar" },
+    { symbol: "USDT", network: "Solana" },
+    { symbol: "USDT", network: "Ethereum" },
+  ].map(({ symbol, network }) => ({
+    label: t.common.tokenOn(symbol, network),
+    logo: getAssetLogo(symbol),
+    reply: t.offramp.sell(symbol, network),
+  }));
 
 /** Map a balance record's network label to a Switch-supported chain identifier. */
 function networkToSwitchChain(network?: string): string | null {
@@ -303,95 +308,132 @@ async function lastPayoutAccount(userId: string) {
   return saved?.accountNumber && saved.bankName ? saved : null;
 }
 
-/** Savings goal categories. A Custom row opens a field in the card. */
-const SAVINGS_CATEGORIES: ChatOption[] = [
-  { label: "Rent", icon: "savings", reply: "Rent" },
-  { label: "Travel", icon: "savings", reply: "Travel" },
-  { label: "Groceries", icon: "savings", reply: "Groceries" },
-  { label: "Transportation", icon: "savings", reply: "Transportation" },
+/** Savings goal categories. A Custom row opens a field in the card. Each sends its own label. */
+const savingsCategories = (t: AgentCardsText): ChatOption[] => [
+  { label: t.savings.categories.rent, icon: "savings" },
+  { label: t.savings.categories.travel, icon: "savings" },
+  { label: t.savings.categories.groceries, icon: "savings" },
+  { label: t.savings.categories.transportation, icon: "savings" },
   {
-    label: "Others",
+    label: t.savings.categories.others,
     icon: "savings",
     custom: true,
-    placeholder: "Enter a category",
+    placeholder: t.savings.categoryPlaceholder,
   },
 ];
 
+/** A category named in another language's chip, as its stored English name ("Loyer" → "Rent"). */
+function storedCategory(text?: string): string | undefined {
+  const wanted = text?.trim().toLowerCase();
+  if (!wanted) return undefined;
+  const english = AGENT_CARDS_TEXT[DEFAULT_LOCALE].savings.categories;
+  const keys = Object.keys(english) as (keyof typeof english)[];
+  const key = keys.find((k) =>
+    LOCALE_CODES.some(
+      (code) =>
+        code !== DEFAULT_LOCALE &&
+        AGENT_CARDS_TEXT[code].savings.categories[k].toLowerCase() === wanted,
+    ),
+  );
+  return key ? english[key] : undefined;
+}
+
 /** The savings choosers the design draws. A Custom row opens a field in the card. */
-const SAVINGS_AMOUNTS: ChatOption[] = [
+const savingsAmounts = (t: AgentCardsText): ChatOption[] => [
   { label: "$1000" },
   { label: "$10,000" },
   { label: "$25,000" },
   { label: "$100,000" },
-  { label: "Custom Amount", custom: true, placeholder: "Enter an amount" },
+  {
+    label: t.common.customAmount,
+    custom: true,
+    placeholder: t.savings.amountPlaceholder,
+  },
 ];
 
-const SAVINGS_DURATIONS: ChatOption[] = [
-  { label: "30 days" },
-  { label: "60 days" },
-  { label: "90 days" },
-  { label: "Custom", custom: true, placeholder: "Number of days" },
+const savingsDurations = (t: AgentCardsText): ChatOption[] => [
+  { label: t.savings.days(30) },
+  { label: t.savings.days(60) },
+  { label: t.savings.days(90) },
+  {
+    label: t.savings.customDuration,
+    custom: true,
+    placeholder: t.savings.durationPlaceholder,
+  },
 ];
 
-const SAVINGS_INITIAL_DEPOSITS: ChatOption[] = [
-  { label: "$0 (Skip for now)", reply: "$0" },
+const savingsInitialDeposits = (t: AgentCardsText): ChatOption[] => [
+  { label: t.savings.skipDeposit, reply: "$0" },
   { label: "$10", reply: "$10" },
   { label: "$25", reply: "$25" },
   { label: "$50", reply: "$50" },
-  { label: "Custom Amount", custom: true, placeholder: "Amount in USD" },
+  {
+    label: t.common.customAmount,
+    custom: true,
+    placeholder: t.savings.usdPlaceholder,
+  },
 ];
 
-const SAVINGS_DEPOSIT_QUICK_AMOUNTS: ChatOption[] = [
+const savingsDepositQuickAmounts = (t: AgentCardsText): ChatOption[] => [
   { label: "$25", reply: "$25" },
   { label: "$50", reply: "$50" },
   { label: "$100", reply: "$100" },
   { label: "$250", reply: "$250" },
-  { label: "Custom Amount", custom: true, placeholder: "Amount in USD" },
+  {
+    label: t.common.customAmount,
+    custom: true,
+    placeholder: t.savings.usdPlaceholder,
+  },
 ];
 
 /** The two networks a Stellar swap can run on. */
-const SWAP_NETWORKS: ChatOption[] = [
+const swapNetworks = (t: AgentCardsText): ChatOption[] => [
   {
     label: "Stellar Testnet",
-    description: "Test tokens",
+    description: t.swap.testnetDescription,
     icon: "crypto",
-    reply: "Swap on Stellar Testnet",
+    reply: t.swap.onNetwork("Stellar Testnet"),
   },
   {
     label: "Stellar Mainnet",
-    description: "Live funds from your wallet",
+    description: t.swap.mainnetDescription,
     icon: "crypto",
-    reply: "Swap on Stellar Mainnet",
+    reply: t.swap.onNetwork("Stellar Mainnet"),
   },
 ];
 
 /** Soroswap trades XLM against USDC; there is no third asset to offer. */
 const SWAP_ASSETS = ["XLM", "USDC"] as const;
 
-const swapFromOptions = (): ChatOption[] =>
+const swapFromOptions = (t: AgentCardsText): ChatOption[] =>
   SWAP_ASSETS.map((token) => ({
     label: token,
     logo: getAssetLogo(token),
-    reply: `Swap from ${token}`,
+    reply: t.swap.from(token),
   }));
 
-const swapToOptions = (from: string): ChatOption[] =>
+const swapToOptions = (from: string, t: AgentCardsText): ChatOption[] =>
   SWAP_ASSETS.filter((token) => token !== from).map((token) => ({
     label: token,
     logo: getAssetLogo(token),
-    reply: `Receive ${token}`,
+    reply: t.swap.receive(token),
   }));
 
-const swapAmountOptions = (token: string): ChatOption[] => [
+const swapAmountOptions = (token: string, t: AgentCardsText): ChatOption[] => [
   { label: `10 ${token}` },
   { label: `25 ${token}` },
   { label: `50 ${token}` },
   { label: `100 ${token}` },
-  { label: "Custom Amount", custom: true, placeholder: `Amount in ${token}` },
+  {
+    label: t.common.customAmount,
+    custom: true,
+    placeholder: t.swap.amountIn(token),
+  },
 ];
 
 /** Supported chains for cross-chain USDC bridging via Circle CCTP v2. */
 async function getBridgeSourceChainOptions(
+  text: AgentCardsText,
   userId?: string,
   stellarAddress?: string,
   toChain?: "stellar" | "base" | "ethereum" | null,
@@ -450,7 +492,7 @@ async function getBridgeSourceChainOptions(
         description: "Circle CCTP v2",
         amount: `${stellarUsdc} USDC`,
         logo: "/coins/xlm.webp",
-        reply: "Bridge from Stellar",
+        reply: text.bridge.from("Stellar"),
       },
       {
         id: "base",
@@ -458,7 +500,7 @@ async function getBridgeSourceChainOptions(
         description: "Circle CCTP v2",
         amount: `${baseUsdc} USDC`,
         logo: "/coins/base.webp",
-        reply: "Bridge from Base",
+        reply: text.bridge.from("Base"),
       },
       {
         id: "ethereum",
@@ -466,7 +508,7 @@ async function getBridgeSourceChainOptions(
         description: "Circle CCTP v2",
         amount: `${ethUsdc} USDC`,
         logo: "/coins/eth.webp",
-        reply: "Bridge from Ethereum",
+        reply: text.bridge.from("Ethereum"),
       },
     ];
 
@@ -483,6 +525,7 @@ async function getBridgeSourceChainOptions(
 
 function bridgeDestChains(
   fromChain: "stellar" | "base" | "ethereum",
+  t: AgentCardsText,
 ): ChatOption[] {
   const all: {
     id: "stellar" | "base" | "ethereum";
@@ -496,21 +539,21 @@ function bridgeDestChains(
         label: "Stellar",
         description: "Circle CCTP v2",
         logo: "/coins/xlm.webp",
-        reply: "Bridge to Stellar",
+        reply: t.bridge.to("Stellar"),
       },
       {
         id: "base",
         label: "Base",
         description: "Circle CCTP v2",
         logo: "/coins/base.webp",
-        reply: "Bridge to Base",
+        reply: t.bridge.to("Base"),
       },
       {
         id: "ethereum",
         label: "Ethereum",
         description: "Circle CCTP v2",
         logo: "/coins/eth.webp",
-        reply: "Bridge to Ethereum",
+        reply: t.bridge.to("Ethereum"),
       },
     ];
   return all
@@ -523,12 +566,16 @@ function bridgeDestChains(
     }));
 }
 
-const BRIDGE_AMOUNTS: ChatOption[] = [
+const bridgeAmounts = (t: AgentCardsText): ChatOption[] => [
   { label: "1 USDC", amount: "$1.00", logo: "/coins/usdc.webp", reply: "1 USDC" },
   { label: "5 USDC", amount: "$5.00", logo: "/coins/usdc.webp", reply: "5 USDC" },
   { label: "10 USDC", amount: "$10.00", logo: "/coins/usdc.webp", reply: "10 USDC" },
   { label: "25 USDC", amount: "$25.00", logo: "/coins/usdc.webp", reply: "25 USDC" },
-  { label: "Custom Amount", custom: true, placeholder: "Enter amount in USDC" },
+  {
+    label: t.common.customAmount,
+    custom: true,
+    placeholder: t.bridge.amountPlaceholder,
+  },
 ];
 
 /** Offered when an on-ramp is under the minimum: the minimum, two round sums, or their own. */
@@ -536,16 +583,20 @@ function onrampAmountOptions(
   asset: string,
   token: string,
   nairaPerToken: number,
+  t: AgentCardsText,
 ): ChatOption[] {
   const chain = asset.split(":")[0] ?? "";
-  const where = `${token} on ${chain.charAt(0).toUpperCase()}${chain.slice(1)}`;
+  const where = t.common.tokenOn(
+    token,
+    `${chain.charAt(0).toUpperCase()}${chain.slice(1)}`,
+  );
   const row = (usd: number): ChatOption => {
     const naira = Math.ceil(usd * nairaPerToken);
     return {
       label: formatNaira(naira),
       amount: `$${usd.toFixed(2)}`,
       logo: getAssetLogo(token),
-      reply: `Deposit ₦${naira.toLocaleString("en-NG")} for ${where}`,
+      reply: t.onramp.depositFor(naira.toLocaleString("en-NG"), where),
     };
   };
   const min = onrampMinNaira(nairaPerToken);
@@ -554,19 +605,24 @@ function onrampAmountOptions(
     row(5),
     row(10),
     {
-      label: "Custom Amount",
+      label: t.common.customAmount,
       custom: true,
-      placeholder: `Amount in naira, ₦${min.toLocaleString("en-NG")} or more`,
+      placeholder: t.onramp.minPlaceholder(min.toLocaleString("en-NG")),
     },
   ];
 }
 
 /** Where to send a deposit instead when their Stellar wallet can't take USDC yet. */
-function stellarOnrampFallbacks(fiatAmount: number): ChatOption[] {
+function stellarOnrampFallbacks(
+  fiatAmount: number,
+  t: AgentCardsText,
+): ChatOption[] {
   const naira = fiatAmount.toLocaleString("en-NG");
+  const onBase = t.common.tokenOn("USDC", "Base");
+  const onSolana = t.common.tokenOn("USDC", "Solana");
   return [
-    { label: "USDC on Base", logo: getAssetLogo("base"), reply: `Deposit ₦${naira} for USDC on Base` },
-    { label: "USDC on Solana", logo: getAssetLogo("sol"), reply: `Deposit ₦${naira} for USDC on Solana` },
+    { label: onBase, logo: getAssetLogo("base"), reply: t.onramp.depositFor(naira, onBase) },
+    { label: onSolana, logo: getAssetLogo("sol"), reply: t.onramp.depositFor(naira, onSolana) },
   ];
 }
 
@@ -677,10 +733,14 @@ export async function executeTool(
   userCtx: {
     stellarAddress: string;
     userId?: string;
+    /** Language for the text on the cards this builds. */
+    locale?: Locale;
   },
 ): Promise<ToolResult> {
   const name = toolName as JumpaToolName;
   const userId = userCtx.userId || "UNKNOWN";
+  const locale = userCtx.locale ?? DEFAULT_LOCALE;
+  const t = AGENT_CARDS_TEXT[locale];
 
   switch (name) {
     case "analyze_image": {
@@ -721,18 +781,16 @@ export async function executeTool(
       const parsedFromChain = parseBridgeChain(fromChain);
       const parsedToChain = parseBridgeChain(toChain);
 
-      let cleanAmount: string | null = null;
-      if (amount && typeof amount === "string") {
-        const cleaned = amount.replace(/[^0-9.]/g, "");
-        const num = parseFloat(cleaned);
-        if (!isNaN(num) && num > 0) {
-          cleanAmount = cleaned;
-        }
-      }
+      const normalizedAmount = normalizeAmount(amount);
+      const cleanAmount =
+        normalizedAmount !== null && Number(normalizedAmount) > 0
+          ? normalizedAmount
+          : null;
 
       // Step 1: Source chain picker
       if (!parsedFromChain) {
         const options = await getBridgeSourceChainOptions(
+          t,
           userId,
           userCtx.stellarAddress,
           parsedToChain,
@@ -757,7 +815,7 @@ export async function executeTool(
           summaryForAI: `Bridging from **${fromDisplayName}** — select the network to receive the funds.`,
           cardHint: {
             type: "options",
-            data: { options: bridgeDestChains(parsedFromChain) },
+            data: { options: bridgeDestChains(parsedFromChain, t) },
           },
           requiresConfirmation: false,
         };
@@ -773,7 +831,7 @@ export async function executeTool(
           summaryForAI: `Select or enter the amount of **USDC** to bridge from **${fromDisplayName}** to **${toDisplayName}**.`,
           cardHint: {
             type: "options",
-            data: { options: BRIDGE_AMOUNTS },
+            data: { options: bridgeAmounts(t) },
           },
           requiresConfirmation: false,
         };
@@ -817,23 +875,23 @@ export async function executeTool(
         quote.toChain === "stellar" ? stellarAddr : evmAddr;
 
       const cardData: BridgeCard = {
-        title: "Bridge",
-        status: { lead: "Arrival ", value: quote.estimatedTime || "~20s" },
+        title: t.bridge.title,
+        status: { lead: t.bridge.arrival, value: quote.estimatedTime || "~20s" },
         pay: {
-          caption: "YOU PAY",
+          caption: t.common.youPay,
           value: quote.amountIn,
           badge: quote.fromToken,
           chain: quote.fromChain,
         },
         receive: {
-          caption: "YOU RECEIVE",
+          caption: t.common.youReceive,
           value: quote.amountOut,
           badge: quote.toToken,
           chain: quote.toChain,
         },
         stats: [
-          { lead: "Rate ", value: quote.rate },
-          { lead: "Fee ", value: quote.fee === "0.00" ? "0.00 USDC" : quote.fee },
+          { lead: t.bridge.rate, value: quote.rate },
+          { lead: t.bridge.fee, value: quote.fee === "0.00" ? "0.00 USDC" : quote.fee },
         ],
       };
 
@@ -875,7 +933,7 @@ export async function executeTool(
         return {
           toolName: name,
           summaryForAI: "Which network should the swap run on?",
-          cardHint: { type: "options", data: { options: SWAP_NETWORKS } },
+          cardHint: { type: "options", data: { options: swapNetworks(t) } },
           requiresConfirmation: false,
         };
       }
@@ -890,7 +948,7 @@ export async function executeTool(
         return {
           toolName: name,
           summaryForAI: "Which token are they swapping from?",
-          cardHint: { type: "options", data: { options: swapFromOptions() } },
+          cardHint: { type: "options", data: { options: swapFromOptions(t) } },
           requiresConfirmation: false,
         };
       }
@@ -902,20 +960,20 @@ export async function executeTool(
           summaryForAI: `Swapping **${from}** — which token should they receive?`,
           cardHint: {
             type: "options",
-            data: { options: swapToOptions(from) },
+            data: { options: swapToOptions(from, t) },
           },
           requiresConfirmation: false,
         };
       }
 
-      const size = Number(amount?.replace(/[^0-9.]/g, ""));
+      const size = parseAmountInput(amount) ?? Number.NaN;
       if (!Number.isFinite(size) || size <= 0) {
         return {
           toolName: name,
           summaryForAI: `How much **${from}** should be swapped for **${to}**?`,
           cardHint: {
             type: "options",
-            data: { options: swapAmountOptions(from) },
+            data: { options: swapAmountOptions(from, t) },
           },
           requiresConfirmation: false,
         };
@@ -942,12 +1000,12 @@ export async function executeTool(
                       avail > 0
                         ? [
                           {
-                            label: `Swap all (${formattedAvail} ${from})`,
-                            reply: `Swap ${formattedAvail} ${from} to ${to} on Stellar ${chosen}`,
+                            label: t.swap.all(formattedAvail, from),
+                            reply: t.swap.amountReply(formattedAvail, from, to, chosen),
                           },
                           {
-                            label: `Swap half (${(avail / 2).toFixed(2)} ${from})`,
-                            reply: `Swap ${(avail / 2).toFixed(2)} ${from} to ${to} on Stellar ${chosen}`,
+                            label: t.swap.half((avail / 2).toFixed(2), from),
+                            reply: t.swap.amountReply((avail / 2).toFixed(2), from, to, chosen),
                           },
                         ]
                         : [],
@@ -1005,12 +1063,12 @@ export async function executeTool(
                       avail > 0
                         ? [
                           {
-                            label: `Swap all (${formattedAvail} ${fromToken})`,
-                            reply: `Swap ${formattedAvail} ${fromToken} to ${toToken} on Stellar ${network}`,
+                            label: t.swap.all(formattedAvail, fromToken),
+                            reply: t.swap.amountReply(formattedAvail, fromToken, toToken, network),
                           },
                           {
-                            label: `Swap half (${(avail / 2).toFixed(2)} ${fromToken})`,
-                            reply: `Swap ${(avail / 2).toFixed(2)} ${fromToken} to ${toToken} on Stellar ${network}`,
+                            label: t.swap.half((avail / 2).toFixed(2), fromToken),
+                            reply: t.swap.amountReply((avail / 2).toFixed(2), fromToken, toToken, network),
                           },
                         ]
                         : [],
@@ -1050,14 +1108,15 @@ export async function executeTool(
       }
 
       const cardData: QuoteCardData = {
-        title: "Swap",
+        title: t.swap.title,
         status: { lead: "", value: "" },
-        pay: { caption: "YOU PAY", value: quote.amountIn, badge: fromToken },
+        pay: { caption: t.common.youPay, value: quote.amountIn, badge: fromToken },
         receive: {
-          caption: "YOU RECEIVE",
+          caption: t.common.youReceive,
           value: quote.amountOut,
           badge: toToken,
         },
+        // Leads stay English: QuoteCard finds these stats by "Rate" / "Fee".
         stats: [
           { lead: "Rate ", value: quote.rate },
           { lead: "Est. Fee ", value: quote.estimatedFee },
@@ -1186,21 +1245,21 @@ export async function executeTool(
         cardHint: {
           type: "accounts",
           data: {
-            title: "Jumpa Naira account",
+            title: t.nairaAccount.title,
             account: {
               lines: [
                 {
-                  label: "Account Name",
+                  label: t.common.accountName,
                   value: aellaAcct.accountName || "",
                 },
-                { label: "Bank Name", value: aellaAcct.bankName },
-                { label: "Balance", value: balText },
+                { label: t.common.bankName, value: aellaAcct.bankName },
+                { label: t.nairaAccount.balance, value: balText },
               ],
               field: {
-                caption: "ACCOUNT NUMBER",
+                caption: t.common.accountNumber,
                 value: aellaAcct.accountNumber,
               },
-              action: { label: "Copy", kind: "copy" },
+              action: { label: t.common.copy, kind: "copy" },
             },
           },
         },
@@ -1210,7 +1269,8 @@ export async function executeTool(
 
     // ── Send Funds
     case "send_funds": {
-      const amount = String(toolArgs.amount || "0");
+      // Canonical digits, so the card shows exactly the amount the transfer will move.
+      const amount = normalizeAmount(toolArgs.amount) ?? "0";
       const token = String(toolArgs.token || "XLM").toUpperCase();
       const chain = String(toolArgs.chain || "stellar").toLowerCase();
       const network = (toolArgs.network || "testnet") as "testnet" | "mainnet";
@@ -1300,7 +1360,7 @@ export async function executeTool(
             : chain;
 
       const cardData = {
-        title: "Transfer Funds",
+        title: t.transfer.title,
         contact: {
           name:
             savedRecipientName ||
@@ -1316,8 +1376,8 @@ export async function executeTool(
           avatar:
             "https://res.cloudinary.com/dyedbeksr/image/upload/v1763964534/Group_1000003624_nrunnu.png",
         },
-        amount: { caption: "YOU'LL SEND", value: `${amount} ${token}` },
-        prompt: "Confirm transfer details",
+        amount: { caption: t.transfer.youllSend, value: `${amount} ${token}` },
+        prompt: t.transfer.prompt,
         options: [{ symbol: token, balance: actualBalance, amount, selected: true }],
       };
 
@@ -1342,7 +1402,7 @@ export async function executeTool(
       const {
         assetCode = "ARS",
         type = "deposit",
-        amount = "20",
+        amount: rawAmount = "20",
         anchorName = "Anclap (Mainnet)",
       } = toolArgs as {
         assetCode?: string;
@@ -1351,6 +1411,7 @@ export async function executeTool(
         anchorName?: string;
       };
 
+      const amount = normalizeAmount(rawAmount) ?? "20";
       let stellarAddress = userCtx?.stellarAddress;
       let userName = "Jumpa User";
       let userEmail = "";
@@ -1440,10 +1501,10 @@ export async function executeTool(
         }
 
         const cleanFiat = fiatAmount
-          ? Number(String(fiatAmount).replace(/[^\d.]/g, ""))
+          ? (parseAmountInput(fiatAmount) ?? 0)
           : 0;
         const cleanCrypto = cryptoAmount
-          ? Number(String(cryptoAmount).replace(/[^\d.]/g, ""))
+          ? (parseAmountInput(cryptoAmount) ?? 0)
           : 0;
         if (!(cleanFiat > 0) && !(cleanCrypto > 0)) {
           throw new Error("Please specify the amount in Naira (fiatAmount) or crypto (cryptoAmount).");
@@ -1477,7 +1538,7 @@ export async function executeTool(
               "so no order was created. Ask them to pick an amount from the card.",
             cardHint: {
               type: "options",
-              data: { options: onrampAmountOptions(asset, token, nairaPerToken) },
+              data: { options: onrampAmountOptions(asset, token, nairaPerToken, t) },
             },
             requiresConfirmation: false,
           };
@@ -1492,7 +1553,7 @@ export async function executeTool(
               "couldn't land there. Offer USDC on Base or Solana from the card instead.",
             cardHint: {
               type: "options",
-              data: { options: stellarOnrampFallbacks(amount) },
+              data: { options: stellarOnrampFallbacks(amount, t) },
             },
             requiresConfirmation: false,
           };
@@ -1557,20 +1618,21 @@ export async function executeTool(
             if (availableNaira >= totalDebit) {
               const chainLabel =
                 chainName.charAt(0).toUpperCase() + chainName.slice(1);
-              const externalReply =
-                cleanFiat > 0
-                  ? `Pay from another bank for ₦${quotedFiat} ${token} on ${chainName}`
-                  : `Pay from another bank for ${cleanCrypto} ${token} on ${chainName}`;
+              const externalReply = t.onramp.payElsewhereReply(
+                cleanFiat > 0 ? `₦${quotedFiat}` : `${cleanCrypto}`,
+                token,
+                chainName,
+              );
               const transferCard = {
                 contact: {
-                  name: `Buy ${token}`,
-                  handle: `Jumpa Naira account · Fee ₦${aellaFee.toLocaleString("en-NG")}`,
+                  name: t.onramp.buyToken(token),
+                  handle: t.onramp.nairaFeeHandle(aellaFee.toLocaleString("en-NG")),
                 },
                 amount: {
-                  caption: "TOTAL DEBIT (INCL. FEE)",
+                  caption: t.onramp.totalDebit,
                   value: `₦${totalDebit.toLocaleString("en-NG")}`,
                 },
-                prompt: `Receive ~${quotedCrypto} ${token} on ${chainLabel}`,
+                prompt: t.onramp.receiveOn(quotedCrypto, token, chainLabel),
                 options: [
                   {
                     symbol: "NGN",
@@ -1580,7 +1642,7 @@ export async function executeTool(
                   },
                 ],
                 secondaryAction: {
-                  label: "Pay from another bank",
+                  label: t.onramp.payElsewhere,
                   reply: externalReply,
                 },
               };
@@ -1611,23 +1673,25 @@ export async function executeTool(
 
             // Insufficient Jumpa Naira balance: show funding details (with Aella bank name) + retry & external bank fallback.
             const shortfall = Math.ceil(totalDebit - availableNaira);
-            const fundedReply =
-              cleanFiat > 0
-                ? `I have funded my Jumpa Naira account, buy ₦${quotedFiat} ${token} on ${chainName}`
-                : `I have funded my Jumpa Naira account, buy ${cleanCrypto} ${token} on ${chainName}`;
-            const externalReply =
-              cleanFiat > 0
-                ? `Pay from another bank for ₦${quotedFiat} ${token} on ${chainName}`
-                : `Pay from another bank for ${cleanCrypto} ${token} on ${chainName}`;
+            const orderAmount =
+              cleanFiat > 0 ? `₦${quotedFiat}` : `${cleanCrypto}`;
+            const fundedReply = t.onramp.fundedReply(orderAmount, token, chainName);
+            const externalReply = t.onramp.payElsewhereReply(
+              orderAmount,
+              token,
+              chainName,
+            );
 
             const fundedOption: ChatOption = {
-              label: "I have funded my account",
-              description: "Recheck balance and continue",
+              label: t.onramp.funded,
+              description: t.onramp.fundedDescription,
               reply: fundedReply,
             };
             const payExternalOption: ChatOption = {
-              label: "Pay from another bank",
-              description: `Transfer ₦${quotedFiat.toLocaleString("en-NG")} from an external bank`,
+              label: t.onramp.payElsewhere,
+              description: t.onramp.payElsewhereDescription(
+                quotedFiat.toLocaleString("en-NG"),
+              ),
               reply: externalReply,
             };
 
@@ -1641,20 +1705,20 @@ export async function executeTool(
                 ? {
                     type: "accounts",
                     data: {
-                      title: "Jumpa Naira account",
+                      title: t.nairaAccount.title,
                       account: {
                         lines: [
-                          { label: "Bank Name", value: aellaAccount.bankName },
+                          { label: t.common.bankName, value: aellaAccount.bankName },
                           {
-                            label: "Account Name",
+                            label: t.common.accountName,
                             value: aellaAccount.accountName || "",
                           },
                         ],
                         field: {
-                          caption: "ACCOUNT NUMBER",
+                          caption: t.common.accountNumber,
                           value: aellaAccount.accountNumber,
                         },
-                        action: { label: "Copy", kind: "copy" },
+                        action: { label: t.common.copy, kind: "copy" },
                       },
                       options: [fundedOption, payExternalOption],
                     },
@@ -1700,8 +1764,8 @@ export async function executeTool(
             account_name: res.temporaryWallet?.accountName || "",
             account_number: res.temporaryWallet?.accountNumber || "",
             note: [
-              ...(payBy ? [`This account expires at ${payBy}. Pay before then.`] : []),
-              "Transfer the exact amount from a bank account in your own name.",
+              ...(payBy ? [t.onramp.expiresAt(payBy)] : []),
+              t.onramp.exactAmountNote,
             ],
           };
 
@@ -1776,7 +1840,7 @@ export async function executeTool(
 
         const finalFiatAmount = String(amount);
         cardData = {
-          title: "Buy Crypto / Deposit",
+          title: t.onramp.title,
           fiatAmount: finalFiatAmount,
           fiatCurrency: "NGN",
           cryptoAmount: destinationAmount,
@@ -1892,8 +1956,8 @@ export async function executeTool(
         let finalCryptoAmount: string;
         let expectedUsdcAmount: number;
 
-        const rawFiat = fiatAmount ? Number(String(fiatAmount).replace(/[^\d.]/g, "")) : 0;
-        const rawCrypto = cryptoAmount ? Number(String(cryptoAmount).replace(/[^\d.]/g, "")) : 0;
+        const rawFiat = parseAmountInput(fiatAmount) ?? 0;
+        const rawCrypto = parseAmountInput(cryptoAmount) ?? 0;
 
         const effectiveFee = environment.SWITCH_JUMPA_FEE;
         const feePct = effectiveFee / 100;
@@ -2014,20 +2078,20 @@ export async function executeTool(
             const availableNaira = aellaAccount.balance;
 
             if (availableNaira >= totalDebit) {
-              const externalReply =
-                rawFiat > 0
-                  ? `Pay from another bank for ₦${cleanFiat} ${tokenUpper}`
-                  : `Pay from another bank for ${rawCrypto} ${tokenUpper}`;
+              const externalReply = t.onramp.payElsewhereReply(
+                rawFiat > 0 ? `₦${cleanFiat}` : `${rawCrypto}`,
+                tokenUpper,
+              );
               const transferCard = {
                 contact: {
-                  name: `Buy ${tokenUpper}`,
-                  handle: `Jumpa Naira account · Fee ₦${aellaFee.toLocaleString("en-NG")}`,
+                  name: t.onramp.buyToken(tokenUpper),
+                  handle: t.onramp.nairaFeeHandle(aellaFee.toLocaleString("en-NG")),
                 },
                 amount: {
-                  caption: "TOTAL DEBIT (INCL. FEE)",
+                  caption: t.onramp.totalDebit,
                   value: `₦${totalDebit.toLocaleString("en-NG")}`,
                 },
-                prompt: `Receive ~${finalCryptoAmount} ${tokenUpper} on Stellar`,
+                prompt: t.onramp.receiveOn(finalCryptoAmount, tokenUpper, "Stellar"),
                 options: [
                   {
                     symbol: "NGN",
@@ -2037,7 +2101,7 @@ export async function executeTool(
                   },
                 ],
                 secondaryAction: {
-                  label: "Pay from another bank",
+                  label: t.onramp.payElsewhere,
                   reply: externalReply,
                 },
               };
@@ -2069,23 +2133,23 @@ export async function executeTool(
             }
 
             const shortfall = Math.ceil(totalDebit - availableNaira);
-            const fundedReply =
-              rawFiat > 0
-                ? `I have funded my Jumpa Naira account, buy ₦${cleanFiat} ${tokenUpper}`
-                : `I have funded my Jumpa Naira account, buy ${rawCrypto} ${tokenUpper}`;
-            const externalReply =
-              rawFiat > 0
-                ? `Pay from another bank for ₦${cleanFiat} ${tokenUpper}`
-                : `Pay from another bank for ${rawCrypto} ${tokenUpper}`;
+            const orderAmount = rawFiat > 0 ? `₦${cleanFiat}` : `${rawCrypto}`;
+            const fundedReply = t.onramp.fundedReply(orderAmount, tokenUpper);
+            const externalReply = t.onramp.payElsewhereReply(
+              orderAmount,
+              tokenUpper,
+            );
 
             const fundedOption: ChatOption = {
-              label: "I have funded my account",
-              description: "Recheck balance and continue",
+              label: t.onramp.funded,
+              description: t.onramp.fundedDescription,
               reply: fundedReply,
             };
             const payExternalOption: ChatOption = {
-              label: "Pay from another bank",
-              description: `Transfer ₦${cleanFiat.toLocaleString("en-NG")} from an external bank`,
+              label: t.onramp.payElsewhere,
+              description: t.onramp.payElsewhereDescription(
+                cleanFiat.toLocaleString("en-NG"),
+              ),
               reply: externalReply,
             };
 
@@ -2099,20 +2163,20 @@ export async function executeTool(
                 ? {
                     type: "accounts",
                     data: {
-                      title: "Jumpa Naira account",
+                      title: t.nairaAccount.title,
                       account: {
                         lines: [
-                          { label: "Bank Name", value: aellaAccount.bankName },
+                          { label: t.common.bankName, value: aellaAccount.bankName },
                           {
-                            label: "Account Name",
+                            label: t.common.accountName,
                             value: aellaAccount.accountName || "",
                           },
                         ],
                         field: {
-                          caption: "ACCOUNT NUMBER",
+                          caption: t.common.accountNumber,
                           value: aellaAccount.accountNumber,
                         },
-                        action: { label: "Copy", kind: "copy" },
+                        action: { label: t.common.copy, kind: "copy" },
                       },
                       options: [fundedOption, payExternalOption],
                     },
@@ -2190,7 +2254,7 @@ export async function executeTool(
 
         const finalFiatStr = String(cleanFiat);
         cardData = {
-          title: `Buy ${tokenUpper} with NGN`,
+          title: t.onramp.customTitle(tokenUpper),
           fiatAmount: finalFiatStr,
           fiatCurrency: "NGN",
           cryptoAmount: finalCryptoAmount,
@@ -2203,8 +2267,13 @@ export async function executeTool(
           // The card renders these as its instruction bullets, so they say what
           // the user has to do — the provider's own name is not an instruction.
           notes: [
-            `Transfer exactly ₦${cleanFiat.toLocaleString()} from a bank account in your own name.`,
-            `${Number(finalCryptoAmount).toLocaleString("en-US", { maximumFractionDigits: 4 })} ${tokenUpper} is locked for this order and lands in your Jumpa Stellar wallet once the transfer confirms.`,
+            t.onramp.customExactNote(cleanFiat.toLocaleString()),
+            t.onramp.customLockedNote(
+              Number(finalCryptoAmount).toLocaleString("en-US", {
+                maximumFractionDigits: 4,
+              }),
+              tokenUpper,
+            ),
           ],
           status: "pending",
           provider: "centiiv",
@@ -2386,6 +2455,7 @@ export async function executeTool(
           : allTokens;
         const sources = fundingOptions(
           relevantTokens.length > 0 ? relevantTokens : allTokens,
+          t,
         );
 
         if (sources.length > 0) {
@@ -2434,7 +2504,7 @@ export async function executeTool(
         return {
           toolName: name,
           summaryForAI: "Which balance would you like to cash out from?",
-          cardHint: { type: "options", data: { options: SELLABLE_ASSETS } },
+          cardHint: { type: "options", data: { options: sellableAssets(t) } },
           flowState: buildFlowState(name, collectedFlowParams, "funding_source"),
           requiresConfirmation: false,
         };
@@ -2443,9 +2513,9 @@ export async function executeTool(
       if (cleanedAccount.length !== 10) {
         const saved = await lastPayoutAccount(userId).catch(() => null);
         const enterRow: ChatOption = {
-          label: "Enter another account number",
+          label: t.offramp.enterAnotherAccount,
           custom: true,
-          placeholder: "10-digit account number",
+          placeholder: t.offramp.accountNumberPlaceholder,
         };
 
         // Prioritize the user's Jumpa Naira account first, while letting them override with another bank.
@@ -2456,9 +2526,9 @@ export async function executeTool(
             saved.accountNumber !== activeAella.accountNumber
           ) {
             overrideOptions.push({
-              label: saved.bankName || "Saved bank account",
+              label: saved.bankName || t.offramp.savedBankAccount,
               description: `${saved.accountName || ""} · ${saved.accountNumber}`.replace(/^\s*·\s*/, ""),
-              reply: `Send it to ${saved.accountNumber} at ${saved.bankName}`,
+              reply: t.offramp.sendTo(saved.accountNumber, saved.bankName),
             });
           }
           overrideOptions.push(enterRow);
@@ -2470,23 +2540,23 @@ export async function executeTool(
             cardHint: {
               type: "accounts",
               data: {
-                title: "Jumpa Naira account",
+                title: t.nairaAccount.title,
                 account: {
                   lines: [
-                    { label: "Account", value: "Jumpa Naira account" },
+                    { label: t.nairaAccount.account, value: t.nairaAccount.title },
                     {
-                      label: "Account Name",
+                      label: t.common.accountName,
                       value: activeAella.accountName || "",
                     },
                   ],
                   field: {
-                    caption: "ACCOUNT NUMBER",
+                    caption: t.common.accountNumber,
                     value: activeAella.accountNumber,
                   },
                   action: {
-                    label: "Confirm",
+                    label: t.common.confirm,
                     kind: "reply",
-                    reply: "Send it to my Jumpa Naira account",
+                    reply: t.nairaAccount.sendToIt,
                   },
                 },
                 options: overrideOptions,
@@ -2504,20 +2574,20 @@ export async function executeTool(
             cardHint: {
               type: "accounts",
               data: {
-                title: "Saved Account",
+                title: t.offramp.savedAccountTitle,
                 account: {
                   lines: [
-                    { label: "Bank Name", value: saved.bankName || "" },
-                    { label: "Account Name", value: saved.accountName || "" },
+                    { label: t.common.bankName, value: saved.bankName || "" },
+                    { label: t.common.accountName, value: saved.accountName || "" },
                   ],
                   field: {
-                    caption: "ACCOUNT NUMBER",
+                    caption: t.common.accountNumber,
                     value: saved.accountNumber || "",
                   },
                   action: {
-                    label: "Confirm",
+                    label: t.common.confirm,
                     kind: "reply",
-                    reply: `Send it to ${saved.accountNumber} at ${saved.bankName}`,
+                    reply: t.offramp.sendTo(saved.accountNumber, saved.bankName),
                   },
                 },
                 options: [enterRow],
@@ -2547,9 +2617,9 @@ export async function executeTool(
             reply: `${entry.bank}`,
           }));
           options.push({
-            label: "Enter bank name",
+            label: t.offramp.enterBankName,
             custom: true,
-            placeholder: "Bank name",
+            placeholder: t.offramp.bankNamePlaceholder,
           });
 
           return {
@@ -2641,18 +2711,8 @@ export async function executeTool(
           );
         }
 
-        const parseFlexibleAmount = (val?: string | number): number => {
-          if (!val) return 0;
-          const str = String(val).trim().toLowerCase();
-          const kMatch = str.match(/^([\d.]+)\s*k$/);
-          if (kMatch) return Number(kMatch[1]) * 1000;
-          const mMatch = str.match(/^([\d.]+)\s*m$/);
-          if (mMatch) return Number(mMatch[1]) * 1000000;
-          return Number(str.replace(/[^\d.]/g, "")) || 0;
-        };
-
-        const cleanCrypto = parseFlexibleAmount(cryptoAmount);
-        const cleanFiat = parseFlexibleAmount(fiatAmount);
+        const cleanCrypto = parseAmountInput(cryptoAmount) ?? 0;
+        const cleanFiat = parseAmountInput(fiatAmount) ?? 0;
 
         let amount: number;
         let appliedRate: number | undefined;
@@ -2953,12 +3013,13 @@ export async function executeTool(
           activeAella?.accountNumber &&
             cleanAccount === activeAella.accountNumber,
         );
+        // Stays English: the confirm route saves it as the beneficiary's bank name.
         const displayBankName = isJumpaNairaDestination
           ? "Jumpa Naira account"
           : paystackBank.name;
 
         const cardData = {
-          title: "Withdrawal",
+          title: t.offramp.title,
           cryptoAmount: String(deposit.totalAmount || deposit.amount),
           cryptoToken: targetToken,
           fiatAmount: String(destinationAmount),
@@ -3043,16 +3104,16 @@ export async function executeTool(
         if (isCentiivDown) {
           const bridgeOptions: ChatOption[] = [
             {
-              label: "Bridge to Solana",
-              description: "Move USDC to Solana to cash out to bank immediately",
+              label: t.bridge.to("Solana"),
+              description: t.offramp.bridgeDescription("Solana"),
               logo: "/coins/sol.webp",
-              reply: "Bridge USDC to Solana",
+              reply: t.offramp.bridgeReply("Solana"),
             },
             {
-              label: "Bridge to Base",
-              description: "Move USDC to Base to cash out to bank immediately",
+              label: t.bridge.to("Base"),
+              description: t.offramp.bridgeDescription("Base"),
               logo: "/coins/base.webp",
-              reply: "Bridge USDC to Base",
+              reply: t.offramp.bridgeReply("Base"),
             },
           ];
 
@@ -3284,8 +3345,13 @@ export async function executeTool(
         "Others",
         "Other",
       ];
-      let chosenCategory = category?.trim();
+      let chosenCategory = storedCategory(category) ?? category?.trim();
       let goalName = rawGoalName?.trim();
+      const translatedGoal = storedCategory(goalName);
+      if (goalName && !chosenCategory && translatedGoal) {
+        chosenCategory = translatedGoal;
+        goalName = undefined;
+      }
 
       // If user provided a name that matches one of the category chips and no category was specified
       if (
@@ -3309,7 +3375,7 @@ export async function executeTool(
           summaryForAI: "Absolutely. What are you saving for?",
           cardHint: {
             type: "options",
-            data: { options: SAVINGS_CATEGORIES },
+            data: { options: savingsCategories(t) },
           },
           requiresConfirmation: false,
         };
@@ -3332,7 +3398,7 @@ export async function executeTool(
           summaryForAI: `Got it, **${goalName}**. How much would you like to save?`,
           cardHint: {
             type: "options",
-            data: { options: SAVINGS_AMOUNTS },
+            data: { options: savingsAmounts(t) },
           },
           requiresConfirmation: false,
         };
@@ -3345,7 +3411,7 @@ export async function executeTool(
           summaryForAI: "When would you like to reach your goal?",
           cardHint: {
             type: "options",
-            data: { options: SAVINGS_DURATIONS },
+            data: { options: savingsDurations(t) },
           },
           requiresConfirmation: false,
         };
@@ -3362,15 +3428,14 @@ export async function executeTool(
           summaryForAI: `Would you like to make an initial deposit into **${goalName}** now?`,
           cardHint: {
             type: "options",
-            data: { options: SAVINGS_INITIAL_DEPOSITS },
+            data: { options: savingsInitialDeposits(t) },
           },
           requiresConfirmation: false,
         };
       }
 
-      const target = Number(amount.replace(/[^0-9.]/g, ""));
-      const initialDeposit =
-        Number(depositAmount.replace(/[^0-9.]/g, "")) || 0;
+      const target = parseAmountInput(amount) ?? Number.NaN;
+      const initialDeposit = parseAmountInput(depositAmount) ?? 0;
       const weekly =
         Number.isFinite(target) && target > 0 && durationDays > 0
           ? `about **$${Math.ceil((target / durationDays) * 7).toLocaleString("en-US")} a week**`
@@ -3385,17 +3450,23 @@ export async function executeTool(
       const cardData = {
         contact: {
           name: goalName,
-          handle: `${chosenCategory || "Savings"} • ${durationDays} days`,
+          handle: t.savings.goalHandle(
+            chosenCategory || t.savings.fallbackCategory,
+            durationDays,
+          ),
           avatar: "savings",
         },
         amount: {
-          caption: initialDeposit > 0 ? "INITIAL DEPOSIT" : "TARGET AMOUNT",
+          caption:
+            initialDeposit > 0
+              ? t.savings.initialDeposit
+              : t.savings.targetAmount,
           value:
             initialDeposit > 0
               ? `$${initialDeposit.toFixed(2)} USDC`
               : `$${target.toLocaleString("en-US")} USDC`,
         },
-        prompt: `Confirm creating saving for ${goalName}`,
+        prompt: t.savings.confirmCreate(goalName),
         options: [
           {
             symbol: "USDC",
@@ -3449,8 +3520,8 @@ export async function executeTool(
             data: {
               options: [
                 {
-                  label: "Create New Savings Goal",
-                  reply: "I want to create a savings goal",
+                  label: t.savings.createGoal,
+                  reply: t.savings.createGoalReply,
                 },
               ],
             },
@@ -3460,7 +3531,7 @@ export async function executeTool(
       }
 
       const chatPlans = activePlans.map((p) =>
-        toChatPlan(p, `Deposit to ${p.name}`),
+        toChatPlan(p, t.savings.depositTo(p.name), t),
       );
 
       const totalSaved = activePlans.reduce(
@@ -3480,9 +3551,9 @@ export async function executeTool(
             plans: chatPlans,
             options: [
               {
-                label: "Create New Savings Goal",
+                label: t.savings.createGoal,
                 icon: "savings",
-                reply: "I want to create a savings goal",
+                reply: t.savings.createGoalReply,
               },
             ],
           },
@@ -3523,9 +3594,9 @@ export async function executeTool(
             data: {
               options: [
                 {
-                  label: "Create New Savings Goal",
+                  label: t.savings.createGoal,
                   icon: "savings",
-                  reply: "I want to create a savings goal",
+                  reply: t.savings.createGoalReply,
                 },
               ],
             },
@@ -3558,7 +3629,7 @@ export async function executeTool(
               type: "plans",
               data: {
                 plans: activePlans.map((p) =>
-                  toChatPlan(p, `Deposit to ${p.name}`),
+                  toChatPlan(p, t.savings.depositTo(p.name), t),
                 ),
               },
             },
@@ -3574,20 +3645,20 @@ export async function executeTool(
           summaryForAI: `How much would you like to deposit into **${targetPlan.name}**?`,
           cardHint: {
             type: "options",
-            data: { options: SAVINGS_DEPOSIT_QUICK_AMOUNTS },
+            data: { options: savingsDepositQuickAmounts(t) },
           },
           requiresConfirmation: false,
         };
       }
 
-      const numAmount = Number(amount.replace(/[^0-9.]/g, ""));
+      const numAmount = parseAmountInput(amount) ?? Number.NaN;
       if (!Number.isFinite(numAmount) || numAmount <= 0) {
         return {
           toolName: name,
           summaryForAI: "Please enter a valid deposit amount.",
           cardHint: {
             type: "options",
-            data: { options: SAVINGS_DEPOSIT_QUICK_AMOUNTS },
+            data: { options: savingsDepositQuickAmounts(t) },
           },
           requiresConfirmation: false,
         };
@@ -3602,14 +3673,17 @@ export async function executeTool(
       const cardData = {
         contact: {
           name: targetPlan.name,
-          handle: `Current: $${(targetPlan.currentAmount || 0).toFixed(2)} • Target: $${(targetPlan.targetAmount || 0).toFixed(2)}`,
+          handle: t.savings.progressHandle(
+            (targetPlan.currentAmount || 0).toFixed(2),
+            (targetPlan.targetAmount || 0).toFixed(2),
+          ),
           avatar: "savings",
         },
         amount: {
-          caption: "YOU'LL DEPOSIT",
+          caption: t.savings.youllDeposit,
           value: `$${numAmount.toFixed(2)} USDC`,
         },
-        prompt: `Confirm deposit to ${targetPlan.name}`,
+        prompt: t.savings.confirmDeposit(targetPlan.name),
         options: [
           {
             symbol: "USDC",
@@ -3689,7 +3763,7 @@ export async function executeTool(
               type: "plans",
               data: {
                 plans: fundedPlans.map((p) =>
-                  toChatPlan(p, `Withdraw from ${p.name}`),
+                  toChatPlan(p, t.savings.withdrawFrom(p.name), t),
                 ),
               },
             },
@@ -3704,7 +3778,7 @@ export async function executeTool(
       if (!amount?.trim()) {
         const withdrawOptions: ChatOption[] = [
           {
-            label: `Full Balance ($${balance.toFixed(2)})`,
+            label: t.savings.fullBalance(balance.toFixed(2)),
             reply: `$${balance.toFixed(2)}`,
           },
           {
@@ -3712,9 +3786,9 @@ export async function executeTool(
             reply: `$${(balance * 0.5).toFixed(2)}`,
           },
           {
-            label: "Custom Amount",
+            label: t.common.customAmount,
             custom: true,
-            placeholder: `Amount (Max $${balance.toFixed(2)})`,
+            placeholder: t.savings.maxPlaceholder(balance.toFixed(2)),
           },
         ];
         return {
@@ -3728,7 +3802,7 @@ export async function executeTool(
         };
       }
 
-      const numAmount = Number(amount.replace(/[^0-9.]/g, ""));
+      const numAmount = parseAmountInput(amount) ?? Number.NaN;
       if (!Number.isFinite(numAmount) || numAmount <= 0) {
         return {
           toolName: name,
@@ -3774,15 +3848,15 @@ export async function executeTool(
           name: targetPlan.name,
           handle:
             penalty > 0
-              ? `Early lock withdrawal (5% penalty: -$${penalty.toFixed(2)})`
-              : `Net payout to wallet: $${netPayout.toFixed(2)} USDC`,
+              ? t.savings.earlyPenalty(penalty.toFixed(2))
+              : t.savings.netPayout(netPayout.toFixed(2)),
           avatar: "savings",
         },
         amount: {
-          caption: "YOU'LL RECEIVE",
+          caption: t.savings.youllReceive,
           value: `$${netPayout.toFixed(2)} USDC`,
         },
-        prompt: `Confirm withdrawal from ${targetPlan.name}`,
+        prompt: t.savings.confirmWithdraw(targetPlan.name),
         options: [
           {
             symbol: "USDC",

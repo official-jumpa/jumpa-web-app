@@ -57,6 +57,9 @@ import {
   updateTransactionByReference,
 } from "@/lib/functions/transactionFunctions";
 import { ALREADY_SUBMITTED } from "@/lib/chat";
+import { AGENT_REPLIES_TEXT } from "@/lib/i18n/agent-replies";
+import { AGENT_CARDS_TEXT } from "@/lib/i18n/agent-cards";
+import { DEFAULT_LOCALE, LOCALE_CODES, type Locale } from "@/lib/i18n/locales";
 import { updateWalletById } from "@/lib/functions/walletFunctions";
 import { logUserActivity, trackRecent } from "@/lib/functions/userFunctions";
 import { createNotification } from "@/lib/functions/notificationFunctions";
@@ -65,6 +68,18 @@ import {
   isLimitError,
 } from "@/lib/functions/transactionLimitFunctions";
 import { formatOneLineError } from "@/lib/utils/api-best-practices";
+
+/** The bridge card's fee row, in whatever language the card was written. */
+function isBridgeFeeLead(lead?: string): boolean {
+  const text = lead?.trim().toLowerCase();
+  return (
+    !!text &&
+    LOCALE_CODES.some(
+      (code) =>
+        text.includes(AGENT_CARDS_TEXT[code].bridge.fee.trim().toLowerCase()),
+    )
+  );
+}
 
 export interface ChatExecutionResult {
   ok: boolean;
@@ -110,6 +125,7 @@ async function recordTransferSuccess(params: {
   fee: string;
   networkLabel: string;
   req?: Request;
+  locale?: Locale;
 }): Promise<ChatExecutionResult> {
   const {
     userId,
@@ -128,7 +144,9 @@ async function recordTransferSuccess(params: {
     fee,
     networkLabel,
     req,
+    locale = DEFAULT_LOCALE,
   } = params;
+  const text = AGENT_REPLIES_TEXT[locale];
 
   captureRequestAuditContext({ req })
     .then((audit) =>
@@ -191,17 +209,17 @@ async function recordTransferSuccess(params: {
   }).catch(() => {});
 
   const receiptCardData = {
-    title: "Transfer",
-    status: "Successful",
+    title: text.receipt.title.transfer,
+    status: text.receipt.status.successful,
     balance: {
-      caption: "SENT",
+      caption: text.receipt.caption.sent,
       value: amount,
       badge: token,
     },
     stats: [
-      { lead: "Recipient ", value: `${toAddress.slice(0, 4)}...${toAddress.slice(-4)}` },
-      { lead: "Network ", value: networkLabel },
-      { lead: "Network Fee ", value: fee },
+      { lead: text.receipt.lead.recipient, value: `${toAddress.slice(0, 4)}...${toAddress.slice(-4)}` },
+      { lead: text.receipt.lead.network, value: networkLabel },
+      { lead: text.receipt.lead.networkFee, value: fee },
     ],
     txHash,
     explorerUrl,
@@ -212,7 +230,7 @@ async function recordTransferSuccess(params: {
     receiptCardData,
     txHash,
     explorerUrl,
-    assistantSummary: "✓ Transfer successful",
+    assistantSummary: text.done.transfer,
   };
 }
 
@@ -228,8 +246,10 @@ export async function executeChatSwap(params: {
   sessionId: string;
   messageId?: string;
   req?: Request;
+  locale?: Locale;
 }): Promise<ChatExecutionResult> {
-  const { wallet, pin, effectiveCardData, txParams, userId, sessionId, messageId, req } = params;
+  const { wallet, pin, effectiveCardData, txParams, userId, sessionId, messageId, req, locale = DEFAULT_LOCALE } = params;
+  const text = AGENT_REPLIES_TEXT[locale];
 
   const payVal = effectiveCardData?.pay?.value || txParams?.fromAmount || "0";
   const payBadge = effectiveCardData?.pay?.badge || txParams?.fromToken || "XLM";
@@ -278,17 +298,17 @@ export async function executeChatSwap(params: {
   }).catch(() => {});
 
   const receiptCardData = {
-    title: "Swap",
-    status: "Successful",
+    title: text.receipt.title.swap,
+    status: text.receipt.status.successful,
     balance: {
-      caption: "RECEIVED",
+      caption: text.receipt.caption.received,
       value: receiveVal,
       badge: receiveBadge,
     },
     stats: [
-      { lead: "Paid ", value: `- ${payVal} ${payBadge}` },
-      { lead: "Received ", value: `+ ${receiveVal} ${receiveBadge}` },
-      { lead: "Network Fee ", value: "0.00001 XLM" },
+      { lead: text.receipt.lead.paid, value: `- ${payVal} ${payBadge}` },
+      { lead: text.receipt.lead.received, value: `+ ${receiveVal} ${receiveBadge}` },
+      { lead: text.receipt.lead.networkFee, value: "0.00001 XLM" },
     ],
     txHash,
     explorerUrl,
@@ -299,7 +319,7 @@ export async function executeChatSwap(params: {
     receiptCardData,
     txHash,
     explorerUrl,
-    assistantSummary: "✓ Swap confirmed",
+    assistantSummary: text.done.swap,
   };
 }
 
@@ -313,8 +333,10 @@ export async function executeChatBridge(params: {
   txParams: any;
   userId: string;
   req?: Request;
+  locale?: Locale;
 }): Promise<ChatExecutionResult> {
-  const { wallet, pin, effectiveCardData, txParams, userId, req } = params;
+  const { wallet, pin, effectiveCardData, txParams, userId, req, locale = DEFAULT_LOCALE } = params;
+  const text = AGENT_REPLIES_TEXT[locale];
 
   const fromAmount = effectiveCardData?.pay?.value || txParams?.fromAmount || "0";
   const fromToken = effectiveCardData?.pay?.badge || txParams?.fromToken || "USDC";
@@ -336,7 +358,7 @@ export async function executeChatBridge(params: {
 
   const fee =
     txParams?.fee ||
-    effectiveCardData?.stats?.find((s: any) => s.lead?.toLowerCase().includes("fee"))?.value ||
+    effectiveCardData?.stats?.find((s: any) => isBridgeFeeLead(s.lead))?.value ||
     (fromChain === "stellar" ? "Sponsored" : "0.00");
 
   const transferType = (txParams?.transferType as "standard" | "fast") || "fast";
@@ -398,22 +420,22 @@ export async function executeChatBridge(params: {
   }).catch(() => null);
 
   const receiptCardData = {
-    title: "Bridge Initiated",
-    status: "Initiated",
+    title: text.receipt.title.bridge,
+    status: text.receipt.status.initiated,
     balance: {
-      caption: "BRIDGED",
+      caption: text.receipt.caption.bridged,
       value: toAmount,
       badge: toToken,
     },
     stats: [
-      { lead: "Sent ", value: `- ${fromAmount} ${fromToken} (${bridgeResult.fromChain})` },
-      { lead: "Received ", value: `+ ${toAmount} ${toToken} (${bridgeResult.toChain})` },
-      { lead: "Fee ", value: fee === "0.00" ? "0.00 USDC" : fee },
+      { lead: text.receipt.lead.sent, value: `- ${fromAmount} ${fromToken} (${bridgeResult.fromChain})` },
+      { lead: text.receipt.lead.received, value: `+ ${toAmount} ${toToken} (${bridgeResult.toChain})` },
+      { lead: text.receipt.lead.fee, value: fee === "0.00" ? "0.00 USDC" : fee },
       {
-        lead: "Recipient ",
+        lead: text.receipt.lead.recipient,
         value: recipientAddress
           ? `${recipientAddress.slice(0, 6)}...${recipientAddress.slice(-6)}`
-          : "Wallet",
+          : text.receipt.value.wallet,
       },
     ],
     txHash: txHash || undefined,
@@ -425,7 +447,7 @@ export async function executeChatBridge(params: {
     receiptCardData,
     txHash,
     explorerUrl,
-    assistantSummary: "✓ Bridge transfer initiated",
+    assistantSummary: text.done.bridge,
   };
 }
 
@@ -438,8 +460,10 @@ export async function executeChatSavings(params: {
   pin: string;
   txParams: any;
   userId: string;
+  locale?: Locale;
 }): Promise<ChatExecutionResult> {
-  const { type, wallet, pin, txParams, userId } = params;
+  const { type, wallet, pin, txParams, userId, locale = DEFAULT_LOCALE } = params;
+  const text = AGENT_REPLIES_TEXT[locale];
 
   if (type === "savings_create") {
     const { name: goalName, category, targetAmount, durationDays, depositAmount } = txParams;
@@ -458,20 +482,20 @@ export async function executeChatSavings(params: {
     return {
       ok: true,
       receiptCardData: {
-        title: "Savings Goal Created",
-        status: "Successful",
+        title: text.receipt.title.savingsCreated,
+        status: text.receipt.status.successful,
         balance: {
-          caption: "TARGET",
+          caption: text.receipt.caption.target,
           value: targetAmount,
           badge: "USDC",
         },
         stats: [
-          { lead: "Goal Name ", value: goalName },
-          { lead: "Duration ", value: `${durationDays} Days` },
-          { lead: "Initial Deposit ", value: depositAmount ? `${depositAmount} USDC` : "0 USDC" },
+          { lead: text.receipt.lead.goalName, value: goalName },
+          { lead: text.receipt.lead.duration, value: text.receipt.value.days(durationDays) },
+          { lead: text.receipt.lead.initialDeposit, value: depositAmount ? `${depositAmount} USDC` : "0 USDC" },
         ],
       },
-      assistantSummary: `✓ Savings goal "${goalName}" created`,
+      assistantSummary: text.done.savingsCreated(goalName),
     };
   }
 
@@ -489,19 +513,19 @@ export async function executeChatSavings(params: {
     return {
       ok: true,
       receiptCardData: {
-        title: "Savings Deposit",
-        status: "Successful",
+        title: text.receipt.title.savingsDeposit,
+        status: text.receipt.status.successful,
         balance: {
-          caption: "DEPOSITED",
+          caption: text.receipt.caption.deposited,
           value: amount,
           badge: "USDC",
         },
         stats: [
-          { lead: "Plan ", value: goalName || "Savings Goal" },
-          { lead: "Amount ", value: `${amount} USDC` },
+          { lead: text.receipt.lead.plan, value: goalName || text.receipt.value.savingsGoal },
+          { lead: text.receipt.lead.amount, value: `${amount} USDC` },
         ],
       },
-      assistantSummary: `✓ Deposited ${amount} USDC into "${goalName || "savings"}"`,
+      assistantSummary: text.done.savingsDeposited(amount, goalName || text.done.savingsFallback),
     };
   }
 
@@ -519,19 +543,19 @@ export async function executeChatSavings(params: {
   return {
     ok: true,
     receiptCardData: {
-      title: "Savings Withdrawal",
-      status: "Successful",
+      title: text.receipt.title.savingsWithdrawal,
+      status: text.receipt.status.successful,
       balance: {
-        caption: "WITHDRAWN",
+        caption: text.receipt.caption.withdrawn,
         value: amount,
         badge: "USDC",
       },
       stats: [
-        { lead: "Plan ", value: goalName || "Savings Goal" },
-        { lead: "Amount ", value: `${amount} USDC` },
+        { lead: text.receipt.lead.plan, value: goalName || text.receipt.value.savingsGoal },
+        { lead: text.receipt.lead.amount, value: `${amount} USDC` },
       ],
     },
-    assistantSummary: `✓ Withdrawn ${amount} USDC from "${goalName || "savings"}"`,
+    assistantSummary: text.done.savingsWithdrawn(amount, goalName || text.done.savingsFallback),
   };
 }
 
@@ -546,8 +570,10 @@ export async function executeChatTransfer(params: {
   sessionId: string;
   messageId?: string;
   req?: Request;
+  locale?: Locale;
 }): Promise<ChatExecutionResult> {
-  const { wallet, pin, txParams, userId, sessionId, messageId, req } = params;
+  const { wallet, pin, txParams, userId, sessionId, messageId, req, locale = DEFAULT_LOCALE } = params;
+  const text = AGENT_REPLIES_TEXT[locale];
 
   const amount = String(txParams?.amount || "0");
   const token = (txParams?.token || "XLM").toUpperCase();
@@ -604,7 +630,7 @@ export async function executeChatTransfer(params: {
     }
     return {
       ok: false,
-      error: "Recipient must be a valid Stellar ('G...'), EVM ('0x...'), Tron ('T...'), or Solana address.",
+      error: text.error.invalidRecipient,
       status: 400,
     };
   }
@@ -619,8 +645,7 @@ export async function executeChatTransfer(params: {
       if (token === "TRX" && (await getTronOwedRaw(userId)) > BigInt(0)) {
         return {
           ok: false,
-          error:
-            "Your last USDT transfer's network fee is still unpaid. Send USDT once to settle it, then send TRX.",
+          error: text.error.tronFeeUnpaid,
           status: 400,
         };
       }
@@ -667,6 +692,7 @@ export async function executeChatTransfer(params: {
         fee: tronRes.feePaid || "0.00",
         networkLabel: "Tron",
         req,
+        locale,
       });
     }
 
@@ -699,6 +725,7 @@ export async function executeChatTransfer(params: {
         fee: "0.00",
         networkLabel: targetChain === "eth" ? "Ethereum" : "Base",
         req,
+        locale,
       });
     }
 
@@ -728,6 +755,7 @@ export async function executeChatTransfer(params: {
         fee: "0.000005 SOL",
         networkLabel: "Solana",
         req,
+        locale,
       });
     }
 
@@ -758,6 +786,7 @@ export async function executeChatTransfer(params: {
       fee: "0.00001 XLM",
       networkLabel: "Stellar",
       req,
+      locale,
     });
   } catch (err: any) {
     console.error(`[Chat] Transfer failed: ${formatOneLineError(err)}`);
@@ -779,8 +808,10 @@ export async function executeChatOfframp(params: {
   txParams: any;
   userId: string;
   req?: Request;
+  locale?: Locale;
 }): Promise<ChatExecutionResult> {
-  const { wallet, pin, effectiveCardData, txParams, userId, req } = params;
+  const { wallet, pin, effectiveCardData, txParams, userId, req, locale = DEFAULT_LOCALE } = params;
+  const text = AGENT_REPLIES_TEXT[locale];
 
   const cryptoAmount = effectiveCardData?.cryptoAmount || txParams?.cryptoAmount || "0";
   const cryptoToken = effectiveCardData?.cryptoToken || txParams?.cryptoToken || "USDC";
@@ -793,7 +824,7 @@ export async function executeChatOfframp(params: {
   const rawAsset = (effectiveCardData?.asset || txParams?.asset || "").trim();
 
   if (!depositAddress) {
-    return { ok: false, error: "Deposit address missing. Please initiate a new offramp.", status: 400 };
+    return { ok: false, error: text.error.depositAddressMissing, status: 400 };
   }
 
   // A provider order takes one deposit. A second one to the same address is never paid out.
@@ -874,7 +905,7 @@ export async function executeChatOfframp(params: {
     return {
       ok: false,
       consumed: true,
-      error: transferResult.error || "On-chain crypto transfer failed.",
+      error: transferResult.error || text.error.onchainFailed,
       status: 400,
     };
   }
@@ -934,26 +965,26 @@ export async function executeChatOfframp(params: {
   }).catch(() => {});
 
   const receiptCardData = {
-    title: "Withdrawal Processing",
-    status: "Processing",
+    title: text.receipt.title.withdrawal,
+    status: text.receipt.status.processing,
     balance: {
-      caption: "PROCESSING",
+      caption: text.receipt.caption.processing,
       value: Number(fiatAmount).toLocaleString(),
       badge: "NGN",
     },
     stats: [
-      { lead: "Bank ", value: bankName },
-      { lead: "Account Name ", value: accountName },
+      { lead: text.receipt.lead.bank, value: bankName },
+      { lead: text.receipt.lead.accountName, value: accountName },
       {
-        lead: "Account No. ",
+        lead: text.receipt.lead.accountNo,
         value:
           accountNumber.length === 10
             ? `${accountNumber.slice(0, 3)}****${accountNumber.slice(-3)}`
             : accountNumber,
       },
-      { lead: "Asset Withdrawn ", value: cryptoAmount, badge: cryptoToken },
+      { lead: text.receipt.lead.assetWithdrawn, value: cryptoAmount, badge: cryptoToken },
       {
-        lead: "Time ",
+        lead: text.receipt.lead.time,
         value: new Date().toLocaleTimeString("en-US", {
           hour: "2-digit",
           minute: "2-digit",
@@ -969,7 +1000,7 @@ export async function executeChatOfframp(params: {
     receiptCardData,
     txHash,
     explorerUrl,
-    assistantSummary: `✓ Withdrawal processing for ${bankName || "bank"}`,
+    assistantSummary: text.done.withdrawal(bankName || text.done.bankFallback),
   };
 }
 
@@ -985,8 +1016,10 @@ export async function executeChatAellaOnramp(params: {
   sessionId: string;
   messageId?: string;
   req?: Request;
+  locale?: Locale;
 }): Promise<ChatExecutionResult> {
-  const { wallet, txParams, userId, sessionId, messageId, req } = params;
+  const { wallet, txParams, userId, sessionId, messageId, req, locale = DEFAULT_LOCALE } = params;
+  const text = AGENT_REPLIES_TEXT[locale];
 
   if (environment.NGN_WITHDRAWALS_PAUSED) {
     return {
@@ -1057,7 +1090,7 @@ export async function executeChatAellaOnramp(params: {
         if (!treasuryAddress) {
           return {
             ok: false,
-            error: "Jumpa Treasury address is missing for this order.",
+            error: text.error.treasuryMissing,
             status: 500,
           };
         }
@@ -1106,7 +1139,7 @@ export async function executeChatAellaOnramp(params: {
       if (!result.success || !result.data) {
         return {
           ok: false,
-          error: result.message || "Could not initiate conversion order.",
+          error: result.message || text.error.conversionNotStarted,
           status: result.status || 400,
         };
       }
@@ -1124,7 +1157,7 @@ export async function executeChatAellaOnramp(params: {
   } catch (initErr: any) {
     return {
       ok: false,
-      error: initErr?.message || "Failed to initiate conversion order.",
+      error: initErr?.message || text.error.conversionFailed,
       status: 502,
     };
   }
@@ -1202,8 +1235,7 @@ export async function executeChatAellaOnramp(params: {
       return {
         ok: false,
         consumed: true,
-        error:
-          "Your Naira transfer is taking longer than usual and is still processing. Check your transactions before trying again.",
+        error: text.error.nairaSlow,
         status: 424,
       };
     }
@@ -1225,7 +1257,7 @@ export async function executeChatAellaOnramp(params: {
       error:
         payoutErr instanceof Error && payoutErr.message.length < 140
           ? payoutErr.message
-          : "Could not complete transfer from your Jumpa Naira account. Please try again.",
+          : text.error.nairaPayoutFailed,
       status: 400,
     };
   }
@@ -1273,24 +1305,24 @@ export async function executeChatAellaOnramp(params: {
     ok: true,
     txHash: reference,
     receiptCardData: {
-      title: "Conversion Processing",
-      status: "Delivering",
+      title: text.receipt.title.conversion,
+      status: text.receipt.status.delivering,
       balance: {
-        caption: "YOU RECEIVE",
+        caption: text.receipt.caption.youReceive,
         value: destinationAmount,
         badge: cryptoToken,
       },
       stats: [
-        { lead: "Paid From ", value: "Jumpa Naira account" },
-        { lead: "Amount ", value: `₦${fiatAmount.toLocaleString("en-NG")}` },
-        { lead: "Transfer Fee ", value: `₦${payout.fee.toLocaleString("en-NG")}` },
+        { lead: text.receipt.lead.paidFrom, value: text.receipt.value.nairaAccount },
+        { lead: text.receipt.lead.amount, value: `₦${fiatAmount.toLocaleString("en-NG")}` },
+        { lead: text.receipt.lead.transferFee, value: `₦${payout.fee.toLocaleString("en-NG")}` },
         {
-          lead: "Total Debited ",
+          lead: text.receipt.lead.totalDebited,
           value: `₦${payout.totalDebited.toLocaleString("en-NG")}`,
         },
-        { lead: "Network ", value: networkLabel },
+        { lead: text.receipt.lead.network, value: networkLabel },
         {
-          lead: "Time ",
+          lead: text.receipt.lead.time,
           value: new Date().toLocaleTimeString("en-US", {
             hour: "2-digit",
             minute: "2-digit",
@@ -1300,6 +1332,10 @@ export async function executeChatAellaOnramp(params: {
         },
       ],
     },
-    assistantSummary: `✓ Paid ₦${payout.totalDebited.toLocaleString("en-NG")} from your Jumpa Naira account. Your ${destinationAmount} ${cryptoToken} will arrive within 1–5 mins.`,
+    assistantSummary: text.done.nairaConversion(
+      `₦${payout.totalDebited.toLocaleString("en-NG")}`,
+      destinationAmount,
+      cryptoToken,
+    ),
   };
 }

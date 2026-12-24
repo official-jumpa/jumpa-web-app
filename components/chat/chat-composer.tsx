@@ -14,6 +14,7 @@ import {
 } from "@/components/chat/attachment-strip";
 import { VoiceWave } from "@/components/chat/voice-bar";
 import { VoicePreviewPill } from "@/components/chat/voice-preview-pill";
+import { useTranslations } from "@/components/i18n/locale-provider";
 import { CirclePlusIcon } from "@/components/ui/icons/circle-plus";
 import { CircleStopIcon } from "@/components/ui/icons/circle-stop";
 import { MicrophoneIcon } from "@/components/ui/icons/microphone";
@@ -27,6 +28,7 @@ import {
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENTS,
 } from "@/lib/chat-attachments";
+import { CHAT_TEXT } from "@/lib/i18n/chat";
 
 /** How tall the field is allowed to grow before it starts scrolling. */
 const MAX_LINES = 3;
@@ -73,7 +75,7 @@ export function ChatComposer({
   onChange,
   onSend,
   disabled = false,
-  placeholder = "Tap to start typing...",
+  placeholder,
   tone = "dock",
   autoFocus = true,
   staged = false,
@@ -82,6 +84,7 @@ export function ChatComposer({
   uploadUrl = "/api/v1/chat/attachments",
   deletable = true,
 }: ChatComposerProps) {
+  const { composer: t, voice } = useTranslations(CHAT_TEXT);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const imageRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -158,9 +161,7 @@ export function ChatComposer({
         dropPreview(prev.find((item) => item.key === key)?.preview);
         return prev.filter((item) => item.key !== key);
       });
-      setNotice(
-        `We couldn't upload "${file.name}". Check your connection and try again.`,
-      );
+      setNotice(t.uploadFailed(file.name));
     }
   };
 
@@ -169,9 +170,7 @@ export function ChatComposer({
 
     const room = MAX_ATTACHMENTS - pending.length;
     if (room <= 0) {
-      setNotice(
-        `You can attach up to ${MAX_ATTACHMENTS} files to one message. Send these first.`,
-      );
+      setNotice(t.tooManyFiles(MAX_ATTACHMENTS));
       return;
     }
 
@@ -179,9 +178,7 @@ export function ChatComposer({
     const accepted = picked.filter((file) => file.size <= MAX_ATTACHMENT_BYTES);
 
     if (accepted.length < picked.length) {
-      setNotice(
-        `Files have to be under ${formatFileSize(MAX_ATTACHMENT_BYTES)}. The larger ones weren't added.`,
-      );
+      setNotice(t.tooLarge(formatFileSize(MAX_ATTACHMENT_BYTES)));
     }
     if (!accepted.length) return;
 
@@ -255,7 +252,7 @@ export function ChatComposer({
     }
     const started = await startRecording();
     if (!started && recorderError) {
-      setNotice(recorderError);
+      setNotice(t.recorder[recorderError]);
     }
   };
 
@@ -307,9 +304,7 @@ export function ChatComposer({
       }
     } catch (err) {
       console.error("[ChatComposer] Voice upload failed:", err);
-      setNotice(
-        "Could not process voice note. Check your connection and try again.",
-      );
+      setNotice(t.voiceFailed);
       setVoiceReview(null);
     }
   };
@@ -326,8 +321,8 @@ export function ChatComposer({
         <button
           type="button"
           onClick={handleStopRecording}
-          aria-label="Stop recording and review"
-          title="Stop recording"
+          aria-label={t.stopAndReview}
+          title={voice.stop}
           className="tap flex size-11.5 shrink-0 items-center justify-center rounded-pill bg-jumpa-alt-400 text-jumpa-primary-600 active:scale-95 cursor-pointer"
         >
           <CircleStopIcon className="size-6" />
@@ -398,7 +393,7 @@ export function ChatComposer({
             <button
               type="button"
               onClick={() => setMenuOpen((open) => !open)}
-              aria-label="Add an attachment"
+              aria-label={t.addAttachment}
               aria-expanded={menuOpen}
               className="flex h-11 w-11.5 shrink-0 items-center justify-center rounded-pill bg-jumpa-neutral-250 text-jumpa-grey-600 tap hover:bg-jumpa-neutral-300 active:scale-95 cursor-pointer"
             >
@@ -413,8 +408,8 @@ export function ChatComposer({
             onChange={(e) => onChange?.(e.target.value)}
             onKeyDown={handleKeyDown}
             disabled={disabled}
-            aria-label="Message Jumpa"
-            placeholder={placeholder}
+            aria-label={t.field}
+            placeholder={placeholder ?? t.placeholder}
             className="my-3 min-w-0 flex-1 resize-none overflow-y-auto pr-2.5 text-[16px] leading-5 font-medium text-jumpa-black outline-none [scrollbar-width:none] placeholder:text-jumpa-black/30 disabled:opacity-50 md:text-[13px]"
             autoFocus={autoFocus}
           />
@@ -430,7 +425,7 @@ export function ChatComposer({
             }
           }}
           disabled={disabled || (sendMode && !canSend)}
-          aria-label={sendMode ? "Send message" : "Dictate a message"}
+          aria-label={sendMode ? t.send : t.dictate}
           className={`tap relative mb-0.75 flex size-11.5 shrink-0 items-center justify-center overflow-hidden rounded-pill active:scale-95 ${
             sendMode
               ? "bg-jumpa-primary-600 text-jumpa-white shadow-xs hover:bg-jumpa-primary-700"
@@ -440,7 +435,7 @@ export function ChatComposer({
           {sendMode ? (
             <Image
               src="/images/chat/send_icon.svg"
-              alt="send icon"
+              alt={t.sendIcon}
               fill
               priority
               className="object-cover"
@@ -487,7 +482,7 @@ export function ChatComposer({
 
       {notice ? (
         <ResultSheet
-          title="That didn't go through"
+          title={t.failedTitle}
           message={notice}
           onClose={() => setNotice(null)}
         />
@@ -495,8 +490,8 @@ export function ChatComposer({
 
       {unsupported ? (
         <ResultSheet
-          title="Voice recording isn't available"
-          message="Your browser doesn't have permission to record audio or doesn't support audio capture. Please enable microphone permissions in your browser settings."
+          title={t.voiceUnavailableTitle}
+          message={t.voiceUnavailable}
           onClose={() => setUnsupported(false)}
         />
       ) : null}

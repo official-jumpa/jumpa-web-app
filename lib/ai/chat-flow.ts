@@ -17,6 +17,8 @@
  *      no `flowState` is saved on the new assistant message, closing the flow cleanly.
  */
 
+import { saysAny } from "@/lib/i18n/intents";
+
 export interface ToolFlowState {
   /** The tool that owns this multi-step flow. */
   toolName: string;
@@ -118,9 +120,6 @@ export function getActiveFlowState(
   return null;
 }
 
-const CHANGE_PAYOUT_ACCOUNT_RE =
-  /\b(change|different|another|new|switch)\b.*\b(bank|account|destination|recipient)\b/i;
-
 /**
  * Deterministically merge previously collected flow parameters with the new tool call's
  * arguments. New non-empty arguments always win, and tool-specific override/reset rules
@@ -141,7 +140,7 @@ export function mergeFlowArgs(
 
   if (toolName === "offramp_ngn") {
     // User explicitly asked to change destination bank account — clear old bank details
-    if (CHANGE_PAYOUT_ACCOUNT_RE.test(userMessage)) {
+    if (saysAny("changePayoutAccount", userMessage)) {
       delete base.accountNumber;
       delete base.bankName;
       delete base.holderName;

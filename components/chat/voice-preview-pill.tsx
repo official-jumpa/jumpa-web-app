@@ -1,11 +1,13 @@
 "use client";
 
 import { VoiceWaveform } from "@/components/chat/voice-waveform";
+import { useTranslations } from "@/components/i18n/locale-provider";
 import { PauseIcon } from "@/components/ui/icons/pause";
 import { PlayIcon } from "@/components/ui/icons/play";
 import { SendAltIcon } from "@/components/ui/icons/send-alt";
 import { XmarkIcon } from "@/components/ui/icons/xmark";
 import { useVoiceAudio } from "@/hooks/use-voice-audio";
+import { CHAT_TEXT } from "@/lib/i18n/chat";
 
 interface VoicePreviewPillProps {
   audioUrl: string;
@@ -31,6 +33,7 @@ export function VoicePreviewPill({
   onSend,
   onTranscriptChange,
 }: VoicePreviewPillProps) {
+  const t = useTranslations(CHAT_TEXT).voice;
   const audio = useVoiceAudio(duration);
 
   const discard = () => {
@@ -48,7 +51,7 @@ export function VoicePreviewPill({
           <button
             type="button"
             onClick={discard}
-            aria-label="Discard recording"
+            aria-label={t.discard}
             className="tap shrink-0 text-jumpa-neutral-600 active:scale-90"
           >
             <XmarkIcon className="size-5.5" />
@@ -58,7 +61,7 @@ export function VoicePreviewPill({
             type="button"
             onClick={audio.toggle}
             disabled={isProcessing}
-            aria-label={audio.isPlaying ? "Pause recording" : "Play recording"}
+            aria-label={audio.isPlaying ? t.pauseRecording : t.playRecording}
             className="tap flex size-9 shrink-0 items-center justify-center rounded-full bg-jumpa-primary-600 text-jumpa-white active:scale-95 disabled:opacity-50"
           >
             {audio.isPlaying ? (
@@ -79,7 +82,7 @@ export function VoicePreviewPill({
                 value={audio.currentTime}
                 onChange={audio.seek}
                 disabled={isProcessing}
-                aria-label="Seek recording"
+                aria-label={t.seekRecording}
                 className="absolute inset-0 w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
               />
             </div>
@@ -89,7 +92,7 @@ export function VoicePreviewPill({
                 {audio.elapsed} / {audio.total}
               </span>
               {isProcessing ? (
-                <span className="text-jumpa-primary-600">Transcribing…</span>
+                <span className="text-jumpa-primary-600">{t.transcribing}</span>
               ) : null}
             </p>
           </div>
@@ -99,7 +102,7 @@ export function VoicePreviewPill({
           type="button"
           onClick={onSend}
           disabled={isProcessing}
-          aria-label="Send voice note"
+          aria-label={t.send}
           className="tap mb-0.75 flex size-11.5 shrink-0 items-center justify-center rounded-pill bg-jumpa-primary-600 text-jumpa-white active:scale-95 disabled:opacity-50"
         >
           {isProcessing ? (
@@ -116,8 +119,8 @@ export function VoicePreviewPill({
           type="text"
           value={transcript}
           onChange={(event) => onTranscriptChange?.(event.target.value)}
-          aria-label="Edit the transcript"
-          placeholder="Edit the text if we misheard..."
+          aria-label={t.editTranscript}
+          placeholder={t.editPlaceholder}
           className="min-h-10 w-full rounded-surface bg-jumpa-white px-3.5 text-[13px] leading-5 font-medium text-jumpa-black outline-none placeholder:text-jumpa-black/30"
         />
       ) : null}

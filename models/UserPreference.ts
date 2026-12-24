@@ -1,4 +1,5 @@
 import mongoose, { Schema, model, models } from "mongoose";
+import { LOCALE_CODES, type Locale } from "@/lib/i18n/locales";
 import { generateId } from "@/lib/schema-ids";
 
 export interface IUserPreference {
@@ -11,6 +12,8 @@ export interface IUserPreference {
   haptics: boolean;
   inAppSounds: boolean;
   autoLockTimeout?: "15m" | "30m" | "1h" | "4h" | "7d";
+  /** Language for the chat; unset means the default (English). */
+  language?: Locale;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -30,6 +33,7 @@ const UserPreferenceSchema = new Schema<IUserPreference>(
       enum: ["15m", "30m", "1h", "4h", "7d"],
       default: "15m",
     },
+    language: { type: String, enum: LOCALE_CODES },
   },
   {
     timestamps: true,

@@ -15,6 +15,7 @@ import {
   releaseChatTransaction,
 } from "@/lib/functions/chatFunctions";
 import { ALREADY_SUBMITTED, isAwaitingConfirmation } from "@/lib/chat";
+import { AGENT_REPLIES_TEXT } from "@/lib/i18n/agent-replies";
 import { findWalletForUser } from "@/lib/functions/walletFunctions";
 import { verifyWalletPin } from "@/lib/execution/verify-pin";
 import { logUserActivity, isExistingSavedBeneficiary } from "@/lib/functions/userFunctions";
@@ -70,11 +71,12 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      const { sessionId, messageId } = validation.data;
+      const { sessionId, messageId, locale } = validation.data;
       const result = await cancelPendingChatMessage({
         sessionId,
         userId: auth.userId,
         messageId,
+        locale,
       });
 
       if (!result.success) {
@@ -127,8 +129,9 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const { sessionId, messageId, pin, updatedCardData, updatedParams } =
+    const { sessionId, messageId, pin, updatedCardData, updatedParams, locale } =
       validation.data;
+    const text = AGENT_REPLIES_TEXT[locale];
 
     const wallet = await findWalletForUser(userId);
     if (!wallet) {
@@ -200,21 +203,21 @@ export async function POST(req: NextRequest) {
       role: "user",
       content:
         cardType === "quote"
-          ? "Swap approved"
+          ? text.approved.swap
           : cardType === "bridge"
-            ? "Bridge authorised"
+            ? text.approved.bridge
             : txParams?.type === "savings_create"
-              ? "Savings goal confirmed"
+              ? text.approved.savingsCreate
               : txParams?.type === "savings_deposit"
-                ? "Savings deposit approved"
+                ? text.approved.savingsDeposit
                 : txParams?.type === "savings_withdraw"
-                  ? "Savings withdrawal approved"
+                  ? text.approved.savingsWithdraw
                   : cardType === "offramp"
-                    ? "Withdrawal approved"
+                    ? text.approved.withdrawal
                     : txParams?.type === "onramp_aella" ||
                         txParams?.type === "onramp_aella_custom"
-                      ? "Naira conversion approved"
-                      : "Transfer approved",
+                      ? text.approved.nairaConversion
+                      : text.approved.transfer,
       timestamp: new Date(),
     };
 
@@ -231,6 +234,7 @@ export async function POST(req: NextRequest) {
         sessionId,
         messageId: targetMsg?.id,
         req,
+        locale,
       });
     } else if (cardType === "bridge") {
       executionResult = await executeChatBridge({
@@ -240,6 +244,7 @@ export async function POST(req: NextRequest) {
         txParams,
         userId,
         req,
+        locale,
       });
     } else if (txParams?.type?.startsWith("savings_")) {
       executionResult = await executeChatSavings({
@@ -251,6 +256,7 @@ export async function POST(req: NextRequest) {
         pin,
         txParams,
         userId,
+        locale,
       });
     } else if (
       txParams?.type === "onramp_aella" ||
@@ -263,6 +269,7 @@ export async function POST(req: NextRequest) {
         sessionId,
         messageId: targetMsg?.id,
         req,
+        locale,
       });
     } else if (cardType === "offramp") {
       executionResult = await executeChatOfframp({
@@ -272,6 +279,7 @@ export async function POST(req: NextRequest) {
         txParams,
         userId,
         req,
+        locale,
       });
     } else {
       // Default to transfer (Stellar, EVM, Solana)
@@ -283,6 +291,7 @@ export async function POST(req: NextRequest) {
         sessionId,
         messageId: targetMsg?.id,
         req,
+        locale,
       });
     }
 
@@ -309,18 +318,22 @@ export async function POST(req: NextRequest) {
     // Assistant receipt message
     const defaultReceiptContent =
       cardType === "quote"
-        ? `✓ Swap confirmed`
+        ? text.done.swap
         : cardType === "bridge"
-          ? `✓ Bridge transfer initiated in ${elapsedSeconds}s`
+          ? text.done.bridgeIn(elapsedSeconds)
           : txParams?.type === "savings_create"
-            ? `✓ Savings goal created`
+            ? text.done.savingsCreate
             : txParams?.type === "savings_deposit"
-              ? `✓ Savings deposit successful`
+              ? text.done.savingsDeposit
               : txParams?.type === "savings_withdraw"
-                ? `✓ Savings withdrawal successful`
+                ? text.done.savingsWithdraw
                 : cardType === "offramp"
-                  ? `✓ Withdrawal processing for ${effectiveCardData?.bankName || txParams?.bankName || "bank"}`
-                  : `✓ Transfer successful`;
+                  ? text.done.withdrawal(
+                      effectiveCardData?.bankName ||
+                        txParams?.bankName ||
+                        text.done.bankFallback,
+                    )
+                  : text.done.transfer;
 
     // Check if recipient is already a saved beneficiary; if not, ask the user if they'd like to save it
     let beneficiaryPrompt = "";
@@ -352,8 +365,8 @@ export async function POST(req: NextRequest) {
             txParams?.holderName ||
             txParams?.accountName ||
             effectiveCardData?.bankName ||
-            "bank account";
-          beneficiaryPrompt = `\n\nWould you like to save this bank account (${displayName}) as a beneficiary so you can easily send money to them in the future?`;
+            text.saveBeneficiary.bankFallback;
+          beneficiaryPrompt = `\n\n${text.saveBeneficiary.bank(displayName)}`;
         }
       }
     } else if (cardType === "transfer") {
@@ -364,7 +377,7 @@ export async function POST(req: NextRequest) {
           recipient.length > 10
             ? `${recipient.slice(0, 4)}...${recipient.slice(-4)}`
             : recipient;
-        beneficiaryPrompt = `\n\nWould you like to save this wallet address (${shortAddr}) as a beneficiary so you can easily send money to them in the future?`;
+        beneficiaryPrompt = `\n\n${text.saveBeneficiary.wallet(shortAddr)}`;
       }
     }
 

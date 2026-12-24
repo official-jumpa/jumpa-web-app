@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LOCALE_CODES } from "@/lib/i18n/locales";
 
 /**
  * Validates a 4-digit numeric transaction PIN.
@@ -77,6 +78,7 @@ export const updatePreferencesSchema = z.object({
   autoLockTimeout: z
     .enum(["15m", "30m", "1h", "4h", "7d"])
     .optional(),
+  language: z.enum(LOCALE_CODES, "Unsupported language").optional(),
 });
 
 export type UpdatePreferencesInput = z.infer<typeof updatePreferencesSchema>;
@@ -103,6 +105,7 @@ export const updateUserSchema = z
     haptics: updatePreferencesSchema.shape.haptics,
     inAppSounds: updatePreferencesSchema.shape.inAppSounds,
     autoLockTimeout: updatePreferencesSchema.shape.autoLockTimeout,
+    language: updatePreferencesSchema.shape.language,
   })
   .refine(
     (data) => {

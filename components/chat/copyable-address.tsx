@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslations } from "@/components/i18n/locale-provider";
 import { CheckIcon } from "@/components/ui/icons/check";
 import { CopyIcon } from "@/components/ui/icons/copy";
 import { copyText } from "@/lib/clipboard";
+import { CHAT_TEXT } from "@/lib/i18n/chat";
 
 const CONFIRM_MS = 2000;
 
@@ -46,6 +48,7 @@ export function splitAddresses(text: string): TextChunk[] {
  * which is what used to push it past the right edge.
  */
 export function CopyableAddress({ value }: { value: string }) {
+  const t = useTranslations(CHAT_TEXT).address;
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -60,7 +63,7 @@ export function CopyableAddress({ value }: { value: string }) {
     <button
       type="button"
       onClick={async () => setCopied(await copyText(value))}
-      aria-label={copied ? "Address copied" : `Copy address ${value}`}
+      aria-label={copied ? t.copied : t.copy(value)}
       className={`tap my-1 flex w-full max-w-full items-start gap-1.5 rounded-lg px-2 py-1.5 text-left active:scale-[0.99] ${
         copied
           ? "bg-jumpa-success/10 text-jumpa-success"
@@ -75,7 +78,7 @@ export function CopyableAddress({ value }: { value: string }) {
       {/* Centred on the first line: (22px leading - 16px icon) / 2. */}
       <Icon aria-hidden="true" className="size-4 shrink-0 translate-y-0.75" />
       <span aria-live="polite" className="sr-only">
-        {copied ? "Copied to clipboard" : ""}
+        {copied ? t.copiedToClipboard : ""}
       </span>
     </button>
   );

@@ -7,6 +7,13 @@
  */
 
 import { type DeepSeekTool, JUMPA_TOOLS, type ToolCall } from "./tools";
+import { CARDS_TEXT } from "@/lib/i18n/cards";
+import {
+  DEFAULT_LOCALE,
+  LOCALE_CODES,
+  LOCALES,
+  type Locale,
+} from "@/lib/i18n/locales";
 import { environment } from "@/lib/environment";
 
 export interface ChatHistoryMessage {
@@ -37,6 +44,26 @@ export interface JumpaAgentContext {
   } | null;
   balances?: Record<string, string>;
   testnetBalances?: Record<string, string>;
+  /** The language the user picked for the chat. */
+  locale?: Locale;
+}
+
+/** The withdrawal card's Change reply, in every language it can arrive in. */
+const CHANGE_BANK_REPLIES = LOCALE_CODES.map(
+  (code) => `"${CARDS_TEXT[code].offramp.changeReply}"`,
+).join(" or ");
+
+/** What to write in, and how amounts cross into tools whatever the language. */
+function languageRules(locale: Locale): string {
+  const { name, nativeName } = LOCALES[locale];
+  return `### LANGUAGE:
+- The user chose ${name} (${nativeName}) for this chat. Write every reply in ${name}, including questions and follow-ups.
+- If the user writes their own message in another language, reply in that language instead.
+- Never translate token symbols, network names, bank names, @tags, account numbers, wallet addresses or references; keep them exactly as written.
+- Write figures exactly as the app's cards show them (e.g. **5,000.50 USDC**), so your replies and the cards always agree.
+- Figures inside the app's own cards and buttons always use English separators (₦5,000 is five thousand), whatever the chat's language.
+- Card buttons send their label as the user's message, so it arrives in ${name}; treat it exactly like the English example replies quoted in these rules.
+- When you pass an amount to a tool, write plain digits with a dot for decimals and nothing else (5000.50, 20000; "50k" is 50000), whatever language the user wrote in. A French "5 000,50" is 5000.50 and "5,50" is 5.50.`;
 }
 
 export type AIStepResponse =
@@ -136,7 +163,7 @@ You ask clarifying questions when details are missing. You never assume, guess, 
    - After each answer, call 'offramp_ngn' again with that new detail ADDED to all previously collected parameters (from earlier messages, attached images, or '[Context: Active flow ...]'). NEVER drop previously provided amount, accountNumber, bankName, or holderName unless the user explicitly asks to change them.
    - A bare 10-digit number (even with spaces, dashes, or a +234/234 phone prefix, e.g. "+2348012345677", "2348012345677", "123 456 7890", "123-456-7890") in reply to a cash-out is the account number; if prefixed with +234 or 234, remove the 234 prefix and use the remaining 10 digits as the account number. A bank name on its own is the bank.
    - If the user says "Send it to my Jumpa Naira account", "my Naira account", or "my Aella account", call 'offramp_ngn' with 'useAellaAccount': true (keeping their token, network, and amount). During off-ramp, always refer to it simply as **Jumpa Naira account** (do not mention "Aella").
-   - If the user says "Change destination bank account" (or taps Change on a withdrawal card), immediately call 'offramp_ngn' with their existing amount, token, and asset, OMITTING accountNumber, bankName, beneficiaryName, and useAellaAccount so the account chooser appears for them to enter or pick a different bank account.
+   - If the user says ${CHANGE_BANK_REPLIES} (or taps Change on a withdrawal card), immediately call 'offramp_ngn' with their existing amount, token, and asset, OMITTING accountNumber, bankName, beneficiaryName, and useAellaAccount so the account chooser appears for them to enter or pick a different bank account.
    - NEVER state an exchange rate, a Naira equivalent, or a converted figure that a tool did not hand you. Rates are live and you do not know them. If the tool result carries no rate, give the crypto figure alone and say nothing about naira value — an invented or remembered rate is a bug.
    - Testnet balances are test money. Never quote them, convert them, or count them towards a cash-out.
    - STELLAR CASH-OUT MAINTENANCE & PROACTIVE FALLBACK (NEVER ABANDON):
@@ -227,7 +254,9 @@ You ask clarifying questions when details are missing. You never assume, guess, 
 - For follow-ups after a transaction tool call (quote, bridge, send, offramp, onramp), DIRECT the user to review the quote/card and confirm to proceed (e.g. "Here is your quote. Please review the details and confirm to proceed."). DO NOT retype, repeat, or list out the rates, fees, slippage, provider, or amounts that are already displayed inside the card!
 - DO NOT mention PINs or clicking (do NOT say "click", or "enter your PIN").
 - When figures are mentioned in conversational answers, put EVERY figure in **bold** — amounts, balances, fiat values, rates, fees, percentages, durations — with its unit inside the bold ("**0.18 USDC**", "**₦250**", "**0.00 USDC**", "**30 days**"). Token and network names stay bold too.
-- Never render raw JSON, code blocks, or raw markup/DSML tags in your responses.`;
+- Never render raw JSON, code blocks, or raw markup/DSML tags in your responses.
+
+${languageRules(context?.locale ?? DEFAULT_LOCALE)}`;
 }
 
 /**

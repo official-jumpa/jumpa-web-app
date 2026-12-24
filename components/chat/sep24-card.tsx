@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { DetailBox, DetailRow, RampShell } from "@/components/chat/ramp-parts";
+import { useTranslations } from "@/components/i18n/locale-provider";
 import {
   formatAnchorAmount,
   resolveAnchorOption,
@@ -10,6 +11,7 @@ import {
 } from "@/components/ramps/sep24-sheet";
 import { ArrowUpRightIcon } from "@/components/ui/icons/arrow-up-right";
 import { ChevronRightIcon } from "@/components/ui/icons/chevron-right";
+import { CARDS_TEXT } from "@/lib/i18n/cards";
 
 export interface Sep24CardProps {
   card: {
@@ -33,6 +35,7 @@ const shorten = (hash: string) =>
 
 /** Entry point to the live SEP-10 / SEP-24 hosted anchor flow inside chat. */
 export function Sep24Card({ card }: Sep24CardProps) {
+  const t = useTranslations(CARDS_TEXT);
   const [open, setOpen] = useState(false);
   const [completed, setCompleted] = useState<Sep24CompletedInfo | null>(() =>
     card.status === "completed"
@@ -61,28 +64,30 @@ export function Sep24Card({ card }: Sep24CardProps) {
   return (
     <>
       <RampShell
-        title={type === "withdraw" ? "Partner Withdrawal" : "Partner Deposit"}
-        status={isDone ? "Completed" : "Ready"}
+        title={
+          type === "withdraw" ? t.sep24.withdrawTitle : t.sep24.depositTitle
+        }
+        status={isDone ? t.status.completed : t.status.ready}
         tone={isDone ? "done" : "pending"}
       >
         <DetailBox>
-          <DetailRow label="Provider" value={anchor.label} />
+          <DetailRow label={t.sep24.provider} value={anchor.label} />
           <DetailRow
-            label="Type"
-            value={type === "withdraw" ? "Withdraw" : "Deposit"}
+            label={t.sep24.type}
+            value={type === "withdraw" ? t.sep24.withdraw : t.sep24.deposit}
           />
           <DetailRow
-            label={isDone ? "Settled" : "Amount"}
+            label={isDone ? t.sep24.settled : t.sep24.amount}
             value={`${formatAnchorAmount(amount)} ${assetCode}`}
           />
           <DetailRow
-            label="Network"
+            label={t.common.network}
             value={anchor.network === "testnet" ? "Stellar Testnet" : "Stellar"}
           />
           {completed?.txHash ? (
             <div className="flex items-start justify-between gap-3">
               <span className="shrink-0 text-[11px] leading-4 text-jumpa-neutral-400">
-                Stellar Tx
+                {t.sep24.stellarTx}
               </span>
               {completed.explorerUrl ? (
                 <a
@@ -110,7 +115,7 @@ export function Sep24Card({ card }: Sep24CardProps) {
             onClick={() => setOpen(true)}
             className="tap flex h-11 w-full items-center justify-center gap-1.5 rounded-pill bg-jumpa-primary-600 text-xs leading-4 font-semibold text-jumpa-white active:scale-[0.98]"
           >
-            Continue
+            {t.sep24.continue}
             <ChevronRightIcon className="size-3.5" />
           </button>
         )}

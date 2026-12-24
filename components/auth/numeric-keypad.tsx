@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
+import { useTranslations } from "@/components/i18n/locale-provider";
 import { BackspaceIcon } from "@/components/ui/icons/backspace";
 import { triggerHaptic } from "@/lib/haptics";
+import { COMMON_TEXT } from "@/lib/i18n/common";
 
 /** Reading order; the blank cell keeps "0" centred. */
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "del"];
@@ -51,6 +53,7 @@ export function NumericKeypad({
   /** Fills the bottom-left cell when there is no decimal point, e.g. a biometric key. */
   leftKey?: ReactNode;
 }) {
+  const { controls } = useTranslations(COMMON_TEXT);
   const keys = [
     "1",
     "2",
@@ -85,7 +88,7 @@ export function NumericKeypad({
                 onBackspace();
               }}
               disabled={disabled}
-              aria-label="Delete"
+              aria-label={controls.deleteDigit}
               className={keyClass}
             >
               <BackspaceIcon className={style.del} />

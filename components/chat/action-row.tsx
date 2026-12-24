@@ -1,3 +1,6 @@
+import { useTranslations } from "@/components/i18n/locale-provider";
+import { CARDS_TEXT } from "@/lib/i18n/cards";
+
 const BUTTON =
   "tap flex h-8 items-center justify-center rounded-panel text-sm leading-4 font-medium active:scale-95";
 
@@ -8,8 +11,8 @@ const BUTTON =
 export function ActionRow({
   onConfirm,
   onCancel,
-  confirmLabel = "Confirm",
-  cancelLabel = "Cancel",
+  confirmLabel,
+  cancelLabel,
   fit = false,
 }: {
   onConfirm: () => void;
@@ -19,14 +22,18 @@ export function ActionRow({
   /** Each button hugs its label, for a confirm label too long for the fixed pair. */
   fit?: boolean;
 }) {
-  if (cancelLabel === false) {
+  const t = useTranslations(CARDS_TEXT).common;
+  const confirm = confirmLabel ?? t.confirm;
+  const cancel = cancelLabel ?? t.cancel;
+
+  if (cancel === false) {
     return (
       <button
         type="button"
         onClick={onConfirm}
         className={`${BUTTON} w-fit self-start bg-jumpa-primary-600 px-4 text-jumpa-neutral-25`}
       >
-        {confirmLabel}
+        {confirm}
       </button>
     );
   }
@@ -38,14 +45,14 @@ export function ActionRow({
         onClick={onCancel}
         className={`${BUTTON} ${fit ? "px-4" : "flex-1"} bg-jumpa-neutral-750 text-jumpa-neutral-275`}
       >
-        {cancelLabel}
+        {cancel}
       </button>
       <button
         type="button"
         onClick={onConfirm}
         className={`${BUTTON} ${fit ? "px-4" : "flex-1"} bg-jumpa-primary-600 text-jumpa-neutral-25`}
       >
-        {confirmLabel}
+        {confirm}
       </button>
     </div>
   );

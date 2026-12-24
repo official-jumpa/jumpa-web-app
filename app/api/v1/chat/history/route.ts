@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { DEFAULT_CHAT_TITLE } from "@/lib/chat";
 import { requireActiveUser } from "@/lib/functions/permissionFunctions";
 import {
   listRecentChatSessions,
@@ -142,7 +143,7 @@ export async function GET(req: NextRequest) {
         data: {
           session: {
             sessionId: latestChat._id,
-            title: latestChat.title || "New Chat",
+            title: latestChat.title || DEFAULT_CHAT_TITLE,
             messages: returnedMessages,
             totalMessages: totalCount,
             updatedAt: latestChat.updatedAt,
@@ -177,7 +178,7 @@ export async function GET(req: NextRequest) {
         data: {
           session: {
             sessionId: chatLog._id,
-            title: chatLog.title || "New Chat",
+            title: chatLog.title || DEFAULT_CHAT_TITLE,
             messages: returnedMessages,
             totalMessages: totalCount,
             updatedAt: chatLog.updatedAt,

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { DEFAULT_CHAT_TITLE } from "@/lib/chat";
 import { ChatView } from "@/components/chat/chat-view";
 import { getCachedAuthSession } from "@/lib/functions/permissionFunctions";
 import {
@@ -6,6 +7,8 @@ import {
   getLatestChatLog,
   getChatLogById,
 } from "@/lib/functions/chatFunctions";
+import { getUserPreferences } from "@/lib/functions/userFunctions";
+import { DEFAULT_LOCALE, type Locale, toLocale } from "@/lib/i18n/locales";
 
 export const metadata: Metadata = { title: "Chat" };
 
@@ -20,22 +23,25 @@ export default async function ChatPage({ searchParams }: ChatPageProps) {
   let initialActiveSessionId: string | null = null;
   let initialMessages: any[] = [];
   let initialTotalMessagesCount = 0;
+  let initialLocale: Locale = DEFAULT_LOCALE;
 
   try {
     const session = await getCachedAuthSession();
     if (session?.user?.id) {
       const userId = session.user.id;
 
-      const [recentSessions, targetChatLog] = await Promise.all([
+      const [recentSessions, targetChatLog, preferences] = await Promise.all([
         listRecentChatSessions(userId, 10),
         sessionId
           ? getChatLogById(sessionId, userId)
           : getLatestChatLog(userId),
+        getUserPreferences(userId).catch(() => null),
       ]);
+      initialLocale = toLocale(preferences?.language);
 
       initialSessions = recentSessions.map((c: any) => ({
         sessionId: String(c.sessionId || c._id),
-        title: c.title || "New Chat",
+        title: c.title || DEFAULT_CHAT_TITLE,
         updatedAt:
           c.updatedAt instanceof Date
             ? c.updatedAt.toISOString()
@@ -67,6 +73,7 @@ export default async function ChatPage({ searchParams }: ChatPageProps) {
       initialActiveSessionId={initialActiveSessionId}
       initialMessages={initialMessages}
       initialTotalMessagesCount={initialTotalMessagesCount}
+      initialLocale={initialLocale}
     />
   );
 }

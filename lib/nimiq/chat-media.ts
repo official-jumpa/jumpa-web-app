@@ -18,10 +18,12 @@ export const isNimiqChatFile = (mime: string) =>
 /** Only files our own storage holds are read, so the route can't be pointed elsewhere. */
 export function isStoredFile(url: string) {
   try {
-    const { protocol, hostname } = new URL(url);
+    const { protocol, hostname, pathname } = new URL(url);
     return (
       protocol === "https:" &&
-      (hostname === "vercy.fun" || hostname.endsWith(".vercy.fun"))
+      ((hostname === "usejumpa.com" && pathname.startsWith("/media/")) ||
+        hostname === "vercy.fun" ||
+        hostname.endsWith(".vercy.fun"))
     );
   } catch {
     return false;

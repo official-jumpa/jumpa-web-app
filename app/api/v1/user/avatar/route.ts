@@ -22,7 +22,15 @@ import {
 export const dynamic = "force-dynamic";
 
 const FOLDER = "avatars";
-const STORAGE_HOST = "storage.vercy.fun";
+const STORAGE_HOST = "usejumpa.com";
+
+function isOwnAvatarUrl(url: string | null): url is string {
+  if (!url || !URL.canParse(url)) return false;
+  const parsed = new URL(url);
+  return (
+    parsed.hostname === STORAGE_HOST && parsed.pathname.startsWith("/media/")
+  );
+}
 
 /**
  * POST /api/v1/user/avatar
@@ -86,11 +94,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Only our own uploads are ours to delete; a Google photo is not.
-    if (
-      previous &&
-      URL.canParse(previous) &&
-      new URL(previous).hostname === STORAGE_HOST
-    ) {
+    if (isOwnAvatarUrl(previous)) {
       const cleanUrl = previous.split("?")[0];
       withTimeout(del(cleanUrl), 10000, "Avatar old photo cleanup").catch((err) => {
         console.warn(`[avatar] old photo cleanup failed: ${formatOneLineError(err)}`);
@@ -152,11 +156,7 @@ export async function DELETE(req: NextRequest) {
       console.warn(`[avatar] session sync: ${formatOneLineError(err)}`);
     }
 
-    if (
-      previous &&
-      URL.canParse(previous) &&
-      new URL(previous).hostname === STORAGE_HOST
-    ) {
+    if (isOwnAvatarUrl(previous)) {
       const cleanUrl = previous.split("?")[0];
       await withTimeout(del(cleanUrl), 10000, "Avatar delete").catch((err) => {
         console.warn(`[avatar] storage deletion failed: ${formatOneLineError(err)}`);

@@ -43,10 +43,11 @@ const nextConfig: NextConfig = {
         protocol: "https",
         hostname: "assets.coingecko.com",
       },
-      // Profile photos uploaded through /api/v1/user/avatar.
+      // Profile photos & media uploaded through Vercy Storage.
       {
         protocol: "https",
-        hostname: "storage.vercy.fun",
+        hostname: "usejumpa.com",
+        pathname: "/media/**",
       },
       {
         protocol: "https",

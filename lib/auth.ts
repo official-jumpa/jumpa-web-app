@@ -298,6 +298,9 @@ export const auth = betterAuth({
     google: {
       clientId: environment.GOOGLE_CLIENT_ID,
       clientSecret: environment.GOOGLE_CLIENT_SECRET,
+      mapProfileToUser: (profile) => ({
+        email: profile.email ? normalizeEmail(profile.email) : profile.email,
+      }),
     },
   },
   plugins: [

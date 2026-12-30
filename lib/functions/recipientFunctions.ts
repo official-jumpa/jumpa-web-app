@@ -117,16 +117,28 @@ export async function findJumpaRecipients(query: string, callerId: string): Prom
   if (!tag && !words) return [];
 
   const or: Record<string, unknown>[] = [];
-  // Tags are stored lowercase, so an anchored, case-sensitive prefix can use the index.
-  if (tag) or.push({ jumpaTag: { $regex: `^${escapeRegex(tag)}` } });
+  // Tags are stored as "@<handle>.jumpa", lowercase; rows from before that have no "@".
+  // Anchored and case-sensitive, so each prefix can use the index.
+  if (tag) {
+    for (const start of [`@${tag}`, tag]) {
+      or.push({ jumpaTag: { $regex: `^${escapeRegex(start)}` } });
+    }
+  }
   if (words) {
     const name = { $regex: `(^|\\s)${escapeRegex(words)}`, $options: "i" };
     or.push({ name }, { nickname: name });
   }
 
-  const users = await User.find({ $or: or, status: { $in: ["active", null] }, deletedAt: null })
-    .limit(MAX_MATCHES * 2)
-    .lean<IUser[]>();
+  // The exact tag is read on its own: the suggestions stop at a limit that can miss it.
+  const [exact, similar] = await Promise.all([
+    findUser(raw),
+    User.find({ $or: or, status: { $in: ["active", null] }, deletedAt: null })
+      .limit(MAX_MATCHES * 2)
+      .lean<IUser[]>(),
+  ]);
+  const users = exact
+    ? [exact, ...similar.filter((user) => user._id !== exact._id)]
+    : similar;
 
   const handle = (user: IUser) => extractJumpaHandle(user.jumpaTag);
   const rank = (user: IUser) => {

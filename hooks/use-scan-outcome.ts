@@ -12,7 +12,7 @@ import { normalizeJumpaTag, parseQrPayload } from "@/lib/qr-pay";
 
 export type ScanOutcome =
   | { kind: "recipient"; state: QrConfirmState }
-  /** `accounts` is null while the banks are being asked. */
+  /** `accounts` is null while the banks are being asked, empty when none matched. */
   | {
       kind: "accounts";
       accountNumber: string;
@@ -24,7 +24,17 @@ const failed = (message: string): ScanOutcome => ({
   state: { status: "error", message },
 });
 
-async function findAccounts(accountNumber: string): Promise<ScanOutcome> {
+/** Puts the bank the code names first, so it is the one already picked. */
+const issuerFirst = (accounts: BankCandidate[], issuer = "") => {
+  const named = ({ bank }: BankCandidate) =>
+    Number(bank.toLowerCase().includes(issuer.toLowerCase()));
+  return [...accounts].sort((a, b) => named(b) - named(a));
+};
+
+async function findAccounts(
+  accountNumber: string,
+  issuer?: string,
+): Promise<ScanOutcome> {
   try {
     const res = await fetch(
       `/api/v1/bank/candidates?accountNumber=${accountNumber}`,
@@ -34,12 +44,11 @@ async function findAccounts(accountNumber: string): Promise<ScanOutcome> {
     if (!res.ok) {
       return failed(json.error || "Couldn't look up this account number.");
     }
-    const accounts: BankCandidate[] = json.accounts ?? [];
-    return accounts.length > 0
-      ? { kind: "accounts", accountNumber, accounts }
-      : failed(
-          `We couldn't find a bank for ${accountNumber}. Type it in and pick the bank yourself.`,
-        );
+    return {
+      kind: "accounts",
+      accountNumber,
+      accounts: issuerFirst(json.accounts ?? [], issuer),
+    };
   } catch {
     return failed("Connection error while looking up this account.");
   }
@@ -80,9 +89,9 @@ export function useScanOutcome(onWallet: (address: string) => void) {
 
       if (parsed.kind === "wallet") return onWallet(parsed.address);
       if (parsed.kind === "bank") {
-        const { accountNumber } = parsed;
+        const { accountNumber, issuer } = parsed;
         settle({ kind: "accounts", accountNumber, accounts: null });
-        return settle(await findAccounts(accountNumber));
+        return settle(await findAccounts(accountNumber, issuer));
       }
       if (parsed.kind === "jumpa") {
         settle({ kind: "recipient", state: { status: "verifying" } });
@@ -93,7 +102,7 @@ export function useScanOutcome(onWallet: (address: string) => void) {
       }
       settle(
         failed(
-          "This QR code isn't a Jumpa tag, a wallet address or an account number.",
+          "We couldn't find an account number, wallet address or Jumpa tag in this code. You can type it in instead.",
         ),
       );
     },

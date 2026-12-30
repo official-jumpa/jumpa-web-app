@@ -18,25 +18,27 @@ const TABS = [
   { value: "type", label: "Type it in" },
 ] as const;
 
-type Tab = (typeof TABS)[number]["value"];
+export type EntryTab = (typeof TABS)[number]["value"];
 
 /**
  * "Scan | Type it in" at the head of the bank and crypto flows. The form is
  * handed the switch to place; a scan that belongs to this flow comes back to it.
  */
 export function SendEntry({
+  initialTab = "type",
   onBack,
   onAccount,
   onWallet,
   children,
 }: {
+  initialTab?: EntryTab;
   onBack: () => void;
   onAccount?: (account: BankPrefill) => void;
   onWallet?: (address: string) => void;
   children: (toggle: ReactNode) => ReactNode;
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>("type");
+  const [tab, setTab] = useState<EntryTab>(initialTab);
 
   /** Back on the form as soon as the scanner has what it was opened for. */
   const taking = <T,>(take: ((value: T) => void) | undefined) =>
@@ -60,15 +62,19 @@ export function SendEntry({
 
   return (
     <ScanShell
-      look="sendScan"
-      tabs={TABS}
-      tab={tab}
-      onTab={setTab}
       onBack={onBack}
+      toggle={
+        <SegmentedToggle
+          options={TABS}
+          value={tab}
+          onChange={setTab}
+          variant="scan"
+          slide
+        />
+      }
     >
       <ScanStage
-        glow
-        onMyQr={() => router.push("/send/scan?tab=pay-me")}
+        onMyQr={() => router.push("/send/my-qr")}
         onAccount={taking(onAccount)}
         onWallet={taking(onWallet)}
       />

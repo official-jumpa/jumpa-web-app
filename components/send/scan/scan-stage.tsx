@@ -30,13 +30,10 @@ const CAPTION: Record<CameraPhase, string> = {
  * the result itself instead.
  */
 export function ScanStage({
-  glow = false,
   onMyQr,
   onAccount,
   onWallet,
 }: {
-  /** The two purple corner glows the bank and crypto scanners carry. */
-  glow?: boolean;
   onMyQr: () => void;
   onAccount?: (account: BankPrefill) => void;
   onWallet?: (address: string) => void;
@@ -85,12 +82,10 @@ export function ScanStage({
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 -z-10 bg-linear-to-b from-jumpa-scan/75 via-jumpa-scan/45 to-jumpa-scan/85"
       />
-      {glow ? (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 -z-10 animate-fade bg-[image:var(--gradient-jumpa-scan-glow)]"
-        />
-      ) : null}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10 animate-fade bg-[image:var(--gradient-jumpa-scan-glow)]"
+      />
 
       <div className="flex min-h-0 flex-1 animate-fade flex-col items-center pb-[max(1.5rem,calc(env(safe-area-inset-bottom)+0.5rem))]">
         <span className="min-h-4 flex-[139]" />

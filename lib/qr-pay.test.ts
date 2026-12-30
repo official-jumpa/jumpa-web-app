@@ -2,6 +2,24 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { buildJumpaPayQr, parseQrPayload } from "./qr-pay";
 
+/** A code laid out like the ones bank apps show; the values are made up. */
+const nqr = (id: string, scheme = "NG.COM.NIBSSPLC.QR") => {
+  const field = (tag: string, value: string) =>
+    `${tag}${String(value.length).padStart(2, "0")}${value}`;
+  return [
+    field("00", "01"),
+    field("01", "11"),
+    field("15", "4434056600000000****M0000123456"),
+    field("26", field("00", scheme) + field("01", id)),
+    field("52", "0000"),
+    field("53", "566"),
+    field("58", "NG"),
+    field("59", "OPay Digital Services"),
+    field("60", "Nigeria"),
+    field("63", "0000"),
+  ].join("");
+};
+
 describe("QR Pay payload encode/decode", () => {
   test("encodes and decodes a tag-only Jumpa Pay QR", () => {
     const qr = buildJumpaPayQr({ tag: "@ademola.jumpa" });
@@ -67,6 +85,26 @@ describe("QR Pay payload encode/decode", () => {
         kind: "bank",
         accountNumber: "9165108840",
       });
+    }
+  });
+
+  test("reads the account number and bank out of a Nigerian bank QR (NQR)", () => {
+    assert.deepEqual(parseQrPayload(nqr("A9165108840")), {
+      kind: "bank",
+      accountNumber: "9165108840",
+      issuer: "OPay Digital Services",
+    });
+  });
+
+  test("never takes a merchant number or another country's code for an account", () => {
+    for (const raw of [
+      nqr("M0000123456"),
+      nqr("S0000123456"),
+      nqr("A9165108840", "COM.EXAMPLE.QR.ABC"),
+      "000201",
+      "0002010102112699",
+    ]) {
+      assert.equal(parseQrPayload(raw).kind, "unknown", raw);
     }
   });
 

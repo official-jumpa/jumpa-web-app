@@ -11,7 +11,7 @@ import { FieldStatus } from "@/components/send/flow/field-status";
 import { NetworkSheet } from "@/components/send/flow/network-sheet";
 import { PasteField } from "@/components/send/flow/paste-field";
 import { PickerField } from "@/components/send/flow/picker-field";
-import { SendEntry } from "@/components/send/flow/send-entry";
+import { type EntryTab, SendEntry } from "@/components/send/flow/send-entry";
 import { SendForm } from "@/components/send/flow/send-form";
 import { SendSheet } from "@/components/send/flow/send-sheet";
 import { WithdrawalsPausedNote } from "@/components/send/withdrawals-paused-note";
@@ -51,10 +51,13 @@ const bankOn = async (network: string, bank: string) =>
 
 /** Pay a bank account: typed in or scanned, from the Naira balance or a stablecoin. */
 export function BankSendView({
+  initialTab,
   initialNetwork,
   initialAsset,
   withdrawalsPaused = false,
 }: {
+  /** The home QR button opens this on the scanner. */
+  initialTab?: EntryTab;
   initialNetwork?: string;
   initialAsset?: string;
   /** Blocks paying from the Naira balance; cashing out crypto stays open. */
@@ -112,7 +115,7 @@ export function BankSendView({
     [network, held],
   );
 
-  // An account picked on the main scanner; it is handed over only once.
+  // An account picked on the crypto scanner; it is handed over only once.
   useEffect(() => {
     const scanned = takeBankPrefill();
     if (scanned) void fillAccount(scanned, true);
@@ -167,6 +170,7 @@ export function BankSendView({
   return (
     <>
       <SendEntry
+        initialTab={initialTab}
         onBack={goBack}
         onAccount={(account) => void fillAccount(account, true)}
       >

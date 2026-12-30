@@ -135,7 +135,7 @@ const WELL: Variant = {
   offText: "font-medium text-jumpa-grey-500",
 };
 
-/** White thumb on frosted glass — "Scan | Pay Me" over the camera. */
+/** White thumb on frosted glass — "Scan | Type it in" over the camera. */
 const SCAN: Variant = {
   display: "inline-flex",
   grid: "inline-grid",
@@ -143,22 +143,15 @@ const SCAN: Variant = {
   gap: 0,
   pad: 1,
   option:
-    "flex h-9 min-w-20.75 items-center justify-center rounded-pill px-2.5 text-body leading-5 font-bold whitespace-nowrap",
+    "flex h-9 min-w-20.75 items-center justify-center rounded-pill px-2.5 text-base leading-5 font-semibold tracking-jumpa-tighter whitespace-nowrap",
   thumb: "bg-jumpa-white",
   onText: "text-jumpa-plum-950",
   offText: "text-jumpa-white",
 };
 
-/** The same over the bank and crypto scanners — "Scan | Type it in". */
-const SEND_SCAN: Variant = {
-  ...SCAN,
-  option:
-    "flex h-9 min-w-20.75 items-center justify-center rounded-pill px-2.5 text-base leading-5 font-semibold tracking-jumpa-tighter whitespace-nowrap",
-};
-
 /** Gradient thumb on lavender — that switch on the bank and crypto forms. */
 const SEND: Variant = {
-  ...SEND_SCAN,
+  ...SCAN,
   frame: "rounded-pill bg-jumpa-lavender-75 p-1",
   thumb: "bg-[image:var(--gradient-jumpa-send)]",
   onText: "text-jumpa-white",
@@ -175,7 +168,6 @@ const VARIANTS = {
   soft: SOFT,
   well: WELL,
   scan: SCAN,
-  sendScan: SEND_SCAN,
   send: SEND,
 } as const;
 

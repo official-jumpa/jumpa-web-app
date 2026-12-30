@@ -8,6 +8,7 @@
  */
 
 import { extractJumpaHandle, formatJumpaTag } from "@/lib/jumpa-tag";
+import { isEmvCode, readNqrAccount } from "@/lib/nqr";
 
 export const QR_PAY_PREFILL_KEY = "jumpa_qr_send_prefill";
 
@@ -30,8 +31,10 @@ export type ParsedQrPayload =
     }
   | {
       kind: "bank";
-      /** 10-digit Nigerian account number; the code never says which bank. */
+      /** 10-digit Nigerian account number. */
       accountNumber: string;
+      /** Name a bank app's code carries, usually the bank itself. */
+      issuer?: string;
     }
   | {
       kind: "unknown";
@@ -132,7 +135,15 @@ export function parseQrPayload(raw: string): ParsedQrPayload {
     return { kind: "wallet", address: candidate };
   }
 
-  // 4. A bank account number, bare or beside a name ("Barry Allen 9165108840")
+  // 4. The QR a bank app shows; any other number inside it is never an account
+  if (isEmvCode(text)) {
+    const account = readNqrAccount(text);
+    return account
+      ? { kind: "bank", ...account }
+      : { kind: "unknown", raw: text };
+  }
+
+  // 5. A bank account number, bare or beside a name ("Barry Allen 9165108840")
   const accountNumber = readAccountNumber(text);
   if (accountNumber) return { kind: "bank", accountNumber };
 

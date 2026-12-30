@@ -1,8 +1,9 @@
 const KEY = "jumpa_bank_send_prefill";
 
-/** A verified account carried from the scanner into the bank form. */
+/** An account carried from the scanner into the bank form. */
 export type BankPrefill = {
   accountNumber: string;
+  /** Both empty when no bank matched, so the sender picks it. */
   bank: string;
   holder: string;
 };
@@ -21,9 +22,7 @@ export function takeBankPrefill(): BankPrefill | null {
     const saved = sessionStorage.getItem(KEY);
     sessionStorage.removeItem(KEY);
     const account = saved ? JSON.parse(saved) : null;
-    return account?.accountNumber && account?.bank && account?.holder
-      ? account
-      : null;
+    return account?.accountNumber ? account : null;
   } catch {
     return null;
   }

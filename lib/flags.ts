@@ -5,6 +5,7 @@
  */
 export const FLAGS: Record<string, string> = {
   US: "/images/flags/us.png",
+  EU: "/images/flags/eu.webp",
   NG: "/images/flags/ng.png",
   GH: "/images/flags/gh.png",
   KE: "/images/flags/ke.png",

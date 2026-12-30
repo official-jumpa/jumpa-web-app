@@ -26,30 +26,12 @@ export const COUNTRIES: Country[] = [
   { code: "ZA", label: "South Africa", currency: "ZAR", routing: false },
 ];
 
-export const BANKS: Record<string, string[]> = {
-  US: ["Chase Bank", "Bank of America", "Wells Fargo", "Citibank"],
-  NG: ["Opay", "GTBank", "Access Bank", "Zenith Bank", "UBA"],
-  GH: ["GCB Bank", "Absa Ghana", "Ecobank Ghana"],
-  KE: ["Equity Bank", "KCB Bank", "Co-operative Bank"],
-  ZA: ["Standard Bank", "FNB", "Nedbank"],
-};
-
 export type BankAccount = {
   id: string;
   name: string;
   bank: string;
   number: string;
 };
-
-/** Placeholder names the stub resolver returns. Not real account holders. */
-const RESOLVED_NAMES = [
-  "Adekunle Michael",
-  "Olafunke Mariam",
-  "Chinedu Okafor",
-  "Amina Yusuf",
-  "Jorge Burrows",
-  "Emeka Nwosu",
-];
 
 /**
  * Bank rails return the account holder shouting ("FAVOURITE CHIDIMMA GODWIN").
@@ -67,41 +49,8 @@ export function titleCaseName(name: string): string {
     );
 }
 
-/**
- * Stands in for the bank's name-enquiry call: given an account number and a
- * bank, the rails return the account holder. Deterministic so a given number
- * always resolves to the same name; replace with the real lookup.
- */
-export function resolveAccountName(
-  bank: string,
-  account: string,
-): Promise<string> {
-  const digits = account.replace(/\D/g, "");
-  const seed = [...`${bank}${digits}`].reduce(
-    (sum, c) => sum + c.charCodeAt(0),
-    0,
-  );
-  return new Promise((resolve) =>
-    setTimeout(
-      () => resolve(RESOLVED_NAMES[seed % RESOLVED_NAMES.length]),
-      600,
-    ),
-  );
-}
-
 /** An account number is only worth looking up once it is this long. */
 export const ACCOUNT_NUMBER_MIN = 10;
-
-/** US routing numbers are fixed-length. */
-export const ROUTING_NUMBER_LENGTH = 9;
-
-export type WalletContact = {
-  id: string;
-  handle: string;
-  network: string;
-  address: string;
-  memo?: string;
-};
 
 /** Quick-fill chips above the keypad; MAX is rendered alongside them. */
 export const QUICK_AMOUNTS = [5, 25, 50, 100] as const;

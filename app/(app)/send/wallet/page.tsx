@@ -1,16 +1,16 @@
 import type { Metadata } from "next";
-import { WalletAddressView } from "@/components/send/wallet-address-view";
+import { CryptoSendView } from "@/components/send/wallet/crypto-send-view";
 
-export const metadata: Metadata = { title: "Wallet address" };
+export const metadata: Metadata = { title: "Send crypto" };
 
-interface WalletAddressPageProps {
+interface SendCryptoPageProps {
   /** `?address=` is how `/send/scan` hands a scanned code back. */
   searchParams: Promise<{ address?: string }>;
 }
 
-export default async function WalletAddressPage({
+export default async function SendCryptoPage({
   searchParams,
-}: WalletAddressPageProps) {
+}: SendCryptoPageProps) {
   const { address } = await searchParams;
-  return <WalletAddressView initialAddress={address} />;
+  return <CryptoSendView initialAddress={address} />;
 }

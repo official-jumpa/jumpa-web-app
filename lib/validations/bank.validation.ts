@@ -1,15 +1,19 @@
 import { z } from "zod";
 
-/**
- * Validation schema for resolving bank accounts via /api/v1/bank
- */
-export const resolveAccountQuerySchema = z.object({
+/** An account number on its own, as the scanner looks it up. */
+export const accountNumberQuerySchema = z.object({
   accountNumber: z
     .string({ error: "Account number is required" })
     .transform((v) => v.replace(/\D/g, ""))
     .refine((v) => v.length === 10, {
       message: "Account number must be exactly 10 digits",
     }),
+});
+
+/**
+ * Validation schema for resolving bank accounts via /api/v1/bank
+ */
+export const resolveAccountQuerySchema = accountNumberQuerySchema.extend({
   bank: z
     .string({ error: "Bank name or code is required" })
     .trim()

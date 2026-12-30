@@ -9,21 +9,29 @@ const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "del"];
 
 const KEY_CLASS =
   "tap flex cursor-pointer items-center justify-center border border-[#efefef] bg-[#fafafa] " +
-  "font-numeric font-medium text-jumpa-neutral-900 shadow-[0_1px_1px_rgba(23,12,46,0.03)] " +
+  "font-numeric shadow-[0_1px_1px_rgba(23,12,46,0.03)] " +
   "outline-none focus-visible:ring-2 focus-visible:ring-jumpa-primary-600/30 " +
   "active:scale-95 active:bg-[#f0edf7] disabled:opacity-40";
 
-/** `sm` is the same pad drawn smaller, for a screen that also carries a CTA under it. */
+/**
+ * `sm` is the same pad drawn smaller, for a screen that also carries a CTA under it.
+ * `lg` is the bank and crypto send pad; its type is in spacing steps so it scales with the sheet.
+ */
 const SIZE = {
   md: {
     grid: "gap-2.5",
-    key: "h-[58px] rounded-2xl text-[26px] leading-none",
+    key: "h-[58px] rounded-2xl text-[26px] leading-none font-medium text-jumpa-neutral-900",
     del: "h-5.5 w-8",
   },
   sm: {
     grid: "gap-2",
-    key: "h-[52px] rounded-xl text-[24px] leading-none",
+    key: "h-[52px] rounded-xl text-[24px] leading-none font-medium text-jumpa-neutral-900",
     del: "h-5 w-7.5",
+  },
+  lg: {
+    grid: "gap-x-2.5 gap-y-2",
+    key: "h-16 rounded-key text-u-9/9 font-medium text-jumpa-black",
+    del: "h-6.5 w-10.25",
   },
 } as const;
 

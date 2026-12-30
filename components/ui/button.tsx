@@ -37,6 +37,12 @@ const VARIANTS = {
   /** Lilac border with the purple label — Cancel in the transaction filter sheet. */
   outlineLilac:
     "border border-jumpa-secondary-400 bg-jumpa-white text-jumpa-primary-600 font-semibold",
+  /** Continue across the scan, bank and crypto send screens; grey until it can be pressed. */
+  send:
+    "bg-[image:var(--gradient-jumpa-send)] text-jumpa-alt-375 font-medium disabled:bg-none disabled:bg-jumpa-plum-200 disabled:text-jumpa-plum-300",
+  /** Same button with the heavier label, on the confirm-recipient sheet. */
+  sendStrong:
+    "bg-[image:var(--gradient-jumpa-send)] text-jumpa-alt-375 font-bold disabled:bg-none disabled:bg-jumpa-plum-200 disabled:text-jumpa-plum-300",
   /** Irreversible action — deleting an account. */
   danger:
     "bg-jumpa-danger text-jumpa-white font-semibold disabled:bg-jumpa-danger/35",
@@ -49,6 +55,8 @@ const SIZES = {
   lg: "h-14 text-base", // auth screens
   cta: "h-13.5 text-sm tracking-jumpa-snug", // delete account
   sheet: "h-13.5 text-base tracking-jumpa-snug", // profile photo sheet
+  send: "h-14 text-base tracking-jumpa-snug", // bank and crypto send
+  recipient: "h-14 text-cta", // confirm recipient
 } as const;
 
 export type ButtonVariant = keyof typeof VARIANTS;

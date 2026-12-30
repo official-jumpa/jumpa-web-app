@@ -27,6 +27,7 @@ import type {
 import { connectDB } from "@/lib/db";
 import { getSwapQuote } from "@/lib/dex";
 import type { SwapQuote } from "@/lib/dex/types";
+import { resolveBankCandidates } from "@/lib/bank-candidates";
 import { findPaystackBank, validateAccountNumber } from "@/lib/paystack";
 import {
   describeOfframpShortfall,
@@ -237,44 +238,6 @@ function networkToSwitchChain(network?: string): string | null {
   if (n.includes("optimism")) return "optimism";
   if (n.includes("avalanche")) return "avalanche";
   return null;
-}
-
-/** Banks that most often share a NUBAN, probed when only an account number is given. */
-const CANDIDATE_BANKS = [
-  "Aella MFB",
-  "OPay",
-  "Moniepoint",
-  "PalmPay",
-  "Kuda",
-  "Guaranty Trust Bank",
-  "Access Bank",
-  "Zenith Bank",
-  "First Bank of Nigeria",
-  "United Bank For Africa",
-];
-
-/** Which of those actually hold the number — a NUBAN is not unique across banks. */
-async function resolveBankCandidates(accountNumber: string) {
-  let cleanNumber = accountNumber.trim().replace(/\D/g, "");
-  if (cleanNumber.startsWith("234") && cleanNumber.length === 13) {
-    cleanNumber = cleanNumber.slice(3);
-  }
-  const found = await Promise.all(
-    CANDIDATE_BANKS.map(async (bankName) => {
-      const bank = findPaystackBank(bankName);
-      if (!bank) return null;
-      try {
-        const res = await validateAccountNumber(cleanNumber, bank.code);
-        const holder = res?.data?.account_name?.trim();
-        return res?.status && holder ? { bank: bank.name, holder } : null;
-      } catch {
-        return null;
-      }
-    }),
-  );
-  return found.filter((entry): entry is { bank: string; holder: string } =>
-    Boolean(entry),
-  );
 }
 
 /** The favorite/saved bank account or last account this user cashed out to, so the design's Saved Account row is real. */

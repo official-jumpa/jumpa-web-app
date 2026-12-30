@@ -207,6 +207,30 @@
   --color-jumpa-sky-100: #ddf4ff; /* sky initials disc */
   --color-jumpa-sky-700: #0b4f6c; /* initials on a sky disc */
 
+  /* Scan, pay a bank account and send crypto. Raw hexes in the frames, named by scale. */
+  --color-jumpa-scan: #07080f; /* scanner backdrop */
+  --color-jumpa-plum-950: #12082b; /* headings and values */
+  --color-jumpa-plum-900: #14002e; /* scrim behind the sheets */
+  --color-jumpa-plum-500: #8a8499; /* field and row labels */
+  --color-jumpa-plum-300: #a9a5b5; /* label on a CTA that is not ready */
+  --color-jumpa-plum-200: #e4e2ea; /* CTA that is not ready, loading bars */
+  --color-jumpa-lavender-60: #f7f5fb; /* review card */
+  --color-jumpa-lavender-75: #f3edff; /* fields, pills and the picked row */
+  --color-jumpa-lavender-80: #f1eef7; /* close disc */
+  --color-jumpa-lavender-125: #e9e2f7; /* row border */
+  --color-jumpa-lavender-175: #e3d6ff; /* field border, empty PIN dot */
+  --color-jumpa-lavender-225: #d9d2e9; /* grab handle, unpicked radio */
+  --color-jumpa-primary-475: #8a2bff; /* head of the Pay Me screen */
+  --color-jumpa-primary-750: #6a0dff; /* filled PIN dot, foot of the send button */
+  --color-jumpa-primary-850: #4b0bb0; /* value inside a field */
+  --color-jumpa-primary-875: #4e06c9; /* foot of the Pay Me screen */
+  --color-jumpa-alt-375: #e8ff3a; /* scan beam, label on the send button */
+  --color-jumpa-success-600: #1ba354; /* recipient tick, balance dot */
+  --color-jumpa-success-800: #0f7a3a; /* "Account verified" */
+  --color-jumpa-indigo-800: #353b77; /* X on the small close disc */
+  --color-jumpa-warning-100: #fff3d6; /* "can't be reversed" pill */
+  --color-jumpa-warning-800: #8a5a00; /* label on that pill */
+
   /* Typography. Geist at every size — the face the Figma file specifies.
      `display` and `numeric` still stand in for Gotham Ultra and Neue Montreal,
      which are licensed and not ours to ship. See README.md. */
@@ -217,6 +241,10 @@
   /* Sizes the default scale lacks. */
   --text-2xs: 0.625rem; /* 10px: status pills and captions */
   --text-figure: 1.625rem; /* 26px: amount on the referrals card */
+  --text-note: 0.8125rem; /* 13px: supporting lines in the send flows */
+  --text-body: 0.9375rem; /* 15px: network names, sheet prompts */
+  --text-cta: 1.0625rem; /* 17px: balance figure, confirm button */
+  --text-title: 1.375rem; /* 22px: sheet titles in the send flows */
 
   /* Layout. The app is one centred column; this is how wide it is allowed to
      get. Everything that pins to the column edge reads `max-w-app` from here —
@@ -244,6 +272,8 @@
   --radius-card: 18px;
   --radius-row: 20px; /* device cards */
   --radius-surface: 22px; /* every surface in the chat thread, plus the composer and its suggestion card */
+  --radius-ticket: 28px; /* Pay Me card */
+  --radius-brim: 36px; /* confirm-recipient sheet */
   --radius-dock: 32px; /* chat composer dock and its suggestion card */
   --radius-key: 24px; /* keypad keys */
   --radius-sheet: 40px; /* keypad panel, bottom sheet */
@@ -704,6 +734,32 @@
     rgb(0 0 0) 45%,
     transparent 100%
   );
+  /* Call to action across the scan, bank and crypto send screens. */
+  --gradient-jumpa-send: linear-gradient(
+    170.7deg,
+    var(--color-jumpa-primary-450) 0%,
+    var(--color-jumpa-primary-750) 100%
+  );
+  /* Pay Me screen. */
+  --gradient-jumpa-pay-me: linear-gradient(
+    180deg,
+    var(--color-jumpa-primary-475) 0%,
+    var(--color-jumpa-primary-875) 100%
+  );
+  /* The scanner's two corner glows, painted once instead of blurred live. */
+  --gradient-jumpa-scan-glow:
+    radial-gradient(
+      circle 240px at 95% 65px,
+      color-mix(in srgb, var(--color-jumpa-primary-750) 55%, transparent) 0%,
+      color-mix(in srgb, var(--color-jumpa-primary-750) 38%, transparent) 45%,
+      transparent 100%
+    ),
+    radial-gradient(
+      circle 230px at 5% 92%,
+      color-mix(in srgb, var(--color-jumpa-primary-450) 35%, transparent) 0%,
+      color-mix(in srgb, var(--color-jumpa-primary-450) 22%, transparent) 45%,
+      transparent 100%
+    );
   /* Promotion cards under "Your Assets". */
   --gradient-jumpa-promo-lime: linear-gradient(
     90.96deg,
@@ -781,6 +837,21 @@
   & > * {
     --spacing: calc(min(100cqw, --modifier(number) * 1px) / --value(number));
   }
+}
+
+/* Shrinks an element's spacing unit on a screen too short for it, so a layout
+   N steps tall still fits: `fit-h-200` is an 800px sheet. The modifier is what
+   else shares the screen, in px (8 by default): `fit-h-183/65`. */
+@utility fit-h-* {
+  --fit-room: calc(100dvh - env(safe-area-inset-top) - 8px);
+  --fit-room: calc(
+    100dvh - env(safe-area-inset-top) - --modifier(number) * 1px
+  );
+  --spacing: clamp(
+    0.15625rem,
+    calc(var(--fit-room) / --value(number)),
+    0.25rem
+  );
 }
 
 /* Type, radius, stroke and blur in frame units. `text-u-24/32` is 24 over 32. */

@@ -56,4 +56,30 @@ describe("QR Pay payload encode/decode", () => {
       raw: "hello world",
     });
   });
+
+  test("reads a bank account number, bare or beside other text", () => {
+    for (const raw of [
+      "9165108840",
+      "Barry Allen 9165108840",
+      "Moniepoint\nAccount: 9165108840",
+    ]) {
+      assert.deepEqual(parseQrPayload(raw), {
+        kind: "bank",
+        accountNumber: "9165108840",
+      });
+    }
+  });
+
+  test("never takes a link, a phone number or an unclear code for an account", () => {
+    for (const raw of [
+      "https://example.com/pay/9165108840",
+      "tel:+2348012345678",
+      "tel:8012345678",
+      "BEGIN:VCARD\nTEL:8012345678\nEND:VCARD",
+      "08012345678",
+      "9165108840 or 9165108841",
+    ]) {
+      assert.equal(parseQrPayload(raw).kind, "unknown", raw);
+    }
+  });
 });

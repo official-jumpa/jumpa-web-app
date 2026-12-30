@@ -29,6 +29,11 @@ export type ParsedQrPayload =
       address: string;
     }
   | {
+      kind: "bank";
+      /** 10-digit Nigerian account number; the code never says which bank. */
+      accountNumber: string;
+    }
+  | {
       kind: "unknown";
       raw: string;
     };
@@ -68,7 +73,17 @@ export function buildJumpaPayQr({
 const WALLET_ADDRESS_RE =
   /^(G[A-Z2-7]{55}|0x[a-fA-F0-9]{40}|T[1-9A-HJ-NP-Za-km-z]{33}|[1-9A-HJ-NP-Za-km-z]{32,44})$/;
 
-/** Parse any scanned QR string into a Jumpa Pay request, a crypto wallet address, or unknown. */
+/** Codes that carry digits of their own (links, phone numbers, contacts), never an account number. */
+const NOT_AN_ACCOUNT_RE = /^(https?|tel|smsto|sms|mailto|wifi|geo|begin):/i;
+
+/** The one 10-digit number in a code, or null when there is none or more than one. */
+function readAccountNumber(text: string): string | null {
+  if (NOT_AN_ACCOUNT_RE.test(text)) return null;
+  const found = [...text.matchAll(/(?:^|\D)(\d{10})(?!\d)/g)];
+  return found.length === 1 ? found[0][1] : null;
+}
+
+/** Parse any scanned QR string into a Jumpa Pay request, a crypto wallet address, a bank account number, or unknown. */
 export function parseQrPayload(raw: string): ParsedQrPayload {
   const text = raw.trim();
   if (!text) return { kind: "unknown", raw: "" };
@@ -116,6 +131,10 @@ export function parseQrPayload(raw: string): ParsedQrPayload {
   if (WALLET_ADDRESS_RE.test(candidate)) {
     return { kind: "wallet", address: candidate };
   }
+
+  // 4. A bank account number, bare or beside a name ("Barry Allen 9165108840")
+  const accountNumber = readAccountNumber(text);
+  if (accountNumber) return { kind: "bank", accountNumber };
 
   return { kind: "unknown", raw: text };
 }

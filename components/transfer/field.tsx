@@ -1,9 +1,5 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { FieldError } from "@/components/ui/field-error";
-import { ScanIcon } from "@/components/ui/icons/scan";
-import type { SelectOption } from "@/components/ui/select";
-import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/cn";
 
 /** Label above every transfer input. */
@@ -70,57 +66,5 @@ export function PasteAction({ onPaste }: { onPaste: (text: string) => void }) {
     >
       Paste
     </button>
-  );
-}
-
-/**
- * Sits beside `PasteAction` and hands the field over to the camera. The send
- * chooser no longer carries a QR row; this is the only way into `/send/scan`.
- */
-export function ScanAction({ href = "/send/scan" }: { href?: string }) {
-  return (
-    <Link
-      prefetch
-      href={href}
-      aria-label="Scan a QR code"
-      className="tap flex size-9 shrink-0 items-center justify-center rounded-full bg-jumpa-primary-50 text-jumpa-primary-600 active:scale-95"
-    >
-      <ScanIcon aria-hidden="true" className="size-5" />
-    </Link>
-  );
-}
-
-/** Tinted picker — country, asset, network. */
-export function SelectField({
-  label,
-  icon,
-  value,
-  placeholder,
-  options,
-  error,
-  onChange,
-}: {
-  label: string;
-  icon?: ReactNode;
-  value: string;
-  placeholder?: string;
-  options: SelectOption[];
-  error?: string;
-  onChange: (next: string) => void;
-}) {
-  return (
-    <div className="flex flex-col gap-2">
-      <FieldLabel>{label}</FieldLabel>
-      <Select
-        label={label}
-        icon={icon}
-        value={value}
-        placeholder={placeholder}
-        options={options}
-        invalid={Boolean(error)}
-        onValueChange={onChange}
-      />
-      <FieldError>{error}</FieldError>
-    </div>
   );
 }

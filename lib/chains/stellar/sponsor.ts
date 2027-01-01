@@ -3,6 +3,94 @@ import { environment } from "@/lib/environment";
 import { CONTRACT_ADDRESSES } from "@/lib/blockchain";
 import { getHorizonServer, getSorobanRpcServer } from "./client";
 import type { StellarDerivedKeys } from "./keypair";
+import {
+  GasSponsorshipUnavailableError,
+  gasAbstractionUnavailableMessage,
+  logGasSponsorInsufficientFunds,
+} from "@/lib/chains/gas-sponsorship";
+
+/**
+ * Calculates spendable XLM on a Stellar account, accounting for base reserve,
+ * subentries, CAP-33 sponsored reserves (`num_sponsoring` / `num_sponsored`),
+ * and open DEX selling liabilities.
+ */
+export function getStellarAvailableXlm(account: any): number {
+  const nativeBal = (account?.balances || []).find(
+    (b: any) => b.asset_type === "native",
+  );
+  const totalXlm = nativeBal ? parseFloat(nativeBal.balance) : 0;
+  const sellingLiabilities = nativeBal?.selling_liabilities
+    ? parseFloat(nativeBal.selling_liabilities)
+    : 0;
+  const subentries = Number(account?.subentry_count || 0);
+  const numSponsoring = Number(account?.num_sponsoring || 0);
+  const numSponsored = Number(account?.num_sponsored || 0);
+  const minReserve = Math.max(
+    0,
+    (2 + subentries + numSponsoring - numSponsored) * 0.5,
+  );
+  return Math.max(0, totalXlm - minReserve - sellingLiabilities);
+}
+
+/**
+ * Verifies the Stellar gas sponsor wallet has enough spendable XLM to pay fees/reserves.
+ * Logs a clear diagnostic error and throws `GasSponsorshipUnavailableError` when low.
+ */
+export async function assertStellarSponsorHasFunds(params: {
+  server: StellarSdk.Horizon.Server;
+  sponsorPubkey: string;
+  requiredXlm: number;
+  context: string;
+}): Promise<any> {
+  const { server, sponsorPubkey, requiredXlm, context } = params;
+  let sponsorAccount: any;
+  try {
+    sponsorAccount = await server.loadAccount(sponsorPubkey);
+  } catch (err: any) {
+    if (err?.response?.status === 404 || err?.status === 404) {
+      const available = "0.000000 XLM (account not funded on ledger)";
+      const required = `${requiredXlm.toFixed(6)} XLM`;
+      logGasSponsorInsufficientFunds({
+        chain: "stellar",
+        sponsorAddress: sponsorPubkey,
+        available,
+        required,
+        context,
+      });
+      throw new GasSponsorshipUnavailableError({
+        chain: "stellar",
+        sponsorAddress: sponsorPubkey,
+        available,
+        required,
+        context,
+        cause: err,
+      });
+    }
+    throw err;
+  }
+
+  const availableXlm = getStellarAvailableXlm(sponsorAccount);
+  if (availableXlm < requiredXlm) {
+    const available = `${availableXlm.toFixed(6)} XLM (spendable)`;
+    const required = `${requiredXlm.toFixed(6)} XLM`;
+    logGasSponsorInsufficientFunds({
+      chain: "stellar",
+      sponsorAddress: sponsorPubkey,
+      available,
+      required,
+      context,
+    });
+    throw new GasSponsorshipUnavailableError({
+      chain: "stellar",
+      sponsorAddress: sponsorPubkey,
+      available,
+      required,
+      context,
+    });
+  }
+
+  return sponsorAccount;
+}
 
 export type StellarKeyInput = StellarSdk.Keypair | StellarDerivedKeys | string;
 
@@ -466,6 +554,7 @@ export interface EnsureStellarAccountResult {
   txHash?: string | null;
   rateLimited?: boolean;
   retryAfter?: number;
+  status?: number;
   error?: string;
 }
 
@@ -562,6 +651,24 @@ export async function ensureStellarAccountActiveAndTrustlined(
         : StellarSdk.Networks.TESTNET;
 
     const sponsorAccount = await server.loadAccount(sponsorKey.publicKey());
+    const requiredXlm =
+      (!accountExists ? 1.0 : 0) + (!hasTrustline ? 0.5 : 0) + 0.0001;
+    const availableXlm = getStellarAvailableXlm(sponsorAccount);
+    if (availableXlm < requiredXlm) {
+      logGasSponsorInsufficientFunds({
+        chain: "stellar",
+        sponsorAddress: sponsorKey.publicKey(),
+        available: `${availableXlm.toFixed(6)} XLM (spendable)`,
+        required: `${requiredXlm.toFixed(6)} XLM`,
+        context: `ensureStellarAccountActiveAndTrustlined (newAccount=${!accountExists}, addTrustline=${!hasTrustline})`,
+      });
+      return {
+        ok: false,
+        status: 503,
+        error: gasAbstractionUnavailableMessage("stellar"),
+      };
+    }
+
     const usdcAsset = new StellarSdk.Asset("USDC", usdcIssuer);
 
     // Single atomic CAP-33 sponsored-reserve sandwich:
@@ -610,8 +717,27 @@ export async function ensureStellarAccountActiveAndTrustlined(
 
     return { ok: true, alreadyActive: false, txHash: res.hash };
   } catch (err: any) {
-    const detail =
-      err?.response?.data?.extras?.result_codes || err?.message || String(err);
+    const resultCodes = err?.response?.data?.extras?.result_codes;
+    const detail = resultCodes || err?.message || String(err);
+    const isSponsorLow =
+      resultCodes?.transaction === "tx_insufficient_balance" ||
+      (Array.isArray(resultCodes?.operations) &&
+        (resultCodes.operations.includes("op_low_reserve") ||
+          resultCodes.operations.includes("op_underfunded")));
+    if (isSponsorLow) {
+      const sponsorPubkey = getSponsorKeypair()?.publicKey() || "unknown";
+      logGasSponsorInsufficientFunds({
+        chain: "stellar",
+        sponsorAddress: sponsorPubkey,
+        context: "ensureStellarAccountActiveAndTrustlined",
+        detail: typeof detail === "object" ? JSON.stringify(detail) : String(detail),
+      });
+      return {
+        ok: false,
+        status: 503,
+        error: gasAbstractionUnavailableMessage("stellar"),
+      };
+    }
     console.error(`[Stellar Sponsor] Error ensuring active + trustlined account:`, detail);
     return {
       ok: false,
@@ -768,6 +894,22 @@ export async function ensureSufficientStellarGas(
     }
 
     const sponsorAccount = await server.loadAccount(sponsorKey.publicKey());
+    const topUpNeeded = !accountExists
+      ? targetBalanceXlm
+      : Math.max(0, targetBalanceXlm - nativeBal);
+    const requiredXlm = topUpNeeded + 0.0001;
+    const availableXlm = getStellarAvailableXlm(sponsorAccount);
+    if (availableXlm < requiredXlm) {
+      logGasSponsorInsufficientFunds({
+        chain: "stellar",
+        sponsorAddress: sponsorKey.publicKey(),
+        available: `${availableXlm.toFixed(6)} XLM (spendable)`,
+        required: `${requiredXlm.toFixed(6)} XLM`,
+        context: `ensureSufficientStellarGas (topUpFor=${destinationAddress})`,
+      });
+      return { sponsored: false, balance: nativeBal };
+    }
+
     const passphrase =
       network === "mainnet"
         ? StellarSdk.Networks.PUBLIC

@@ -51,6 +51,15 @@ const UNKNOWN = (t: ErrorsText): FriendlyError => ({
 /** A fetch that never reached us — the browser's own wording, per engine. */
 const OFFLINE_PHRASES = ["failed to fetch", "networkerror", "load failed"];
 
+/** Platform gas abstraction / sponsorship is temporarily out of native gas. */
+const GAS_SPONSOR_UNAVAILABLE = [
+  "gasless network fees",
+  "gas abstraction is temporarily unavailable",
+  "gas sponsorship is temporarily unavailable",
+  "gas sponsorship is currently unavailable",
+  "network fee cover is unavailable",
+];
+
 /**
  * Underfunded, in every wording it can arrive in: our own guard, Horizon's
  * result codes, and the vault rejecting the transfer it was asked to build.
@@ -184,6 +193,18 @@ export function friendlyError(
     return {
       title: t.walletLocked.title,
       message: t.walletLocked.message,
+      retry: true,
+    };
+  }
+
+  // Checked before UNDERFUNDED so a platform sponsor shortage is never blamed on the user's balance.
+  if (any(lower, GAS_SPONSOR_UNAVAILABLE)) {
+    return {
+      title: t.gasSponsorUnavailable.title,
+      message:
+        locale === DEFAULT_LOCALE && readsAsCopy(text)
+          ? text
+          : t.gasSponsorUnavailable.message,
       retry: true,
     };
   }

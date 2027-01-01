@@ -8,6 +8,7 @@ import { createNotification } from "@/lib/functions/notificationFunctions";
 import { logUserActivity } from "@/lib/functions/userFunctions";
 import { bridgeExecuteSchema } from "@/lib/validations/bridge.validation";
 import { formatZodError } from "@/lib/validations/validation-helper";
+import { isGasSponsorshipUnavailableError } from "@/lib/chains/gas-sponsorship";
 import { formatOneLineError } from "@/lib/utils/api-best-practices";
 
 /**
@@ -128,6 +129,12 @@ export async function POST(req: NextRequest) {
       data: dataPayload,
     });
   } catch (error: any) {
+    if (isGasSponsorshipUnavailableError(error)) {
+      return NextResponse.json(
+        { success: false, error: error.message },
+        { status: 503 },
+      );
+    }
     console.error(
       `[Bridge] Execution error | Details: ${formatOneLineError(error)}`,
     );

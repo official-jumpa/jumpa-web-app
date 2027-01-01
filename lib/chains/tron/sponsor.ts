@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { environment } from "@/lib/environment";
+import { logGasSponsorInsufficientFunds } from "@/lib/chains/gas-sponsorship";
 import {
   type GasSponsorshipStore,
   gasSponsorshipStore,
@@ -572,10 +573,13 @@ export async function sendTronToken(
         );
       } catch (err) {
         // The node refuses a top-up the sponsor can't afford, so this is also the low-balance alarm.
-        console.error(
-          `[TronSponsor] Sponsor ${sponsor.address} couldn't send ${formatSunAsTrx(plan.topUpSun)} TRX:`,
-          err,
-        );
+        logGasSponsorInsufficientFunds({
+          chain: "tron",
+          sponsorAddress: sponsor.address,
+          required: `${formatSunAsTrx(plan.costSun)} TRX (top-up: ${formatSunAsTrx(plan.topUpSun)} TRX)`,
+          context: `sendTronToken (${symbol})`,
+          detail: err instanceof Error ? err.message : String(err),
+        });
         throw new TronNodeError(NO_COVER);
       }
       recordId = await deps.store.create({

@@ -25,8 +25,20 @@ import { Transaction } from "@/models/Transaction";
 import { invalidateBalanceCache } from "@/lib/wallet-balances";
 import { createNotification } from "@/lib/functions/notificationFunctions";
 import { sendAndConfirmVersionedTransactionPolling } from "./send-and-confirm";
-import { getSolanaFeeCollectorPubkey } from "./sponsor";
-import bs58 from "bs58";
+import {
+  SOLANA_ACCOUNT_RENT_EXEMPT_LAMPORTS,
+  SOLANA_ATA_RENT_LAMPORTS,
+  SOLANA_CCTP_BURN_RENT_AND_FEE_LAMPORTS,
+  SOLANA_CCTP_RECEIVE_RENT_AND_FEE_LAMPORTS,
+  assertSolanaSponsorHasFunds,
+  getSolanaFeeCollectorPubkey,
+  parseSolanaKeypair,
+  rethrowIfSolanaSponsorInsufficientFunds,
+} from "./sponsor";
+import {
+  isGasSponsorshipUnavailableError,
+  logGasSponsorNotConfigured,
+} from "@/lib/chains/gas-sponsorship";
 
 /** Circle CCTP official Address Lookup Table on Solana Mainnet */
 const CIRCLE_SOLANA_MAINNET_ALT = new PublicKey(
@@ -55,7 +67,7 @@ export async function submitSolanaDepositForBurn({
   hookDataHex?: `0x${string}`;
   sponsorKeypair?: Keypair;
   feeSubunits?: bigint;
-}): Promise<{ ok: boolean; txHash?: string; error?: string }> {
+}): Promise<{ ok: boolean; txHash?: string; error?: string; status?: number }> {
   try {
     const rpcUrl = getSolanaRpcUrl();
     const connection = new Connection(rpcUrl, "confirmed");
@@ -201,6 +213,7 @@ export async function submitSolanaDepositForBurn({
     instructions.push(modifyComputeUnits, addPriorityFee);
 
     // Jumpa's fees (gas abstraction, Ethereum delivery) move in the same transaction as the burn
+    let createFeeCollectorAta = false;
     if (feeSubunits && feeSubunits > BigInt(0)) {
       const feeCollector = await getSolanaFeeCollectorPubkey();
       if (!feeCollector) {
@@ -214,6 +227,7 @@ export async function submitSolanaDepositForBurn({
       // Check if feeCollectorAta exists; if not, create it
       const feeAtaInfo = await connection.getAccountInfo(feeCollectorAta);
       if (!feeAtaInfo) {
+        createFeeCollectorAta = true;
         instructions.push(
           createAssociatedTokenAccountInstruction(
             feePayerPubkey,
@@ -232,6 +246,21 @@ export async function submitSolanaDepositForBurn({
           feeSubunits,
         ),
       );
+    }
+
+    const requiredSponsorLamports =
+      SOLANA_ACCOUNT_RENT_EXEMPT_LAMPORTS +
+      SOLANA_CCTP_BURN_RENT_AND_FEE_LAMPORTS +
+      (createFeeCollectorAta ? SOLANA_ATA_RENT_LAMPORTS : BigInt(0));
+    const sponsorContext = `submitSolanaDepositForBurn (destDomain=${destinationDomain}, createFeeAta=${createFeeCollectorAta})`;
+
+    if (sponsorKeypair) {
+      await assertSolanaSponsorHasFunds({
+        connection,
+        sponsorPubkey: sponsorKeypair.publicKey,
+        requiredLamports: requiredSponsorLamports,
+        context: sponsorContext,
+      });
     }
 
     instructions.push(burnIx);
@@ -257,20 +286,38 @@ export async function submitSolanaDepositForBurn({
       `[Solana Burn] Broadcasting deposit_for_burn (v0 size: ${v0Tx.serialize().length} bytes)...`,
     );
 
-    const sig = await sendAndConfirmVersionedTransactionPolling(
-      connection,
-      v0Tx.serialize(),
-      latestBlockhash.lastValidBlockHeight,
-      {
-        commitment: "confirmed",
-        skipPreflight: false,
-        timeoutMs: 60000,
-      },
-    );
+    let sig: string;
+    try {
+      sig = await sendAndConfirmVersionedTransactionPolling(
+        connection,
+        v0Tx.serialize(),
+        latestBlockhash.lastValidBlockHeight,
+        {
+          commitment: "confirmed",
+          skipPreflight: false,
+          timeoutMs: 60000,
+        },
+      );
+    } catch (broadcastErr) {
+      if (sponsorKeypair) {
+        await rethrowIfSolanaSponsorInsufficientFunds({
+          err: broadcastErr,
+          connection,
+          sponsorPubkey: sponsorKeypair.publicKey,
+          requiredLamports: requiredSponsorLamports,
+          context: sponsorContext,
+          transaction: v0Tx,
+        });
+      }
+      throw broadcastErr;
+    }
 
     console.log(`[Solana Burn] Successfully burned USDC on Solana! Sig: ${sig}`);
     return { ok: true, txHash: sig };
   } catch (err: any) {
+    if (isGasSponsorshipUnavailableError(err)) {
+      return { ok: false, error: err.message, status: 503 };
+    }
     console.error("[Solana Burn Error]", err);
     return { ok: false, error: err?.message || "Failed to execute Solana depositForBurn" };
   }
@@ -288,17 +335,26 @@ export async function submitSolanaReceiveMessage({
   messageHex: string;
   attestationHex: string;
   recipientWallet?: string;
-}): Promise<{ ok: boolean; mintTxHash?: string; error?: string }> {
+}): Promise<{
+  ok: boolean;
+  mintTxHash?: string;
+  error?: string;
+  sponsorInsufficientFunds?: boolean;
+}> {
   try {
     const sponsoredKey = process.env.SPONSORED_FEE_SOLANA_KEY;
     if (!sponsoredKey) {
+      logGasSponsorNotConfigured({
+        chain: "solana",
+        context: "submitSolanaReceiveMessage",
+      });
       return {
         ok: false,
         error: "Missing SPONSORED_FEE_SOLANA_KEY",
       };
     }
 
-    const payerKeypair = await Keypair.fromSecretKey(bs58.decode(sponsoredKey));
+    const payerKeypair = await parseSolanaKeypair(sponsoredKey);
     const rpcUrl = getSolanaRpcUrl();
     const connection = new Connection(rpcUrl, "confirmed");
 
@@ -449,7 +505,8 @@ export async function submitSolanaReceiveMessage({
     // Check if recipient ATA exists; if not, create it idempotently
     const instructions: TransactionInstruction[] = [modifyComputeUnits, addPriorityFee];
     const recipientAtaInfo = await connection.getAccountInfo(mintRecipient);
-    if (!recipientAtaInfo) {
+    const createRecipientAta = !recipientAtaInfo;
+    if (createRecipientAta) {
       const ownerWallet = recipientWallet
         ? new PublicKey(recipientWallet)
         : mintRecipient;
@@ -463,6 +520,19 @@ export async function submitSolanaReceiveMessage({
       );
     }
     instructions.push(receiveIx);
+
+    const requiredSponsorLamports =
+      SOLANA_ACCOUNT_RENT_EXEMPT_LAMPORTS +
+      SOLANA_CCTP_RECEIVE_RENT_AND_FEE_LAMPORTS +
+      (createRecipientAta ? SOLANA_ATA_RENT_LAMPORTS : BigInt(0));
+    const sponsorContext = `submitSolanaReceiveMessage (createRecipientAta=${createRecipientAta})`;
+
+    await assertSolanaSponsorHasFunds({
+      connection,
+      sponsorPubkey: payerKeypair.publicKey,
+      requiredLamports: requiredSponsorLamports,
+      context: sponsorContext,
+    });
 
     // Fetch Circle's Address Lookup Table to keep packet below MTU
     const altRes = await connection.getAddressLookupTable(CIRCLE_SOLANA_MAINNET_ALT);
@@ -478,20 +548,40 @@ export async function submitSolanaReceiveMessage({
     const v0Tx = new VersionedTransaction(messageV0);
     await v0Tx.sign([payerKeypair]);
 
-    const sig = await sendAndConfirmVersionedTransactionPolling(
-      connection,
-      v0Tx.serialize(),
-      latestBlockhash.lastValidBlockHeight,
-      {
-        commitment: "confirmed",
-        skipPreflight: false,
-        timeoutMs: 60000,
-      },
-    );
+    let sig: string;
+    try {
+      sig = await sendAndConfirmVersionedTransactionPolling(
+        connection,
+        v0Tx.serialize(),
+        latestBlockhash.lastValidBlockHeight,
+        {
+          commitment: "confirmed",
+          skipPreflight: false,
+          timeoutMs: 60000,
+        },
+      );
+    } catch (broadcastErr) {
+      await rethrowIfSolanaSponsorInsufficientFunds({
+        err: broadcastErr,
+        connection,
+        sponsorPubkey: payerKeypair.publicKey,
+        requiredLamports: requiredSponsorLamports,
+        context: sponsorContext,
+        transaction: v0Tx,
+      });
+      throw broadcastErr;
+    }
 
     console.log(`[Solana Relayer] Successfully confirmed mint on Solana! Sig: ${sig}`);
     return { ok: true, mintTxHash: sig };
   } catch (err: any) {
+    if (isGasSponsorshipUnavailableError(err)) {
+      return {
+        ok: false,
+        error: err.message,
+        sponsorInsufficientFunds: true,
+      };
+    }
     console.error("[Solana Relayer Error]", err);
     return { ok: false, error: err?.message || "Failed to submit Solana receiveMessage" };
   }
@@ -548,7 +638,12 @@ export function relayToSolana({
       }
 
       console.log("[Solana Relayer] Attestation ready! Minting on Solana...");
-      let result: { ok: boolean; mintTxHash?: string; error?: string } = {
+      let result: {
+        ok: boolean;
+        mintTxHash?: string;
+        error?: string;
+        sponsorInsufficientFunds?: boolean;
+      } = {
         ok: false,
         error: "Not attempted",
       };
@@ -561,6 +656,11 @@ export function relayToSolana({
         });
 
         if (result.ok && result.mintTxHash) {
+          break;
+        }
+
+        if (result.sponsorInsufficientFunds) {
+          // Already logged with exact sponsor wallet details; retrying won't help until topped up
           break;
         }
 

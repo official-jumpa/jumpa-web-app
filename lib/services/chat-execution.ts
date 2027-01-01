@@ -22,6 +22,7 @@ import {
 import { CONTRACT_ADDRESSES } from "@/lib/blockchain";
 import { isTronAddress } from "@/lib/chains/tron/address";
 import { getTronOwedRaw, sendTronToken } from "@/lib/chains/tron/sponsor";
+import { isGasSponsorshipUnavailableError } from "@/lib/chains/gas-sponsorship";
 import { executeTronNativeTransfer } from "@/lib/chains/tron/transfer";
 import {
   resolveChainPrivateKey,
@@ -789,6 +790,13 @@ export async function executeChatTransfer(params: {
       locale,
     });
   } catch (err: any) {
+    if (isGasSponsorshipUnavailableError(err)) {
+      return {
+        ok: false,
+        error: err.message,
+        status: 503,
+      };
+    }
     console.error(`[Chat] Transfer failed: ${formatOneLineError(err)}`);
     return {
       ok: false,

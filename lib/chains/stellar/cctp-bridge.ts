@@ -9,6 +9,13 @@ import { connectDB } from "@/lib/db";
 import { Transaction } from "@/models/Transaction";
 import { invalidateBalanceCache } from "@/lib/wallet-balances";
 import { createNotification } from "@/lib/functions/notificationFunctions";
+import { getHorizonServer } from "./client";
+import { assertStellarSponsorHasFunds } from "./sponsor";
+import {
+  isGasSponsorshipUnavailableError,
+  logGasSponsorInsufficientFunds,
+  logGasSponsorNotConfigured,
+} from "@/lib/chains/gas-sponsorship";
 
 /**
  * Submits CCTP receive message on Stellar.
@@ -33,11 +40,22 @@ export async function submitStellarReceiveMessage({
 
     const sponsoredKey = process.env.SPONSORED_FEE_STELLAR_KEY;
     if (!sponsoredKey) {
+      logGasSponsorNotConfigured({
+        chain: "stellar",
+        context: "submitStellarReceiveMessage",
+      });
       return { ok: false, error: "Missing SPONSORED_FEE_STELLAR_KEY" };
     }
 
     const relayerKeypair = StellarSdk.Keypair.fromSecret(sponsoredKey);
     const sourceAddress = relayerKeypair.publicKey();
+
+    await assertStellarSponsorHasFunds({
+      server: getHorizonServer("mainnet"),
+      sponsorPubkey: sourceAddress,
+      requiredXlm: 0.1,
+      context: "submitStellarReceiveMessage (CCTP relay to Stellar)",
+    });
 
     const acc = await rpc.getAccount(sourceAddress);
     const stellarCctp = CONTRACT_ADDRESSES.cctp.mainnet.stellar;
@@ -100,6 +118,14 @@ export async function submitStellarReceiveMessage({
         console.log("[Stellar Relayer] Nonce already used; transfer already executed on Stellar");
         return { ok: true, mintTxHash: "already_minted" };
       }
+      if (/txInsufficientBalance|tx_insufficient_balance/i.test(errStr)) {
+        logGasSponsorInsufficientFunds({
+          chain: "stellar",
+          sponsorAddress: sourceAddress,
+          context: "submitStellarReceiveMessage (CCTP relay to Stellar)",
+          detail: errStr,
+        });
+      }
       return { ok: false, error: `Stellar sendTransaction failed: ${errStr}` };
     }
 
@@ -117,6 +143,9 @@ export async function submitStellarReceiveMessage({
       return { ok: false, error: `Stellar transaction status: ${txStatus.status}` };
     }
   } catch (err: any) {
+    if (isGasSponsorshipUnavailableError(err)) {
+      return { ok: false, error: err.message };
+    }
     console.error("[Stellar Relayer Error]", err);
     return { ok: false, error: err?.message || "Failed to submit Stellar receive_message" };
   }

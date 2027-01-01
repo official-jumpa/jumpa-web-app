@@ -89,4 +89,9 @@ export const fr: ErrorsText = {
     message:
       "Cet élément n'est plus disponible. Revenez en arrière et choisissez-le à nouveau. Rien n'a quitté votre portefeuille.",
   },
+  gasSponsorUnavailable: {
+    title: "Frais sans gaz indisponibles",
+    message:
+      "La prise en charge des frais réseau est temporairement indisponible. Rien n'a quitté votre portefeuille. Réessayez plus tard ou ajoutez un peu d'actif natif pour couvrir les frais.",
+  },
 };

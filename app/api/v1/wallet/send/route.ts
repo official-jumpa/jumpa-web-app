@@ -29,6 +29,7 @@ import {
 import { executeTronNativeTransfer } from "@/lib/chains/tron/transfer";
 import { getTronOwedRaw, sendTronToken } from "@/lib/chains/tron/sponsor";
 import { CONTRACT_ADDRESSES } from "@/lib/blockchain";
+import { isGasSponsorshipUnavailableError } from "@/lib/chains/gas-sponsorship";
 import { formatOneLineError } from "@/lib/utils/api-best-practices";
 import {
   assertDailyTransactionLimit, isLimitError,
@@ -178,6 +179,12 @@ export async function POST(req: NextRequest) {
               symbol: asset,
             });
       if (!tronRes.success || !tronRes.txHash) {
+        if (tronRes.error?.toLowerCase().includes("network fee cover is unavailable")) {
+          return NextResponse.json(
+            { success: false, error: tronRes.error },
+            { status: 503 },
+          );
+        }
         throw new Error(tronRes.error || "Tron transfer failed");
       }
       sponsoredFee = tronRes.feePaid;
@@ -203,6 +210,16 @@ export async function POST(req: NextRequest) {
       });
     }
   } catch (err: any) {
+    if (isGasSponsorshipUnavailableError(err)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: err.message,
+        },
+        { status: 503 },
+      );
+    }
+
     console.error(
       `[Wallet] failed | Chain: ${config.chain} | Error: ${formatOneLineError(err)}`,
     );

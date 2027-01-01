@@ -14,7 +14,15 @@ import {
   getExplorerTxUrl,
   getRpcUrl,
 } from "@/lib/blockchain";
-import { getEvmSponsorAccount } from "@/lib/chains/evm/sponsor";
+import {
+  assertEvmSponsorHasFunds,
+  getEvmSponsorAccount,
+  rethrowIfEvmSponsorInsufficientFunds,
+} from "@/lib/chains/evm/sponsor";
+import {
+  isGasSponsorshipUnavailableError,
+  logGasSponsorNotConfigured,
+} from "@/lib/chains/gas-sponsorship";
 import { connectDB } from "@/lib/db";
 import { createNotification } from "@/lib/functions/notificationFunctions";
 import { formatOneLineError } from "@/lib/utils/api-best-practices";
@@ -117,7 +125,13 @@ async function mintAttestedMessage(
   attested: AttestedMessage,
 ): Promise<Hex | null> {
   const sponsor = getEvmSponsorAccount();
-  if (!sponsor) throw new Error("SPONSORED_FEE_EVM_KEY is not configured");
+  if (!sponsor) {
+    logGasSponsorNotConfigured({
+      chain: destination,
+      context: `mintAttestedMessage (${destination})`,
+    });
+    throw new Error("SPONSORED_FEE_EVM_KEY is not configured");
+  }
 
   const { chain, fallbackRpcUrl, messageTransmitter } =
     DESTINATIONS[destination];
@@ -136,19 +150,44 @@ async function mintAttestedMessage(
   });
   if (nonceUsed !== BigInt(0)) return null;
 
-  const { request } = await publicClient.simulateContract({
-    account: sponsor,
-    address: transmitter,
-    abi: MESSAGE_TRANSMITTER_V2_ABI,
-    functionName: "receiveMessage",
-    args: [attested.message, attested.attestation],
+  const gasPrice = await publicClient.getGasPrice().catch(() => BigInt(0));
+  const estimatedGasWei = (gasPrice * BigInt(250_000) * BigInt(12)) / BigInt(10);
+  const sponsorContext = `mintAttestedMessage (CCTP relay to ${destination})`;
+
+  await assertEvmSponsorHasFunds({
+    publicClient,
+    sponsorAddress: sponsor.address,
+    chain: destination,
+    requiredWei: estimatedGasWei,
+    context: sponsorContext,
   });
-  const walletClient = createWalletClient({
-    account: sponsor,
-    chain,
-    transport,
-  });
-  const mintTxHash = await walletClient.writeContract(request);
+
+  let mintTxHash: Hex;
+  try {
+    const { request } = await publicClient.simulateContract({
+      account: sponsor,
+      address: transmitter,
+      abi: MESSAGE_TRANSMITTER_V2_ABI,
+      functionName: "receiveMessage",
+      args: [attested.message, attested.attestation],
+    });
+    const walletClient = createWalletClient({
+      account: sponsor,
+      chain,
+      transport,
+    });
+    mintTxHash = await walletClient.writeContract(request);
+  } catch (err) {
+    await rethrowIfEvmSponsorInsufficientFunds({
+      err,
+      publicClient,
+      sponsorAddress: sponsor.address,
+      chain: destination,
+      requiredWei: estimatedGasWei,
+      context: sponsorContext,
+    });
+    throw err;
+  }
   const receipt = await publicClient.waitForTransactionReceipt({
     hash: mintTxHash,
   });
@@ -216,9 +255,11 @@ export function relayCctpTransferToEvm(transfer: EvmBridgeTransfer): void {
       try {
         if (await completeCctpTransferToEvm(transfer)) return;
       } catch (err) {
-        console.error(
-          `[CCTP Relay] Mint failed for ${transfer.burnTxHash}: ${formatOneLineError(err)}`,
-        );
+        if (!isGasSponsorshipUnavailableError(err)) {
+          console.error(
+            `[CCTP Relay] Mint failed for ${transfer.burnTxHash}: ${formatOneLineError(err)}`,
+          );
+        }
         return;
       }
     }

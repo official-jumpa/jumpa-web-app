@@ -74,6 +74,11 @@ export const en = {
     message:
       "It is no longer available. Go back and pick it again. Nothing left your wallet.",
   },
+  gasSponsorUnavailable: {
+    title: "Gasless fees unavailable",
+    message:
+      "Gasless network fees are temporarily unavailable. Nothing left your wallet. Please try again later or add a small amount of native gas to cover the fee.",
+  },
 };
 
 export type ErrorsText = typeof en;

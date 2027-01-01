@@ -30,6 +30,133 @@ import {
   getRpcUrl,
 } from "@/lib/blockchain";
 import type { TransferResult } from "@/lib/chains/transfer-service";
+import {
+  GasSponsorshipUnavailableError,
+  isGasSponsorshipUnavailableError,
+  logGasSponsorInsufficientFunds,
+  logGasSponsorNotConfigured,
+} from "@/lib/chains/gas-sponsorship";
+
+export function formatEthWei(wei: bigint): string {
+  return (Number(wei) / 1e18).toFixed(8);
+}
+
+/**
+ * Detects viem / EVM JSON-RPC errors caused by the sender (sponsor wallet)
+ * lacking enough native ETH to pay transaction value + gas fees.
+ */
+export function isEvmInsufficientFundsError(err: unknown): boolean {
+  let cursor: any = err;
+  for (let depth = 0; depth < 6 && cursor; depth++) {
+    const name = String(cursor?.name || "");
+    if (name === "InsufficientFundsError") return true;
+    const text = [cursor?.shortMessage, cursor?.details, cursor?.message]
+      .filter(Boolean)
+      .join(" ");
+    if (
+      /insufficient funds for (gas|transfer|intrinsic)|exceeds the balance of the account|not enough funds for gas/i.test(
+        text,
+      )
+    ) {
+      return true;
+    }
+    cursor = cursor?.cause;
+  }
+  return false;
+}
+
+/**
+ * Verifies the EVM gas sponsor wallet has enough native ETH to cover required gas + value.
+ * Logs a clear diagnostic error and throws `GasSponsorshipUnavailableError` when low.
+ */
+export async function assertEvmSponsorHasFunds(params: {
+  publicClient: { getBalance: (args: { address: Address }) => Promise<bigint> };
+  sponsorAddress: Address;
+  chain: "base" | "ethereum";
+  requiredWei: bigint;
+  context: string;
+}): Promise<bigint> {
+  const { publicClient, sponsorAddress, chain, requiredWei, context } = params;
+  const availableWei = await publicClient.getBalance({
+    address: sponsorAddress,
+  });
+
+  if (availableWei < requiredWei) {
+    const available = `${formatEthWei(availableWei)} ETH`;
+    const required = `${formatEthWei(requiredWei)} ETH`;
+    logGasSponsorInsufficientFunds({
+      chain,
+      sponsorAddress,
+      available,
+      required,
+      context,
+    });
+    throw new GasSponsorshipUnavailableError({
+      chain,
+      sponsorAddress,
+      available,
+      required,
+      context,
+    });
+  }
+
+  return availableWei;
+}
+
+/**
+ * Converts viem / RPC insufficient-funds errors thrown while the EVM sponsor wallet
+ * broadcasts a transaction into a clearly logged `GasSponsorshipUnavailableError`.
+ */
+export async function rethrowIfEvmSponsorInsufficientFunds(params: {
+  err: unknown;
+  publicClient: { getBalance: (args: { address: Address }) => Promise<bigint> };
+  sponsorAddress: Address;
+  chain: "base" | "ethereum";
+  requiredWei?: bigint;
+  context: string;
+}): Promise<void> {
+  const { err, publicClient, sponsorAddress, chain, requiredWei, context } =
+    params;
+
+  if (isGasSponsorshipUnavailableError(err)) {
+    throw err;
+  }
+  if (!isEvmInsufficientFundsError(err)) {
+    return;
+  }
+
+  let available: string | undefined;
+  try {
+    const bal = await publicClient.getBalance({ address: sponsorAddress });
+    available = `${formatEthWei(bal)} ETH`;
+  } catch {
+    // Ignore secondary RPC failure
+  }
+
+  const required =
+    requiredWei !== undefined ? `${formatEthWei(requiredWei)} ETH` : undefined;
+  const detail =
+    (err as { shortMessage?: string; message?: string })?.shortMessage ||
+    (err as { message?: string })?.message;
+
+  logGasSponsorInsufficientFunds({
+    chain,
+    sponsorAddress,
+    available,
+    required,
+    context,
+    detail,
+  });
+
+  throw new GasSponsorshipUnavailableError({
+    chain,
+    sponsorAddress,
+    available,
+    required,
+    context,
+    cause: err,
+  });
+}
 
 /** Canonical Multicall3 address deployed on both Base and Ethereum Mainnet */
 export const MULTICALL3_ADDRESS: Address =
@@ -247,14 +374,20 @@ export async function executeSponsoredEvmUsdcTransfer(params: {
   const { mnemonicOrPrivateKey, destination, amount, chain = "base" } = params;
 
   const isEthereum = chain === "eth" || chain === "ethereum";
+  const sponsorChain: "base" | "ethereum" = isEthereum ? "ethereum" : "base";
   const chainLabel = isEthereum ? "Ethereum" : "Base";
   const targetChain = isEthereum ? mainnet : base;
 
   const sponsorAccount = getEvmSponsorAccount();
   if (!sponsorAccount) {
-    throw new Error(
-      `${chainLabel} transaction sponsorship is not configured.`,
-    );
+    logGasSponsorNotConfigured({
+      chain: sponsorChain,
+      context: `executeSponsoredEvmUsdcTransfer (${chainLabel})`,
+    });
+    throw new GasSponsorshipUnavailableError({
+      chain: sponsorChain,
+      context: `executeSponsoredEvmUsdcTransfer (${chainLabel})`,
+    });
   }
 
   const feeCollectorAddress = getEvmFeeCollectorAddress();
@@ -286,13 +419,21 @@ export async function executeSponsoredEvmUsdcTransfer(params: {
   const feeAmount = isEthereum ? getEthereumFeeAmount() : getBaseFeeAmount();
   const totalRequired = numAmount + feeAmount;
 
-  // 1. Verify User USDC balance
-  const userBalanceRaw = await publicClient.readContract({
-    address: usdcAddress,
-    abi: USDC_EIP3009_ABI,
-    functionName: "balanceOf",
-    args: [userAccount.address],
-  });
+  // 1. Verify User USDC balance & Sponsor native ETH gas balance
+  const willBatchFee =
+    feeAmount > 0 &&
+    feeCollectorAddress.toLowerCase() !== userAccount.address.toLowerCase();
+  const estimatedGasUnits = willBatchFee ? BigInt(180_000) : BigInt(100_000);
+
+  const [userBalanceRaw, gasPrice] = await Promise.all([
+    publicClient.readContract({
+      address: usdcAddress,
+      abi: USDC_EIP3009_ABI,
+      functionName: "balanceOf",
+      args: [userAccount.address],
+    }),
+    publicClient.getGasPrice(),
+  ]);
 
   const userUsdcBalance =
     Number(userBalanceRaw) / Math.pow(10, usdcDecimals);
@@ -305,6 +446,25 @@ export async function executeSponsoredEvmUsdcTransfer(params: {
       `Insufficient USDC balance on ${chainLabel} to complete the transaction. Available: ${userUsdcBalance.toFixed(2)} USDC, Required: ${totalRequired.toFixed(2)} USDC (transfer: ${numAmount.toFixed(2)}, network fee: ${feeAmount.toFixed(2)}).`,
     );
   }
+
+  // Verify sponsor wallet can pay native ETH gas (including OP-stack L1 data fee floor on Base)
+  const bufferedGasWei = (gasPrice * estimatedGasUnits * BigInt(13)) / BigInt(10);
+  const minSponsorGasFloorWei = isEthereum
+    ? parseEther("0.0001")
+    : parseEther("0.00001");
+  const requiredSponsorWei =
+    bufferedGasWei > minSponsorGasFloorWei
+      ? bufferedGasWei
+      : minSponsorGasFloorWei;
+  const sponsorContext = `executeSponsoredEvmUsdcTransfer (${chainLabel}, batch=${willBatchFee})`;
+
+  await assertEvmSponsorHasFunds({
+    publicClient,
+    sponsorAddress: sponsorAccount.address,
+    chain: sponsorChain,
+    requiredWei: requiredSponsorWei,
+    context: sponsorContext,
+  });
 
   // 2. Prepare EIP-3009 parameters
   const now = Math.floor(Date.now() / 1000);
@@ -402,47 +562,71 @@ export async function executeSponsoredEvmUsdcTransfer(params: {
       `[${chainLabel} Sponsor] Submitting atomic Multicall3 batch via sponsor ${sponsorAccount.address}...`,
     );
 
-    txHash = await sponsorWalletClient.writeContract({
-      address: MULTICALL3_ADDRESS,
-      abi: MULTICALL3_ABI,
-      functionName: "aggregate3",
-      args: [
-        [
-          {
-            target: usdcAddress,
-            allowFailure: false,
-            callData: mainTransferCallData,
-          },
-          {
-            target: usdcAddress,
-            allowFailure: false,
-            callData: feeTransferCallData,
-          },
+    try {
+      txHash = await sponsorWalletClient.writeContract({
+        address: MULTICALL3_ADDRESS,
+        abi: MULTICALL3_ABI,
+        functionName: "aggregate3",
+        args: [
+          [
+            {
+              target: usdcAddress,
+              allowFailure: false,
+              callData: mainTransferCallData,
+            },
+            {
+              target: usdcAddress,
+              allowFailure: false,
+              callData: feeTransferCallData,
+            },
+          ],
         ],
-      ],
-    });
+      });
+    } catch (writeErr) {
+      await rethrowIfEvmSponsorInsufficientFunds({
+        err: writeErr,
+        publicClient,
+        sponsorAddress: sponsorAccount.address,
+        chain: sponsorChain,
+        requiredWei: requiredSponsorWei,
+        context: sponsorContext,
+      });
+      throw writeErr;
+    }
   } else {
     // Single transfer direct submission
     console.log(
       `[${chainLabel} Sponsor] Submitting direct EIP-3009 transfer via sponsor ${sponsorAccount.address}...`,
     );
 
-    txHash = await sponsorWalletClient.writeContract({
-      address: usdcAddress,
-      abi: USDC_EIP3009_ABI,
-      functionName: "transferWithAuthorization",
-      args: [
-        userAccount.address,
-        destination as Address,
-        rawTransferValue,
-        validAfter,
-        validBefore,
-        transferNonce,
-        transferV,
-        parsedTransferSig.r,
-        parsedTransferSig.s,
-      ],
-    });
+    try {
+      txHash = await sponsorWalletClient.writeContract({
+        address: usdcAddress,
+        abi: USDC_EIP3009_ABI,
+        functionName: "transferWithAuthorization",
+        args: [
+          userAccount.address,
+          destination as Address,
+          rawTransferValue,
+          validAfter,
+          validBefore,
+          transferNonce,
+          transferV,
+          parsedTransferSig.r,
+          parsedTransferSig.s,
+        ],
+      });
+    } catch (writeErr) {
+      await rethrowIfEvmSponsorInsufficientFunds({
+        err: writeErr,
+        publicClient,
+        sponsorAddress: sponsorAccount.address,
+        chain: sponsorChain,
+        requiredWei: requiredSponsorWei,
+        context: sponsorContext,
+      });
+      throw writeErr;
+    }
   }
 
   // 5. Quick receipt check (up to 12s on Ethereum, 3s on Base)
@@ -739,11 +923,17 @@ export async function ensureSufficientEvmGas(params: {
     };
   }
 
+  const sponsorChain: "base" | "ethereum" = isEthereum ? "ethereum" : "base";
   const sponsorAccount = getEvmSponsorAccount();
   if (!sponsorAccount) {
-    throw new Error(
-      `EVM gas sponsorship is not configured on ${isEthereum ? "Ethereum" : "Base"}.`,
-    );
+    logGasSponsorNotConfigured({
+      chain: sponsorChain,
+      context: `ensureSufficientEvmGas (${sponsorChain})`,
+    });
+    throw new GasSponsorshipUnavailableError({
+      chain: sponsorChain,
+      context: `ensureSufficientEvmGas (${sponsorChain})`,
+    });
   }
 
   const sponsorWalletClient = createWalletClient({
@@ -754,15 +944,42 @@ export async function ensureSufficientEvmGas(params: {
 
   const topUpWei = targetThresholdWei;
   const topUpEthFormatted = (Number(topUpWei) / 1e18).toFixed(8);
+  const topUpGasPrice = await publicClient.getGasPrice().catch(() => BigInt(0));
+  const transferGasWei =
+    (topUpGasPrice * BigInt(21_000) * BigInt(13)) / BigInt(10) +
+    (isEthereum ? BigInt(0) : parseEther("0.000005"));
+  const requiredSponsorWei = topUpWei + transferGasWei;
+  const sponsorContext = `ensureSufficientEvmGas (${sponsorChain}, topUpFor=${userAddress})`;
+
+  await assertEvmSponsorHasFunds({
+    publicClient,
+    sponsorAddress: sponsorAccount.address,
+    chain: sponsorChain,
+    requiredWei: requiredSponsorWei,
+    context: sponsorContext,
+  });
 
   console.log(
     `[EVM Sponsor] Topping up ${userAddress} on ${isEthereum ? "Ethereum" : "Base"} with ${topUpEthFormatted} ETH (~$${(Number(topUpWei) / 1e18 * plan.ethPriceUsd).toFixed(4)} USD)...`,
   );
 
-  const topUpTxHash = await sponsorWalletClient.sendTransaction({
-    to: userAddress,
-    value: topUpWei,
-  });
+  let topUpTxHash: Hex;
+  try {
+    topUpTxHash = await sponsorWalletClient.sendTransaction({
+      to: userAddress,
+      value: topUpWei,
+    });
+  } catch (sendErr) {
+    await rethrowIfEvmSponsorInsufficientFunds({
+      err: sendErr,
+      publicClient,
+      sponsorAddress: sponsorAccount.address,
+      chain: sponsorChain,
+      requiredWei: requiredSponsorWei,
+      context: sponsorContext,
+    });
+    throw sendErr;
+  }
 
   // Wait for top-up receipt so user can immediately spend the gas
   const waitTimeout = isEthereum ? 15000 : 10000;

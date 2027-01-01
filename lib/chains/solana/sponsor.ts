@@ -12,7 +12,9 @@ import {
   PublicKey,
   Keypair as SolKeypair,
   Transaction as SolTransaction,
+  VersionedTransaction,
   SystemProgram,
+  SendTransactionError,
 } from "@solana/web3.js";
 import { sendAndConfirmTransactionPolling } from "./send-and-confirm";
 import {
@@ -26,6 +28,181 @@ import { convertToUsd } from "@/lib/functions/transactionLimitFunctions";
 import bs58 from "bs58";
 import { CONTRACT_ADDRESSES, getExplorerTxUrl, getSolanaRpcUrl } from "@/lib/blockchain";
 import type { TransferResult } from "@/lib/chains/transfer-service";
+import {
+  GasSponsorshipUnavailableError,
+  isGasSponsorshipUnavailableError,
+  logGasSponsorInsufficientFunds,
+  logGasSponsorNotConfigured,
+} from "@/lib/chains/gas-sponsorship";
+
+/** Rent-exempt minimum for a 0-byte Solana system account (the fee payer itself must remain above this). */
+export const SOLANA_ACCOUNT_RENT_EXEMPT_LAMPORTS = BigInt(890_880);
+/** Rent-exempt minimum enforced on mainnet for a 165-byte SPL Associated Token Account. */
+export const SOLANA_ATA_RENT_LAMPORTS = BigInt(2_039_280);
+/** Base signature + priority compute fee buffer for a sponsored Solana transaction. */
+export const SOLANA_SPONSOR_TX_FEE_BUFFER_LAMPORTS = BigInt(100_000);
+/** CCTP v2 deposit_for_burn event account rent + transaction fee (~0.00285 SOL). */
+export const SOLANA_CCTP_BURN_RENT_AND_FEE_LAMPORTS = BigInt(2_850_000);
+/** CCTP v2 receiveMessage used_nonce PDA rent + transaction fee (~0.0013 SOL). */
+export const SOLANA_CCTP_RECEIVE_RENT_AND_FEE_LAMPORTS = BigInt(1_300_000);
+
+export function formatSolLamports(lamports: bigint): string {
+  return (Number(lamports) / 1e9).toFixed(6);
+}
+
+/**
+ * Matches Solana RPC / simulation error text or structured error payloads indicating
+ * the fee payer (sponsor wallet) cannot cover network fees or rent-exempt reserves.
+ */
+export function isSolanaSponsorInsufficientFundsSignal(text: string): boolean {
+  return /InsufficientFundsForFee|InsufficientFundsForRent|AccountNotFound|Attempt to debit an account but found no record of a prior credit|Transfer: insufficient lamports/i.test(
+    text,
+  );
+}
+
+/**
+ * Verifies the Solana gas sponsor wallet has enough SOL to cover transaction fees,
+ * any rent-exempt account creations, AND remain above the 0-byte rent-exempt minimum.
+ * Logs a clear diagnostic error and throws `GasSponsorshipUnavailableError` when low.
+ */
+export async function assertSolanaSponsorHasFunds(params: {
+  connection: Connection;
+  sponsorPubkey: PublicKey;
+  requiredLamports: bigint;
+  context: string;
+}): Promise<bigint> {
+  const { connection, sponsorPubkey, requiredLamports, context } = params;
+  const sponsorAddress = sponsorPubkey.toBase58();
+  const availableLamports = BigInt(await connection.getBalance(sponsorPubkey));
+
+  if (availableLamports < requiredLamports) {
+    const available = `${formatSolLamports(availableLamports)} SOL (${availableLamports} lamports)`;
+    const required = `${formatSolLamports(requiredLamports)} SOL (${requiredLamports} lamports)`;
+    logGasSponsorInsufficientFunds({
+      chain: "solana",
+      sponsorAddress,
+      available,
+      required,
+      context,
+    });
+    throw new GasSponsorshipUnavailableError({
+      chain: "solana",
+      sponsorAddress,
+      available,
+      required,
+      context,
+    });
+  }
+
+  return availableLamports;
+}
+
+/**
+ * Fallback detector when a sponsored Solana broadcast fails preflight simulation
+ * (e.g. concurrent requests draining the sponsor mid-flight, or `@solana/web3.js` v3
+ * hiding `InsufficientFundsForRent` / `InsufficientFundsForFee` behind the last log line).
+ */
+export async function rethrowIfSolanaSponsorInsufficientFunds(params: {
+  err: unknown;
+  connection: Connection;
+  sponsorPubkey: PublicKey;
+  requiredLamports: bigint;
+  context: string;
+  transaction?: SolTransaction | VersionedTransaction;
+}): Promise<void> {
+  const { err, connection, sponsorPubkey, requiredLamports, context, transaction } =
+    params;
+
+  if (isGasSponsorshipUnavailableError(err)) {
+    throw err;
+  }
+
+  const sponsorAddress = sponsorPubkey.toBase58();
+  const errObj = err as {
+    name?: string;
+    message?: string;
+    transactionMessage?: string;
+    logs?: string[];
+  };
+  const combinedText = [
+    errObj?.message,
+    errObj?.transactionMessage,
+    Array.isArray(errObj?.logs) ? errObj.logs.join(" ") : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  let matchedSignal = isSolanaSponsorInsufficientFundsSignal(combinedText);
+  let detail: string | undefined;
+  let currentLamports: bigint | null = null;
+
+  const looksLikeSimulationFailure =
+    err instanceof SendTransactionError ||
+    errObj?.name === "SendTransactionError" ||
+    /Simulation failed/i.test(combinedText);
+
+  if (matchedSignal || looksLikeSimulationFailure) {
+    try {
+      currentLamports = BigInt(await connection.getBalance(sponsorPubkey));
+      if (currentLamports < requiredLamports) {
+        matchedSignal = true;
+        detail = "Sponsor balance below required fees + rent after simulation failure";
+      }
+    } catch {
+      // Ignore secondary RPC lookup failure
+    }
+
+    // `@solana/web3.js` v3 replaces transactionMessage with the last log line (often `Program ... success`),
+    // hiding the real simulation error (such as `InsufficientFundsForRent`). Re-simulate to recover `sim.value.err`.
+    if (!matchedSignal && looksLikeSimulationFailure && transaction) {
+      try {
+        const sim =
+          "message" in transaction
+            ? await connection.simulateTransaction(transaction, {
+                sigVerify: false,
+              })
+            : await connection.simulateTransaction(transaction);
+        if (sim?.value?.err) {
+          const simErrJson = JSON.stringify(sim.value.err);
+          if (isSolanaSponsorInsufficientFundsSignal(simErrJson)) {
+            matchedSignal = true;
+            detail = `Simulation err: ${simErrJson}`;
+          } else {
+            console.error(
+              `[Solana Sponsor] Simulation failed (${context}) | Simulation err: ${simErrJson}`,
+            );
+          }
+        }
+      } catch {
+        // Never mask the original error if diagnostic simulation fails
+      }
+    }
+  }
+
+  if (matchedSignal) {
+    const available =
+      currentLamports !== null
+        ? `${formatSolLamports(currentLamports)} SOL (${currentLamports} lamports)`
+        : undefined;
+    const required = `${formatSolLamports(requiredLamports)} SOL (${requiredLamports} lamports)`;
+    logGasSponsorInsufficientFunds({
+      chain: "solana",
+      sponsorAddress,
+      available,
+      required,
+      context,
+      detail: detail || errObj?.transactionMessage || errObj?.message,
+    });
+    throw new GasSponsorshipUnavailableError({
+      chain: "solana",
+      sponsorAddress,
+      available,
+      required,
+      context,
+      cause: err,
+    });
+  }
+}
 
 /**
  * Standard SPL token fee configs on Solana
@@ -209,9 +386,14 @@ export async function executeSponsoredSplTransfer(params: {
 
   const sponsorKeypair = await getSolanaSponsorKeypair();
   if (!sponsorKeypair) {
-    throw new Error(
-      "Solana transaction sponsorship is not configured on this server.",
-    );
+    logGasSponsorNotConfigured({
+      chain: "solana",
+      context: `executeSponsoredSplTransfer (${asset})`,
+    });
+    throw new GasSponsorshipUnavailableError({
+      chain: "solana",
+      context: `executeSponsoredSplTransfer (${asset})`,
+    });
   }
 
   const feeCollectorPubkey = await getSolanaFeeCollectorPubkey();
@@ -309,6 +491,21 @@ export async function executeSponsoredSplTransfer(params: {
     true,
   );
   const feeCollectorAtaInfo = await connection.getAccountInfo(feeCollectorATA);
+  const atasToCreate =
+    (feeCalc.ataNeedsCreation ? 1 : 0) + (!feeCollectorAtaInfo ? 1 : 0);
+  const requiredSponsorLamports =
+    SOLANA_ACCOUNT_RENT_EXEMPT_LAMPORTS +
+    SOLANA_SPONSOR_TX_FEE_BUFFER_LAMPORTS +
+    BigInt(atasToCreate) * SOLANA_ATA_RENT_LAMPORTS;
+  const sponsorContext = `executeSponsoredSplTransfer (${upperAsset}, atasToCreate=${atasToCreate})`;
+
+  await assertSolanaSponsorHasFunds({
+    connection,
+    sponsorPubkey: sponsorKeypair.publicKey,
+    requiredLamports: requiredSponsorLamports,
+    context: sponsorContext,
+  });
+
   if (!feeCollectorAtaInfo) {
     console.log(
       `[Solana Sponsor] Prepending ATA creation instruction for Jumpa fee collector: ${feeCollectorATA.toBase58()}`,
@@ -348,14 +545,27 @@ export async function executeSponsoredSplTransfer(params: {
     `[Solana Sponsor] Broadcasting sponsored transaction with fee payer ${sponsorKeypair.publicKey.toBase58()}...`,
   );
 
-  const txHash = await sendAndConfirmTransactionPolling(
-    connection,
-    transaction,
-    [userKeypair, sponsorKeypair],
-    {
-      commitment: "confirmed",
-    },
-  );
+  let txHash: string;
+  try {
+    txHash = await sendAndConfirmTransactionPolling(
+      connection,
+      transaction,
+      [userKeypair, sponsorKeypair],
+      {
+        commitment: "confirmed",
+      },
+    );
+  } catch (err) {
+    await rethrowIfSolanaSponsorInsufficientFunds({
+      err,
+      connection,
+      sponsorPubkey: sponsorKeypair.publicKey,
+      requiredLamports: requiredSponsorLamports,
+      context: sponsorContext,
+      transaction,
+    });
+    throw err;
+  }
 
   const explorerUrl = getExplorerTxUrl("solana", txHash);
   console.log(
@@ -447,6 +657,7 @@ export async function collectSolanaSwapFee(params: {
   try {
     const transaction = new SolTransaction();
     transaction.feePayer = sponsorKeypair.publicKey;
+    let createFeeAta = false;
 
     if (upperToken === "SOL") {
       const lamports = BigInt(Math.round(amountToken * 1e9));
@@ -476,6 +687,7 @@ export async function collectSolanaSwapFee(params: {
       // Ensure feeCollectorATA exists
       const feeCollectorAtaInfo = await connection.getAccountInfo(feeCollectorATA);
       if (!feeCollectorAtaInfo) {
+        createFeeAta = true;
         transaction.add(
           createAssociatedTokenAccountInstruction(
             sponsorKeypair.publicKey,
@@ -499,17 +711,47 @@ export async function collectSolanaSwapFee(params: {
       );
     }
 
-    const txHash = await sendAndConfirmTransactionPolling(
+    const requiredSponsorLamports =
+      SOLANA_ACCOUNT_RENT_EXEMPT_LAMPORTS +
+      SOLANA_SPONSOR_TX_FEE_BUFFER_LAMPORTS +
+      (createFeeAta ? SOLANA_ATA_RENT_LAMPORTS : BigInt(0));
+    const sponsorContext = `collectSolanaSwapFee (${upperToken}, createFeeAta=${createFeeAta})`;
+
+    await assertSolanaSponsorHasFunds({
       connection,
-      transaction,
-      [userKeypair, sponsorKeypair],
-      { commitment: "confirmed" },
-    );
+      sponsorPubkey: sponsorKeypair.publicKey,
+      requiredLamports: requiredSponsorLamports,
+      context: sponsorContext,
+    });
+
+    let txHash: string;
+    try {
+      txHash = await sendAndConfirmTransactionPolling(
+        connection,
+        transaction,
+        [userKeypair, sponsorKeypair],
+        { commitment: "confirmed" },
+      );
+    } catch (err) {
+      await rethrowIfSolanaSponsorInsufficientFunds({
+        err,
+        connection,
+        sponsorPubkey: sponsorKeypair.publicKey,
+        requiredLamports: requiredSponsorLamports,
+        context: sponsorContext,
+        transaction,
+      });
+      throw err;
+    }
+
     console.log(
       `[Solana Swap Sponsor] Collected fee (${amountToken} ${upperToken}) TxHash: ${txHash}`,
     );
     return txHash;
   } catch (err: any) {
+    if (isGasSponsorshipUnavailableError(err)) {
+      return null;
+    }
     console.warn(
       `[Solana Swap Sponsor] Fee collection note:`,
       err?.message || err,

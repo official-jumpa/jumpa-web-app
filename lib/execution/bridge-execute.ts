@@ -53,7 +53,17 @@ import {
   getBaseFeeAmount,
   getEvmFeeCollectorAddress,
 } from "@/lib/chains/evm/sponsor";
-import { getSolanaSponsorKeypair } from "@/lib/chains/solana/sponsor";
+import {
+  SOLANA_ACCOUNT_RENT_EXEMPT_LAMPORTS,
+  SOLANA_CCTP_BURN_RENT_AND_FEE_LAMPORTS,
+  assertSolanaSponsorHasFunds,
+  getSolanaSponsorKeypair,
+} from "@/lib/chains/solana/sponsor";
+import {
+  gasAbstractionUnavailableMessage,
+  isGasSponsorshipUnavailableError,
+  logGasSponsorNotConfigured,
+} from "@/lib/chains/gas-sponsorship";
 import {
   collectStellarGasFeeUsdc,
   ensureStellarAccountActiveAndTrustlined,
@@ -675,15 +685,20 @@ export async function executeBridge(
           });
           baseGasSponsored = gasRes.sponsored;
         } catch (sponsorErr: any) {
+          if (isGasSponsorshipUnavailableError(sponsorErr)) {
+            return {
+              ok: false,
+              error: sponsorErr.message,
+              status: 503,
+            };
+          }
           console.error(
             `[Bridge] Base gas sponsorship failed for ${evmAccount.address}: ${formatOneLineError(sponsorErr)}`,
           );
-          const requiredEthFormatted = (Number(requiredGasWei) / 1e18).toFixed(6);
-          const currentEthFormatted = (Number(ethBalance) / 1e18).toFixed(6);
           return {
             ok: false,
-            error: `Insufficient Base ETH for network fees and gas sponsorship is temporarily unavailable. Required: ~${requiredEthFormatted} ETH, balance: ${currentEthFormatted} ETH.`,
-            status: 400,
+            error: gasAbstractionUnavailableMessage("base"),
+            status: 503,
           };
         }
       } else if (ethBalance < requiredGasWei) {
@@ -735,7 +750,7 @@ export async function executeBridge(
           return {
             ok: false,
             error: actRes.error || "Failed to activate Stellar account and establish USDC trustline.",
-            status: 500,
+            status: actRes.status ?? 500,
           };
         }
         console.log(`[Bridge] Successfully activated Stellar account & established USDC trustline for ${recipientAddress}`);
@@ -962,10 +977,14 @@ export async function executeBridge(
         // User does not have enough SOL: activate Gas Abstraction
         const platformSponsor = await getSolanaSponsorKeypair();
         if (!platformSponsor) {
+          logGasSponsorNotConfigured({
+            chain: "solana",
+            context: `executeBridge (solana -> ${toChain})`,
+          });
           return {
             ok: false,
-            error: "Solana gas sponsorship is currently unavailable on the server.",
-            status: 500,
+            error: gasAbstractionUnavailableMessage("solana"),
+            status: 503,
           };
         }
         sponsorKeypair = platformSponsor;
@@ -996,6 +1015,16 @@ export async function executeBridge(
             };
           }
         }
+
+        // Verify Solana sponsor has enough SOL before spending Stellar activation or attempting burn
+        await assertSolanaSponsorHasFunds({
+          connection: solConnection,
+          sponsorPubkey: sponsorKeypair.publicKey,
+          requiredLamports:
+            SOLANA_ACCOUNT_RENT_EXEMPT_LAMPORTS +
+            SOLANA_CCTP_BURN_RENT_AND_FEE_LAMPORTS,
+          context: `executeBridge (solana -> ${toChain})`,
+        });
       }
 
       // Activate Stellar account & trustline if needed before burning on Solana
@@ -1007,7 +1036,7 @@ export async function executeBridge(
           return {
             ok: false,
             error: actRes.error || "Failed to activate destination Stellar account and USDC trustline.",
-            status: 500,
+            status: actRes.status ?? 500,
           };
         }
         console.log(`[Bridge] Successfully activated Stellar account & established USDC trustline for ${recipientAddress}`);
@@ -1049,7 +1078,7 @@ export async function executeBridge(
         return {
           ok: false,
           error: burnResult.error || "Failed to burn USDC on Solana",
-          status: 500,
+          status: burnResult.status ?? 500,
         };
       }
 
@@ -1139,6 +1168,13 @@ export async function executeBridge(
       status: "pending",
     };
   } catch (err: any) {
+    if (isGasSponsorshipUnavailableError(err)) {
+      return {
+        ok: false,
+        error: err.message,
+        status: 503,
+      };
+    }
     console.error("[Bridge Execute Error]", err);
     return {
       ok: false,

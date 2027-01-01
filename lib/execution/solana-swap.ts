@@ -29,6 +29,7 @@ import {
   assertDailyTransactionLimit,
   isLimitError,
 } from "@/lib/functions/transactionLimitFunctions";
+import { isGasSponsorshipUnavailableError } from "@/lib/chains/gas-sponsorship";
 import {
   resolveSolanaMint,
   toAtomicSolanaUnits,
@@ -108,9 +109,14 @@ export async function executeSolanaSwap(
   const fromTokenUpper = fromToken.toUpperCase();
 
   const connection = new Connection(getSolanaRpcUrl(), "confirmed");
-  const { getSolanaSponsorKeypair, getSolanaSwapFee } = await import(
-    "@/lib/chains/solana/sponsor"
-  );
+  const {
+    SOLANA_ACCOUNT_RENT_EXEMPT_LAMPORTS,
+    SOLANA_ATA_RENT_LAMPORTS,
+    SOLANA_SPONSOR_TX_FEE_BUFFER_LAMPORTS,
+    assertSolanaSponsorHasFunds,
+    getSolanaSponsorKeypair,
+    getSolanaSwapFee,
+  } = await import("@/lib/chains/solana/sponsor");
   const sponsorKeypair = await getSolanaSponsorKeypair();
 
   // 2. Jumpa's fee comes out of the amount, as the quote showed it
@@ -161,6 +167,31 @@ export async function executeSolanaSwap(
     }
   } catch (balErr: any) {
     console.warn("[executeSolanaSwap] Pre-flight balance check warning:", balErr?.message);
+  }
+
+  // 3b. Verify Solana gas sponsor has enough SOL before requesting a sponsored Jupiter order
+  if (sponsorKeypair) {
+    try {
+      const requiredSponsorLamports =
+        SOLANA_ACCOUNT_RENT_EXEMPT_LAMPORTS +
+        SOLANA_SPONSOR_TX_FEE_BUFFER_LAMPORTS +
+        (fee.accountUsd > 0 ? SOLANA_ATA_RENT_LAMPORTS : BigInt(0));
+      await assertSolanaSponsorHasFunds({
+        connection,
+        sponsorPubkey: sponsorKeypair.publicKey,
+        requiredLamports: requiredSponsorLamports,
+        context: `executeSolanaSwap (${fromTokenUpper} -> ${toToken.toUpperCase()})`,
+      });
+    } catch (err) {
+      if (isGasSponsorshipUnavailableError(err)) {
+        return {
+          ok: false,
+          error: err.message,
+          status: 503,
+        };
+      }
+      throw err;
+    }
   }
 
   // 4. Obtain fresh assembled VersionedTransaction from Jupiter /order

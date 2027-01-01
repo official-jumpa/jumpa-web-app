@@ -63,6 +63,7 @@ const ERC20_ABI = [
 import { CONTRACT_ADDRESSES, getExplorerTxUrl, getRpcUrl, getSolanaRpcUrl } from "@/lib/blockchain";
 
 import { quoteTronTokenSend, sendTronToken } from "@/lib/chains/tron/sponsor";
+import { isGasSponsorshipUnavailableError } from "@/lib/chains/gas-sponsorship";
 
 // Routing thresholds, shared with getOfframpAllowance so its fee matches the transfer.
 /** Below this a Solana cash-out goes through the gas sponsor. */
@@ -326,7 +327,9 @@ export async function executeOfframpTransfer(options: {
               explorerUrl: sponsoredRes.explorerUrl,
             };
           } catch (sponsorErr: any) {
-            console.error(`[OfframpTransfer] Sponsored ${networkName} transfer error:`, sponsorErr);
+            if (!isGasSponsorshipUnavailableError(sponsorErr)) {
+              console.error(`[OfframpTransfer] Sponsored ${networkName} transfer error:`, sponsorErr);
+            }
             return {
               success: false,
               error: sponsorErr?.message || `Sponsored ${networkName} offramp transfer failed`,
@@ -429,7 +432,9 @@ export async function executeOfframpTransfer(options: {
               explorerUrl: sponsoredRes.explorerUrl,
             };
           } catch (sponsorErr: any) {
-            console.error("[OfframpTransfer] Sponsored transfer error:", sponsorErr);
+            if (!isGasSponsorshipUnavailableError(sponsorErr)) {
+              console.error("[OfframpTransfer] Sponsored transfer error:", sponsorErr);
+            }
             return {
               success: false,
               error: sponsorErr?.message || "Sponsored Solana offramp transfer failed",

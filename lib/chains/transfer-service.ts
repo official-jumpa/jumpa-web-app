@@ -41,7 +41,12 @@ import {
   getSponsorKeypair,
   getStellarFeeCollectorPubkey,
   getStellarFeeAmount,
+  assertStellarSponsorHasFunds,
 } from "./stellar/sponsor";
+import {
+  GasSponsorshipUnavailableError,
+  logGasSponsorInsufficientFunds,
+} from "./gas-sponsorship";
 import { environment } from "@/lib/environment";
 import { CONTRACT_ADDRESSES, getExplorerTxUrl, getRpcUrl, getSolanaRpcUrl } from "@/lib/blockchain";
 import * as bip39 from "bip39";
@@ -289,6 +294,14 @@ export async function sendStellar(params: {
         );
       }
 
+      // Verify Stellar sponsor wallet has enough spendable XLM for the fee bump before building
+      await assertStellarSponsorHasFunds({
+        server,
+        sponsorPubkey: sponsorKey.publicKey(),
+        requiredXlm: 0.0001,
+        context: "sendStellar (USDC fee bump)",
+      });
+
       console.log(
         `[Transfer Service] User available XLM (${availableXlm.toFixed(4)} XLM) < 0.0001 XLM. Activating Stellar gas abstraction (Fee: ${feeAmount} USDC)...`,
       );
@@ -398,6 +411,24 @@ export async function sendStellar(params: {
       throw new Error(
         "Destination account does not have a trustline for USDC. The recipient must add the USDC trustline before receiving USDC.",
       );
+    }
+    if (
+      useGasAbstraction &&
+      resultCodes?.transaction === "tx_insufficient_balance"
+    ) {
+      const sponsorPubkey = getSponsorKeypair()?.publicKey() || "unknown";
+      logGasSponsorInsufficientFunds({
+        chain: "stellar",
+        sponsorAddress: sponsorPubkey,
+        context: "sendStellar (USDC fee bump submission)",
+        detail: `${detail || "tx_insufficient_balance"}${opCodes}`,
+      });
+      throw new GasSponsorshipUnavailableError({
+        chain: "stellar",
+        sponsorAddress: sponsorPubkey,
+        context: "sendStellar (USDC fee bump submission)",
+        cause: err,
+      });
     }
     if (
       resultCodes?.operations?.includes("op_underfunded") ||

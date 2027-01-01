@@ -9,24 +9,24 @@ export interface KycTier {
   maxTransaction: string | null;
 }
 
-// TODO(backend): placeholder limits from the design — replace with the real tier table.
+// Aligned with TRANSACTION_LIMIT_CONFIG in lib/functions/transactionLimitFunctions.ts.
 export const KYC_TIERS: readonly KycTier[] = [
   {
     level: 1,
     requirement: "Phone number and email",
-    dailyLimit: "$500",
-    maxTransaction: "$200",
+    dailyLimit: "$50",
+    maxTransaction: "$50",
   },
   {
     level: 2,
     requirement: "Government ID and selfie verification",
-    dailyLimit: "$2000",
-    maxTransaction: "$1000",
+    dailyLimit: "$1,000",
+    maxTransaction: "$500",
   },
   {
     level: 3,
     requirement: "Government ID and proof of address",
-    dailyLimit: "$5000",
+    dailyLimit: "$5,000",
     maxTransaction: null,
   },
 ];

@@ -17,7 +17,7 @@ export const LEGAL_CONTACT = {
   privacy: "privacy@usejumpa.com",
 };
 
-export const LEGAL_UPDATED = "14 October 2026";
+export const LEGAL_UPDATED = "1 January 2027";
 
 export type LegalDoc = "terms" | "privacy";
 
@@ -108,14 +108,14 @@ const TERMS: LegalDocument = {
       blocks: [
         {
           kind: "callout",
-          text: "You retain ownership of your digital assets. Your wallet credentials are encrypted securely and can be exported at any time in Settings > Security.",
+          text: "Jumpa provides custodial wallets for our users. Your wallet keys are encrypted and securely stored on our servers and signed only when you authorize an action with your PIN, and you can export your recovery phrase or private keys at any time in Settings > Security.",
         },
         {
           kind: "list",
           items: [
-            "Jumpa automatically creates multi-chain wallet addresses (Stellar, Base, Ethereum, Solana, Tron) for your account.",
-            "You can view and export your private keys and recovery phrase in Settings by entering your 4-digit PIN.",
-            "If you decide to delete your Jumpa account, you MUST export your recovery phrase or private keys beforehand. Once your account is deleted, Jumpa cannot retrieve your keys, and any remaining on-chain funds will be permanently inaccessible.",
+            "Jumpa automatically creates dedicated multi-chain wallet addresses (Stellar, Base, Ethereum, Solana, Tron) for your account.",
+            "You can view and export your private keys and recovery phrase at any time in Settings by entering your 4-digit PIN.",
+            "If you decide to delete your Jumpa account, you MUST export your recovery phrase or private keys beforehand. Once your account is deleted, Jumpa permanently deletes your stored keys, and any remaining on-chain funds will be inaccessible unless you have exported your recovery phrase.",
           ],
         },
       ],
@@ -260,7 +260,7 @@ const PRIVACY: LegalDocument = {
             "Financial & Ramp Partners: Licensed banking and on/off ramp partners to settle cash deposits and withdrawals.",
             "AI Service Providers: Cloud language models that process conversational prompts (we do not allow AI vendors to train public models on your sensitive credentials).",
             "Public Blockchains: Transaction hashes and addresses are permanently written to public ledgers (Stellar, EVM, Solana, Tron).",
-            "Legal & Regulatory Authorities: Disclosed only when legally mandated by court order or applicable financial regulations.",
+            "Legal & Regulatory Authorities: Disclosed when legally mandated by court order or statutory anti-money-laundering, counter-terrorism financing, and financial regulatory reporting obligations (including filings to the Nigerian Financial Intelligence Unit (NFIU), SEC, CBN, or other competent authorities).",
           ],
         },
       ],
@@ -279,11 +279,15 @@ const PRIVACY: LegalDocument = {
       ],
     },
     {
-      heading: "Your Rights and Contact Information",
+      heading: "Your Rights Under the NDPA 2023 and Contact Information",
       blocks: [
         {
           kind: "text",
-          text: `You have the right to access, rectify, or request a portable copy of your personal data. For privacy inquiries or data requests, contact our privacy team at ${LEGAL_CONTACT.privacy}.`,
+          text: `We process personal data in accordance with the Nigeria Data Protection Act (NDPA) 2023. You have the right to access, rectify, erase (subject to statutory AML retention obligations), restrict processing, or request a portable copy of your personal data.`,
+        },
+        {
+          kind: "text",
+          text: `Where an automated security, KYC, or transaction-limit system restricts your account or blocks a transaction (NDPA Section 37), you have the right to request human review and contest the decision. To exercise any data right or reach our Data Protection Officer (DPO), contact ${LEGAL_CONTACT.privacy}.`,
         },
       ],
     },

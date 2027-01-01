@@ -77,7 +77,7 @@ export const EXPORT_COPY: Record<ExportKind, ExportCopy> = {
 
 /** The warning under both payloads, straight from the frame. */
 export const EXPORT_WARNING =
-  "Jumpa can't recover this for you, anyone with the PIN controls the account";
+  "Anyone with your recovery phrase, private key, or PIN controls your wallet. Never share them.";
 
 /** Hides a key without revealing its length. */
 export const SECRET_MASK = "•".repeat(48);

@@ -21,7 +21,7 @@ const ARGON_P = 1;
 function deriveKeyHkdf(salt: Buffer): Buffer {
   const pepper = environment.WALLET_PEPPER_SECRET;
   if (!pepper) {
-    throw new Error("WALLET_SECRET is missing");
+    throw new Error("WALLET_PEPPER_SECRET is missing");
   }
 
   return Buffer.from(
@@ -41,6 +41,9 @@ function deriveKeyHkdf(salt: Buffer): Buffer {
  */
 function deriveKeyArgon2idLegacy(pin: string, salt: Uint8Array): Buffer {
   const pepper = environment.WALLET_PEPPER_SECRET;
+  if (!pepper) {
+    throw new Error("WALLET_PEPPER_SECRET is missing");
+  }
   const passwordWithPepper = pin + pepper;
 
   const rawKey = argon2id(passwordWithPepper, salt, {

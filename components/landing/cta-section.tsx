@@ -3,7 +3,6 @@ import type { CSSProperties } from "react";
 import { HeadlineWords } from "@/components/landing/headline-words";
 import { LandingButton } from "@/components/landing/landing-button";
 import { revealStep } from "@/components/landing/reveal";
-import { SLIDE_IMAGE } from "@/components/landing/slide-image";
 import { CLOSING, COUNTRIES, CTA } from "@/lib/landing";
 
 const IMG = "/images/landing";
@@ -49,7 +48,6 @@ function CountryMarquee() {
                 sizes="(min-width: 768px) 190px, 134px"
                 alt={copy > 0 ? "" : country.name}
                 className="h-44 w-auto md:h-62"
-                {...SLIDE_IMAGE}
               />
             </li>
           )),

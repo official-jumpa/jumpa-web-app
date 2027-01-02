@@ -15,14 +15,14 @@ import { unifyTokens } from "@/lib/assets";
 import { onBalanceRefresh } from "@/lib/client-events";
 import { FESTIVE_GREETINGS, type FestivePhase } from "@/lib/festive-season";
 import type { HomePromo } from "@/lib/home-promos";
-import { ACCOUNT, type Asset, type Transaction } from "@/lib/wallet";
+import { ACCOUNT, type Transaction } from "@/lib/wallet";
 
 // In-memory cache for instant zero-flicker tab returns
 const homeMemoryCache: {
-  balance?: string;
+  /** Kept with its account, so the next one signed in on this tab never sees it. */
+  balance?: { userId?: string; amount: string };
   savingsBalance?: string;
   savingsNgnBalance?: string;
-  assets?: Asset[];
   transactions?: Transaction[];
   kycComplete?: boolean;
 } = {};
@@ -30,11 +30,15 @@ const homeMemoryCache: {
 /** Module-level so the default keeps one identity across renders. */
 const SAVINGS_ONLY: HomePromo[] = ["savings"];
 
+/** A dropped connection can leave the streamed balance hanging without an error, so ask again after this. */
+const BALANCE_WAIT_MS = 6000;
+
 export interface HomeViewProps {
-  initialBalance?: string;
+  userId?: string;
+  /** Streamed in once every chain has answered; null when none could be read. */
+  initialBalance?: Promise<string | null>;
   initialSavingsBalance?: string;
   initialSavingsNgnBalance?: string;
-  initialAssets?: Asset[];
   initialTransactions?: Transaction[];
   initialKycComplete?: boolean;
   initialHasNgnAccount?: boolean;
@@ -47,10 +51,10 @@ export interface HomeViewProps {
 }
 
 export function HomeView({
+  userId,
   initialBalance,
   initialSavingsBalance,
   initialSavingsNgnBalance,
-  initialAssets,
   initialTransactions,
   initialKycComplete,
   initialHasNgnAccount,
@@ -59,9 +63,11 @@ export function HomeView({
   promos = SAVINGS_ONLY,
   festive = null,
 }: HomeViewProps) {
-  const [totalBalance, setTotalBalance] = useState<string>(
-    () => initialBalance ?? homeMemoryCache.balance ?? ACCOUNT.balance,
-  );
+  /** Null until the first figure lands, so a loading wallet never reads as empty. */
+  const [totalBalance, setTotalBalance] = useState<string | null>(() => {
+    const last = homeMemoryCache.balance;
+    return last && last.userId === userId ? last.amount : null;
+  });
   const [savingsBalance, setSavingsBalance] = useState<string>(
     () => initialSavingsBalance ?? homeMemoryCache.savingsBalance ?? "0.00",
   );
@@ -104,14 +110,6 @@ export function HomeView({
 
   // Update state and memory cache when server props change (e.g. after router navigation)
   useEffect(() => {
-    if (initialBalance) {
-      setTotalBalance(initialBalance);
-      homeMemoryCache.balance = initialBalance;
-    }
-    // Home no longer lists assets; the cache still warms the wallets screen.
-    if (initialAssets) {
-      homeMemoryCache.assets = initialAssets;
-    }
     if (initialTransactions) {
       setTransactions(initialTransactions);
       homeMemoryCache.transactions = initialTransactions;
@@ -120,7 +118,7 @@ export function HomeView({
       setKycComplete(initialKycComplete);
       homeMemoryCache.kycComplete = initialKycComplete;
     }
-  }, [initialBalance, initialAssets, initialTransactions, initialKycComplete]);
+  }, [initialTransactions, initialKycComplete]);
 
   // Background revalidation and live refresh listener
   useEffect(() => {
@@ -149,20 +147,29 @@ export function HomeView({
       }
     }
 
+    function showBalance(amount: string) {
+      if (!isMounted) return;
+      setTotalBalance(amount);
+      homeMemoryCache.balance = { userId, amount };
+    }
+
+    /** No figure could be read: keep the one on screen, if there is one. */
+    function settleBalance() {
+      if (isMounted) setTotalBalance((shown) => shown ?? ACCOUNT.balance);
+    }
+
     async function fetchBalances(forceRefresh = false) {
       try {
+        // `fresh` misses any reply Vercy cached before this route sent no-store.
         const res = await fetch(
-          forceRefresh
-            ? "/api/v1/wallet?fields=balance&refresh=true"
-            : "/api/v1/wallet?fields=balance",
+          `/api/v1/wallet?fields=balance&fresh=1${forceRefresh ? "&refresh=true" : ""}`,
           { cache: "no-store" },
         );
         if (res.ok && isMounted) {
           const json = await res.json();
           const balanceData = json.data;
           if (balanceData.totalUsd) {
-            setTotalBalance(balanceData.totalUsd);
-            homeMemoryCache.balance = balanceData.totalUsd;
+            showBalance(balanceData.totalUsd);
             try {
               localStorage.setItem("jumpa_last_balance", balanceData.totalUsd);
             } catch {}
@@ -172,18 +179,18 @@ export function HomeView({
             Array.isArray(balanceData.tokens) &&
             balanceData.tokens.length > 0
           ) {
-            const unified = unifyTokens(balanceData.tokens);
-            homeMemoryCache.assets = unified;
             try {
               localStorage.setItem(
                 "jumpa_last_assets",
-                JSON.stringify(unified),
+                JSON.stringify(unifyTokens(balanceData.tokens)),
               );
             } catch {}
           }
         }
       } catch (err) {
         console.warn("[HomeView] Error fetching balances:", err);
+      } finally {
+        settleBalance();
       }
     }
 
@@ -245,14 +252,28 @@ export function HomeView({
     }
 
     const hasInitialTx = initialTransactions !== undefined;
-    const hasInitialBal = initialBalance !== undefined;
     const hasInitialSavings = initialSavingsBalance !== undefined;
     const hasInitialKyc = initialKycComplete !== undefined;
 
     if (!hasInitialTx) {
       fetchTransactions();
     }
-    if (!hasInitialBal) {
+    let askAgain: ReturnType<typeof setTimeout> | undefined;
+    if (initialBalance) {
+      askAgain = setTimeout(() => fetchBalances(false), BALANCE_WAIT_MS);
+      // Nothing may chain off this: a streamed promise's `then` returns undefined.
+      initialBalance.then(
+        (amount) => {
+          clearTimeout(askAgain);
+          if (amount) showBalance(amount);
+          else settleBalance();
+        },
+        () => {
+          clearTimeout(askAgain);
+          fetchBalances(false);
+        },
+      );
+    } else {
       fetchBalances(false);
     }
     if (!hasInitialSavings) {
@@ -267,7 +288,6 @@ export function HomeView({
       homeMemoryCache.balance = undefined;
       homeMemoryCache.savingsBalance = undefined;
       homeMemoryCache.savingsNgnBalance = undefined;
-      homeMemoryCache.assets = undefined;
       fetchBalances(true);
       fetchSavings();
       fetchTransactions();
@@ -292,21 +312,22 @@ export function HomeView({
 
     return () => {
       isMounted = false;
+      clearTimeout(askAgain);
       unsub();
       window.removeEventListener("focus", handleVisibility);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [
+    userId,
     initialBalance,
     initialSavingsBalance,
     initialSavingsNgnBalance,
     initialTransactions,
-    initialAssets,
     initialKycComplete,
   ]);
 
   return (
-    <div className="flex flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+1rem)] pb-6">
+    <main className="flex flex-col px-4.5 pt-[calc(env(safe-area-inset-top)+1rem)] pb-6">
       <WalletHeader
         initialHasUnread={initialHasUnread}
         kycVerified={kycComplete}
@@ -349,6 +370,6 @@ export function HomeView({
         />
       </RiseIn>
       <AppOpenPromo promos={promos} />
-    </div>
+    </main>
   );
 }

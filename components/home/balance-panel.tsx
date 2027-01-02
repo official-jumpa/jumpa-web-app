@@ -15,6 +15,7 @@ import { SOON, SoonTag } from "@/components/ui/soon-tag";
 import { invalidateClientBalances } from "@/lib/client-events";
 import { cn } from "@/lib/cn";
 import { APP_ACTIONS, type AppAction, type AppActionId } from "./actions";
+import { BalanceLoading } from "./balance-loading";
 import { BalanceSheet } from "./balance-sheet";
 
 /** Stands in for the digits while the balance is hidden. */
@@ -33,7 +34,8 @@ const PILLS: AppActionId[] = ["deposit", "send", "swap", "qr"];
 const HOME_PILLS = PILLS.map((id) => APP_ACTIONS[id]);
 
 interface BalancePanelProps {
-  balance: string;
+  /** Null while the first figure is still on its way. */
+  balance: string | null;
   savingsBalance?: string;
   savingsNgnBalance?: string;
   visible?: boolean;
@@ -109,16 +111,20 @@ export function BalancePanel({
           )}
 
           <p className="flex h-8.5 items-center gap-2 text-jumpa-white">
-            <span className="leading-0 font-semibold tracking-jumpa-snug">
-              {visible ? (
-                <span className="text-xl leading-8.5 text-jumpa-alt-400">
-                  $
+            {visible && balance === null ? (
+              <BalanceLoading className="h-6 w-32 bg-jumpa-white/20" />
+            ) : (
+              <span className="leading-0 font-semibold tracking-jumpa-snug">
+                {visible ? (
+                  <span className="text-xl leading-8.5 text-jumpa-alt-400">
+                    $
+                  </span>
+                ) : null}
+                <span className="text-[32px] leading-8.5">
+                  {visible ? balance : MASK}
                 </span>
-              ) : null}
-              <span className="text-[32px] leading-8.5">
-                {visible ? balance : MASK}
               </span>
-            </span>
+            )}
             <button
               type="button"
               onClick={toggle}

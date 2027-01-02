@@ -12,7 +12,7 @@ const LINK =
 function FooterLink({ href, children }: { href: string; children: string }) {
   if (href.startsWith("/")) {
     return (
-      <Link href={href} className={LINK}>
+      <Link href={href} prefetch={false} className={LINK}>
         {children}
       </Link>
     );
@@ -42,6 +42,7 @@ export function LandingFooter() {
 
         <Link
           href="/"
+          prefetch={false}
           aria-label="Jumpa home"
           className="reveal flex gap-8.75 md:absolute md:top-94.25 md:left-107 md:gap-13.25"
         >

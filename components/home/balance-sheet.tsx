@@ -7,6 +7,7 @@ import { MoneyWithdrawalIcon } from "@/components/ui/icons/money-withdrawal";
 import { MoneybagIcon } from "@/components/ui/icons/moneybag";
 import { SheetPortal } from "@/components/ui/sheet-portal";
 import { BALANCE_BUCKETS } from "@/lib/transfer";
+import { BalanceLoading } from "./balance-loading";
 
 /** One glyph per product, so a row can never show a bucket it isn't. */
 const GLYPH: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = {
@@ -31,7 +32,8 @@ export function BalanceSheet({
   savingsNgnBalance = "0.00",
   onClose,
 }: {
-  balance: string;
+  /** Null while the first figure is still on its way. */
+  balance: string | null;
   savingsBalance?: string;
   savingsNgnBalance?: string;
   onClose: () => void;
@@ -39,7 +41,7 @@ export function BalanceSheet({
   const [savingsCurrency, setSavingsCurrency] = useState<"USDC" | "NGN">("USDC");
   const [showTooltip, setShowTooltip] = useState(false);
 
-  const availNum = parseFloat(balance.replace(/,/g, "")) || 0;
+  const availNum = parseFloat(balance?.replace(/,/g, "") ?? "") || 0;
   const savingsNum = parseFloat(savingsBalance.replace(/[$,]/g, "")) || 0;
   const totalOverview = (availNum + savingsNum).toLocaleString("en-US", {
     minimumFractionDigits: 2,
@@ -72,7 +74,11 @@ export function BalanceSheet({
           </h2>
           <div className="flex flex-col gap-1">
             <p className="text-[32px] font-semibold text-jumpa-black">
-              ${totalOverview}
+              {balance === null ? (
+                <BalanceLoading className="h-6 w-32 bg-jumpa-ink/5" />
+              ) : (
+                `$${totalOverview}`
+              )}
             </p>
             <p className="text-base font-medium text-jumpa-neutral-300">
               Total balance
@@ -151,9 +157,13 @@ export function BalanceSheet({
                           : "text-jumpa-black"
                       }`}
                     >
-                      {bucket.id === "available"
-                        ? `$${balance}`
-                        : (bucket.amount ?? "Coming Soon")}
+                      {bucket.id !== "available" ? (
+                        (bucket.amount ?? "Coming Soon")
+                      ) : balance === null ? (
+                        <BalanceLoading className="h-4 w-16 bg-jumpa-ink/5" />
+                      ) : (
+                        `$${balance}`
+                      )}
                     </span>
                   )}
                 </div>

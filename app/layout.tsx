@@ -16,11 +16,12 @@ const geist = localFont({
   display: "swap",
 });
 
-// Kept for code blocks in chat markdown.
+// Kept for code blocks in chat markdown, so only pages that show one fetch it.
 const geistMono = localFont({
   src: "./fonts/GeistMono-Variable.woff2",
   variable: "--font-geist-mono",
   display: "swap",
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -157,9 +158,10 @@ export default function RootLayout({
       <body className="min-h-full bg-jumpa-black">
         {gaId && (
           <>
+            {/* Loads after the page; the calls below queue until it arrives. */}
             <Script
               src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`}
-              strategy="afterInteractive"
+              strategy="lazyOnload"
             />
             <Script id="google-analytics" strategy="afterInteractive">
               {`

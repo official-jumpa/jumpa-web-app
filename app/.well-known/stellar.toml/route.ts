@@ -51,7 +51,7 @@ export async function GET() {
     'ORG_NAME = "Jumpa"',
     'ORG_DBA = "Jumpa Wallet"',
     'ORG_URL = "https://usejumpa.com"',
-    'ORG_LOGO = "https://usejumpa.com/favicon.ico"',
+    'ORG_LOGO = "https://usejumpa.com/icons/icon-512.png"',
     'ORG_DESCRIPTION = "Chat-native multi-chain stablecoin wallet & DeFi gateway on Stellar."',
     'ORG_OFFICIAL_EMAIL = "support@usejumpa.com"',
     'ORG_SUPPORT_EMAIL = "support@usejumpa.com"',

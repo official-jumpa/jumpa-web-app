@@ -68,6 +68,7 @@ export function CookieChoicesBanner() {
           <div className="mt-2.5 flex items-center gap-2 text-[11px] text-jumpa-grey-500">
             <Link
               href="/privacy"
+              prefetch={false}
               className="text-jumpa-grey-600 underline decoration-jumpa-neutral-200 underline-offset-3 hover:text-jumpa-primary-600"
             >
               Privacy Policy
@@ -75,6 +76,7 @@ export function CookieChoicesBanner() {
             <span>•</span>
             <Link
               href="/terms-of-service"
+              prefetch={false}
               className="text-jumpa-grey-600 underline decoration-jumpa-neutral-200 underline-offset-3 hover:text-jumpa-primary-600"
             >
               Terms of Service

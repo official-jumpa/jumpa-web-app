@@ -1,7 +1,6 @@
 import Image from "next/image";
 import { Art } from "@/components/landing/art";
 import { revealStep } from "@/components/landing/reveal";
-import { SLIDE_IMAGE } from "@/components/landing/slide-image";
 import { cn } from "@/lib/cn";
 import type { Testimonial } from "@/lib/landing";
 
@@ -16,7 +15,6 @@ function Avatar({ avatar }: { avatar: Testimonial["avatar"] }) {
         height={avatar.height}
         sizes="96px"
         alt=""
-        {...SLIDE_IMAGE}
         style={avatar.box}
         className={cn(
           "absolute max-w-none object-cover",
@@ -58,7 +56,6 @@ export function TestimonialCard({ item }: { item: Testimonial }) {
             fill
             sizes="(min-width: 1440px) 221px, 16vw"
             alt={`${item.name}'s message in the Jumpa beta group`}
-            {...SLIDE_IMAGE}
             style={{ objectPosition: item.shot.position }}
             className="object-cover"
           />
@@ -69,7 +66,7 @@ export function TestimonialCard({ item }: { item: Testimonial }) {
             <span className="font-semibold text-u-11.75/17.25">
               {item.name}
             </span>
-            <span className="font-medium text-jumpa-lavender-500 text-u-10.75/17.25">
+            <span className="font-medium text-jumpa-ink-muted text-u-10.75/17.25">
               {item.role}
             </span>
           </p>
@@ -93,7 +90,6 @@ export function TestimonialCardMobile({ item }: { item: Testimonial }) {
           fill
           sizes="(min-width: 768px) 1px, 82vw"
           alt={`${item.name}'s message in the Jumpa beta group`}
-          {...SLIDE_IMAGE}
           className="object-cover"
         />
       </div>
@@ -101,7 +97,7 @@ export function TestimonialCardMobile({ item }: { item: Testimonial }) {
         <Avatar avatar={item.avatar} />
         <p className="flex flex-col font-semibold -tracking-u-0.25">
           <span className="text-u-11.75/17.25">{item.name}</span>
-          <span className="font-medium text-jumpa-lavender-500 text-u-10.75/16">
+          <span className="font-medium text-jumpa-ink-muted text-u-10.75/16">
             {item.role}
           </span>
         </p>

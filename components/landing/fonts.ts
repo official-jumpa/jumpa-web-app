@@ -15,4 +15,6 @@ export const inter = localFont({
   variable: "--font-inter-sans",
   weight: "100 900",
   display: "swap",
+  // Nothing on the first screen uses it.
+  preload: false,
 });

@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { preload } from "react-dom";
 import { Art } from "@/components/landing/art";
 import { countChars, HeadlineChars } from "@/components/landing/headline-chars";
@@ -13,13 +14,24 @@ const LEAD_CHARS = countChars(HERO.heading.lead);
 const SUBHEAD_STEP = 13;
 
 const GRID = "/images/landing/hero-grid.webp";
+/** The middle of `GRID`, which is all a phone ever shows of it. */
+const GRID_MOBILE = "/images/landing/hero-grid-mobile.webp";
 
 /** Glows sit under the grid, as the design layers them, and drift on their own clocks. */
 const GLOW = "absolute rounded-full opacity-18 will-change-transform md:w-auto";
 
 export function HeroSection() {
   // A CSS background is only found once styles apply; fetch it with the HTML.
-  preload(GRID, { as: "image" });
+  preload(GRID_MOBILE, {
+    as: "image",
+    fetchPriority: "high",
+    media: "(width < 48rem)",
+  });
+  preload(GRID, {
+    as: "image",
+    fetchPriority: "high",
+    media: "(width >= 48rem)",
+  });
   return (
     <section className="relative isolate -mt-65 overflow-clip md:-mt-95">
       <div aria-hidden="true" className="absolute inset-0">
@@ -36,8 +48,13 @@ export function HeroSection() {
       {/* Tiles at a fixed size past 1440 so the grid never stretches. */}
       <span
         aria-hidden="true"
-        style={{ backgroundImage: `url(${GRID})` }}
-        className="absolute inset-0 bg-cover bg-center md:bg-[length:calc(1440*var(--spacing))_calc(765.5*var(--spacing))] md:bg-[position:calc(50%+3*var(--spacing))_0] md:bg-repeat-x"
+        style={
+          {
+            "--grid": `url(${GRID})`,
+            "--grid-mobile": `url(${GRID_MOBILE})`,
+          } as CSSProperties
+        }
+        className="absolute inset-0 bg-(image:--grid-mobile) bg-cover bg-center md:bg-(image:--grid) md:bg-[length:calc(1440*var(--spacing))_calc(765.5*var(--spacing))] md:bg-[position:calc(50%+3*var(--spacing))_0] md:bg-repeat-x"
       />
 
       <div className="relative mx-auto h-494 w-402 md:h-765.5 md:w-1440">
@@ -47,6 +64,7 @@ export function HeroSection() {
           <p className="relative flex animate-drop-in items-center gap-6 rounded-full border-u-1 bg-jumpa-white px-12 py-6 font-medium font-sans text-jumpa-black text-u-12/13.75 border-jumpa-lavender-250 md:h-38 md:w-255 md:justify-center md:border-jumpa-lavender-200 md:p-0 md:text-u-14/16">
             <Art
               src="/images/landing/badge-dot.svg"
+              eager
               className="size-6 shrink-0 md:absolute md:top-1/2 md:left-16 md:size-8 md:-translate-y-1/2"
             />
             <span className="whitespace-nowrap md:relative md:left-9">
@@ -103,6 +121,7 @@ export function HeroSection() {
             </span>
             <Art
               src="/images/landing/stellar.svg"
+              eager
               className="-mt-0.75 h-18 w-72 md:mt-0 md:h-25.5 md:w-102"
             />
             <span className="sr-only">Stellar</span>

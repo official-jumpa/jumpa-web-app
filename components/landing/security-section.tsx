@@ -6,7 +6,6 @@ import { LayeredArt } from "@/components/landing/layered-art";
 import { PinPreview } from "@/components/landing/pin-preview";
 import { revealStep } from "@/components/landing/reveal";
 import { SectionBadge } from "@/components/landing/section-badge";
-import { SLIDE_IMAGE } from "@/components/landing/slide-image";
 import { SnapCarousel } from "@/components/landing/snap-carousel";
 import { cn } from "@/lib/cn";
 import { SECURITY, type SecurityId } from "@/lib/landing";
@@ -128,7 +127,6 @@ function MobileNdpc() {
         height={400}
         sizes="(min-width: 768px) 1px, 34vw"
         alt=""
-        {...SLIDE_IMAGE}
         style={revealStep(1)}
         className="reveal-drop absolute top-27 left-115.5 size-130.5"
       />

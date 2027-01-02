@@ -64,10 +64,14 @@ export async function GET(req: NextRequest) {
         );
       }
 
-      return NextResponse.json({
-        success: true,
-        data: result,
-      });
+      return NextResponse.json(
+        { success: true, data: result },
+        {
+          headers: {
+            "Cache-Control": "private, no-cache, no-store, must-revalidate",
+          },
+        },
+      );
     } catch (err: any) {
       console.error(
         `[Wallet] Failed to fetch balances: ${formatOneLineError(err)}`,

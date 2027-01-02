@@ -115,7 +115,7 @@ export function TestimonialCarousel({
           );
         })}
       </div>
-      <div className="absolute top-789 left-1/2 flex -translate-x-1/2 gap-7">
+      <div className="absolute top-789 left-1/2 flex -translate-x-1/2 gap-13">
         {cards.map((_, i) => (
           <button
             // biome-ignore lint/suspicious/noArrayIndexKey: one dot per card, in order.

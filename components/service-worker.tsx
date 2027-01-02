@@ -57,7 +57,13 @@ export function ServiceWorker() {
 
     // When the waiting worker activates and claims clients, reload smoothly
     let refreshing = false;
+    let controlled = Boolean(navigator.serviceWorker.controller);
     const handleControllerChange = () => {
+      // The first worker claiming a fresh visit is not an update, so nothing to reload.
+      if (!controlled) {
+        controlled = true;
+        return;
+      }
       if (!refreshing) {
         refreshing = true;
         window.location.reload();

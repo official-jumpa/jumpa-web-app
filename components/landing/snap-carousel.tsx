@@ -135,7 +135,7 @@ export function SnapCarousel({
           </div>
         ))}
       </div>
-      <div className="mx-auto mt-20 flex h-16 items-center gap-2 rounded-full border-u-1 border-jumpa-primary-100 bg-jumpa-primary-50 px-3">
+      <div className="mx-auto mt-20 flex h-16 items-center gap-7 rounded-full border-u-1 border-jumpa-primary-100 bg-jumpa-primary-50 px-3">
         {Array.from({ length: count }, (_, i) => (
           <button
             // biome-ignore lint/suspicious/noArrayIndexKey: one dot per slide, in order.
@@ -145,7 +145,7 @@ export function SnapCarousel({
             aria-current={i === active}
             onClick={() => show(i)}
             className={cn(
-              "h-8 w-17 rounded-full transition-colors duration-300",
+              "relative h-8 w-17 rounded-full transition-colors duration-300 before:absolute before:-inset-x-3.5 before:-inset-y-8",
               i === active ? "bg-jumpa-primary-600" : "bg-jumpa-primary-100",
             )}
           />

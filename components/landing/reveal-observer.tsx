@@ -2,6 +2,7 @@
 
 import "@/components/landing/landing-motion.css";
 import { useCallback } from "react";
+import { queueImages } from "@/components/landing/image-queue";
 import { hurryMarquees } from "@/components/landing/marquee-pace";
 import { leanToPointer } from "@/components/landing/pointer-depth";
 
@@ -149,6 +150,7 @@ function watch(node: HTMLElement): () => void {
     markCurrentSection(doc),
     leanToPointer(doc),
     hurryMarquees(doc),
+    queueImages(doc),
   ];
 
   return () => {

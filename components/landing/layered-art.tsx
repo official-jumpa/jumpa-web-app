@@ -2,7 +2,6 @@ import Image from "next/image";
 import type { CSSProperties } from "react";
 import type { CardArt } from "@/components/landing/card-art";
 import { revealStep } from "@/components/landing/reveal";
-import { SLIDE_IMAGE } from "@/components/landing/slide-image";
 import { cn } from "@/lib/cn";
 
 const share = (part: number, whole: number) => `${(part / whole) * 100}%`;
@@ -70,7 +69,6 @@ export function LayeredArt({
                   }
                   alt=""
                   draggable={false}
-                  {...(mobile ? SLIDE_IMAGE : {})}
                   className="size-full max-w-none"
                 />
               )}
